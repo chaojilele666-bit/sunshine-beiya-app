@@ -66,6 +66,24 @@ test('local PostgreSQL and HTTP mini program acceptance', {
       return auth.issueSession(client, result.rows[0].id, { method: 'test', source: 'isolated' });
     });
   }
+  await t.test('the server-only owner bootstrap is single-use and supports staff login', async () => {
+    const { spawnSync } = require('node:child_process');
+    const source = fs.readFileSync(path.resolve(__dirname, '../../deploy/first-owner.js'), 'utf8');
+    const phone = '13900000109';
+    const password = 'A1-' + randomUUID();
+    const run = (value) => spawnSync(process.execPath, ['-e', source], {
+      cwd: path.join(__dirname, '..'), encoding: 'utf8', input: JSON.stringify({ phone, password: value })
+    });
+    assert.notEqual(run('weak').status, 0);
+    const first = run(password);
+    assert.equal(first.status, 0);
+    assert.ok(!(first.stdout + first.stderr).includes(password));
+    assert.notEqual(run(password).status, 0);
+    const owner = await api('auth/login', 200, null, { identifier: phone, password });
+    assert.equal(owner.user.role, 'boss');
+    assert.equal((await api('auth/me', 200, owner)).canUseBackstage, true);
+    await api('auth/logout', 200, owner, {});
+  });
   const customer = await account('customer');
   const other = await account('customer');
   const worker = await account('ayi');

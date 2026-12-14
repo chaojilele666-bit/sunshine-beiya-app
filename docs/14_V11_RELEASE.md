@@ -50,6 +50,8 @@ Caddy 负责 HTTPS 和自动续证，保留证书卷。外部应能读取 `/api/
 
 ## 4. 配置微信与业务内容
 
+在首次使用时，可以从发布目录启动 `python3 deploy/setup.py wechat` 和 `python3 deploy/setup.py owner`。前者只对尚未配置微信的实例有效，后者仅可由负责人本人运行且库中不得已有后台人员。向导从服务器终端隐藏读取密钥或密码。请确认没有屏幕共享或录制，不要把敏感信息作为命令参数、发到聊天或填到终端 AI 输入栏。按 Ctrl+C 取消输入。向导默认使用发布目录上一级的 `runtime.env`，也可由 `ENV_FILE` 指定安全路径。若需要手工配置，按下面的顺序核对。
+
 1. 在服务器私有环境文件填写与 `frontend/project.config.json` 相同的 `WECHAT_MINIPROGRAM_APPID`，并由管理员在服务器上安全配置 `WECHAT_MINIPROGRAM_SECRET`。仅重建 API 容器后运行 `ygcompose exec -T api node scripts/checkMiniRelease.js --server`。此检查仅验证结构与配置存在，实际有效性要用微信登录验证。
 2. 微信公众平台核对主体、类目、隐私指引、请求与图片下载合法域名。体验版和正式版使用 `https://api.ygbyservice.com`。如使用外部图片服务，单独核对其 HTTPS 域名。
 3. 在私有后台完成管理账号初始化、首登改密、实际客服电话、门店及人员资料核验和公开授权。切勿使用开发测试账号脚本初始化生产。检查所有公开自由文本和图片，不应出现在职人员私人联系方式、详细住址、证件或客户家庭信息。
