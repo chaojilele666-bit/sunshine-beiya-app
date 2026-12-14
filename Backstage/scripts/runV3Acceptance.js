@@ -547,6 +547,7 @@ async function apiChecks() {
   let matchId;
   await step('客户提交需求和 token 校验', async () => {
     const data = await expectStatus('create miniprogram demand', 'POST', '/api/miniprogram/demands', 201, {
+      token: customerToken,
       body: {
         customerName: `${TEST_PREFIX}_customer`,
         phone: `17199${String(Date.now()).slice(-6)}`,
@@ -562,9 +563,11 @@ async function apiChecks() {
     accessToken = data.accessToken;
     created.demands.push(demandId);
     await expectStatus('wrong token demand', 'GET', `/api/miniprogram/demands/${demandId}`, 403, {
+      token: customerToken,
       headers: { 'X-Demand-Access-Token': 'wrong-token' }
     });
     const detail = await expectStatus('correct token demand', 'GET', `/api/miniprogram/demands/${demandId}`, 200, {
+      token: customerToken,
       headers: { 'X-Demand-Access-Token': accessToken }
     });
     assert(detail.demand && detail.demand.id === demandId, 'demand detail mismatch');
@@ -599,14 +602,17 @@ async function apiChecks() {
 
   await step('客户推荐列表、确认、重复操作409', async () => {
     const list = await expectStatus('match list', 'GET', `/api/miniprogram/demands/${demandId}/matches`, 200, {
+      token: customerToken,
       headers: { 'X-Demand-Access-Token': accessToken }
     });
     assert(list.matches.some((item) => item.id === matchId), 'match not listed');
     await expectStatus('confirm match', 'POST', `/api/miniprogram/demand-matches/${matchId}/decision`, 200, {
+      token: customerToken,
       headers: { 'X-Demand-Access-Token': accessToken },
       body: { demandId, decision: 'confirm' }
     });
     await expectStatus('repeat confirm match', 'POST', `/api/miniprogram/demand-matches/${matchId}/decision`, 409, {
+      token: customerToken,
       headers: { 'X-Demand-Access-Token': accessToken },
       body: { demandId, decision: 'confirm' }
     });
@@ -615,6 +621,7 @@ async function apiChecks() {
 
   await step('客户拒绝与跨需求操作被拒绝', async () => {
     const data = await expectStatus('create second miniprogram demand', 'POST', '/api/miniprogram/demands', 201, {
+      token: customerToken,
       body: {
         customerName: `${TEST_PREFIX}_customer_2`,
         phone: `17299${String(Date.now()).slice(-6)}`,
@@ -631,14 +638,17 @@ async function apiChecks() {
     });
     created.matches.push(match.match.id);
     await expectStatus('cross demand decision', 'POST', `/api/miniprogram/demand-matches/${match.match.id}/decision`, 404, {
+      token: customerToken,
       headers: { 'X-Demand-Access-Token': accessToken },
       body: { demandId, decision: 'reject' }
     });
     await expectStatus('reject second match', 'POST', `/api/miniprogram/demand-matches/${match.match.id}/decision`, 200, {
+      token: customerToken,
       headers: { 'X-Demand-Access-Token': data.accessToken },
       body: { demandId: data.demandId, decision: 'reject' }
     });
     await expectStatus('repeat reject second match', 'POST', `/api/miniprogram/demand-matches/${match.match.id}/decision`, 409, {
+      token: customerToken,
       headers: { 'X-Demand-Access-Token': data.accessToken },
       body: { demandId: data.demandId, decision: 'reject' }
     });

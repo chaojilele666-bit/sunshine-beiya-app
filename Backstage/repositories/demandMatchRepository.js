@@ -40,8 +40,6 @@ function demandRowToPublic(row) {
     startTime: row.start_time,
     budget: row.budget,
     familyInfo: row.family_info,
-    consultant: row.consultant,
-    followNote: row.follow_note,
     status: normalizeDemandStatus(row.status),
     createdAt: row.created_at,
     updatedAt: row.updated_at
@@ -52,7 +50,7 @@ function ayiRowToPublic(row) {
   return {
     id: row.id,
     image: row.image,
-    name: row.name,
+    name: row.name ? `${row.name.slice(0, 1)}阿姨` : '家政员',
     age: row.age,
     hometown: row.hometown,
     serviceType: row.service_type,
@@ -78,7 +76,6 @@ function matchRowToPublic(row) {
     ayiId: row.ayi_id,
     status: row.match_status || row.status,
     recommendNote: row.recommend_note,
-    recommendedBy: row.recommended_by,
     customerDecisionAt: row.customer_decision_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -134,14 +131,14 @@ function publicMatchSelect() {
   `;
 }
 
-async function createCustomerDemand(payload) {
+async function createCustomerDemand(payload, user) {
   const token = createAccessToken();
   return db.transaction(async (client) => {
     const result = await client.query(
       `INSERT INTO demands (
         customer_name, phone, source, service_type, city, address, start_time,
-        budget, family_info, consultant, follow_note, status, customer_access_token_hash
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+        budget, family_info, consultant, follow_note, status, customer_access_token_hash, created_by_account_id
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
       RETURNING *`,
       [
         payload.customerName,
@@ -154,17 +151,20 @@ async function createCustomerDemand(payload) {
         payload.budget || null,
         payload.familyInfo || null,
         '',
-        payload.followNote || payload.note || '',
+        payload.note || '',
         '待处理',
-        hashToken(token)
+        hashToken(token),
+        user.id
       ]
     );
     const demand = demandRowToPublic(result.rows[0]);
-    await resourceRepository.writeAudit(client, 'create', 'demands', demand.id, null, demand, {
+    await resourceRepository.writeAudit(client, 'create', 'demands', demand.id, null, { id: demand.id, status: demand.status }, {
+      id: user.id,
       name: 'mini-program-customer',
       role: 'customer'
     });
-    await notificationRepository.notifyByPhone(client, demand.phone, 'customer', {
+    await notificationRepository.createNotification(client, {
+      recipientUserId: user.id, recipientRole: user.role,
       messageType: 'demand_submitted',
       title: '需求已提交',
       summary: `您的${demand.serviceType || '家政'}需求已提交，顾问会尽快跟进。`,
@@ -191,16 +191,21 @@ async function createCustomerDemand(payload) {
   });
 }
 
-async function findCustomerDemand(demandId, accessToken, client = db) {
+async function findCustomerDemand(demandId, accessToken, user, client = db) {
+  // V10 records have only a capability token. Never claim them by matching a phone number.
+  const owner = user && user.role === 'customer' ? user.id : null;
   const result = await client.query(
-    `SELECT * FROM demands WHERE id = $1 AND customer_access_token_hash = $2`,
-    [Number(demandId), hashToken(accessToken)]
+    `SELECT * FROM demands WHERE id=$1 AND source='小程序' AND (
+       (created_by_account_id=$2 AND ($3::text IS NULL OR customer_access_token_hash=$3))
+       OR (created_by_account_id IS NULL AND customer_access_token_hash=$3)
+     )`,
+    [Number(demandId), owner, accessToken ? hashToken(accessToken) : null]
   );
   return demandRowToPublic(result.rows[0]);
 }
 
-async function requireCustomerDemand(demandId, accessToken, client = db) {
-  const demand = await findCustomerDemand(demandId, accessToken, client);
+async function requireCustomerDemand(demandId, accessToken, user, client) {
+  const demand = await findCustomerDemand(demandId, accessToken, user, client);
   if (!demand) {
     const error = new Error('Demand token mismatch');
     error.status = 403;
@@ -209,9 +214,9 @@ async function requireCustomerDemand(demandId, accessToken, client = db) {
   return demand;
 }
 
-async function listPublicMatches(demandId, accessToken) {
+async function listPublicMatches(demandId, accessToken, user) {
   return db.transaction(async (client) => {
-    await requireCustomerDemand(demandId, accessToken, client);
+    await requireCustomerDemand(demandId, accessToken, user, client);
     const result = await client.query(
       `${publicMatchSelect()}
        FROM demand_matches dm
@@ -232,7 +237,7 @@ async function listPublicMatches(demandId, accessToken) {
   });
 }
 
-async function decideMatch(matchId, payload) {
+async function decideMatch(matchId, payload, user) {
   const nextStatus = payload.decision === 'confirm' ? '客户已确认' : payload.decision === 'reject' ? '客户已拒绝' : null;
   if (!nextStatus) {
     const error = new Error('decision must be confirm or reject');
@@ -241,7 +246,7 @@ async function decideMatch(matchId, payload) {
   }
 
   return db.transaction(async (client) => {
-    await requireCustomerDemand(payload.demandId, payload.accessToken, client);
+    await requireCustomerDemand(payload.demandId, payload.accessToken, user, client);
     const beforeResult = await client.query(
       `${publicMatchSelect()}
        FROM demand_matches dm
@@ -373,7 +378,7 @@ async function createBackstageMatch(demandId, payload, actor) {
     );
     const match = matchRowToBackstage(afterJoin.rows[0]);
     await resourceRepository.writeAudit(client, 'recommend', 'demand_matches', match.id, null, match, actor);
-    await notificationRepository.notifyByPhone(client, demandBefore.phone, 'customer', {
+    await notificationRepository.notifyCustomer(client, demandBefore.created_by_account_id, demandBefore.phone, {
       messageType: 'demand_match_recommended',
       title: '已推荐阿姨',
       summary: `顾问已为您推荐${match.ayiName || '阿姨'}，请进入小程序查看。`,

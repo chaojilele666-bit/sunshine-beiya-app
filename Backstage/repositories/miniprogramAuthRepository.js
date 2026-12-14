@@ -136,8 +136,8 @@ async function getPhoneNumber(phoneCode) {
     throw makeAuthError('WECHAT_PHONE_FAILED', '手机号授权失败', 400);
   }
   const phoneInfo = data.phone_info || {};
-  const phone = phoneInfo.phoneNumber || phoneInfo.purePhoneNumber || '';
-  if (!phone) {
+  const phone = phoneInfo.purePhoneNumber || phoneInfo.phoneNumber || '';
+  if (!/^1[3-9]\d{9}$/.test(phone) || (phoneInfo.countryCode && String(phoneInfo.countryCode) !== '86')) {
     throw makeAuthError('PHONE_MISSING', '手机号授权失败', 400);
   }
   return phone;
@@ -201,6 +201,11 @@ async function upsertMiniprogramUser(client, identity, options = {}) {
     }
     if (existing.status !== 'active') {
       throw makeAuthError('ACCOUNT_DISABLED', '账号已停用，请联系工作人员', 403);
+    }
+    if ((identity.openid && existing.wechat_openid && existing.wechat_openid !== identity.openid) ||
+        (identity.unionid && existing.wechat_unionid && existing.wechat_unionid !== identity.unionid) ||
+        (phone && existing.phone && phone !== existing.phone)) {
+      throw makeAuthError('ACCOUNT_MERGE_REQUIRED', '账号信息不一致，请联系顾问核对', 409);
     }
     const updates = [];
     const params = [];
@@ -282,7 +287,7 @@ async function loginWithWechat({ code, role, source, ipAddress, userAgent }) {
 }
 
 async function loginWithWechatPhone({ loginCode, phoneCode, role, source, ipAddress, userAgent }) {
-  const identity = loginCode ? await codeToSession(loginCode) : {};
+  const identity = await codeToSession(loginCode);
   const phone = await getPhoneNumber(phoneCode);
   return db.transaction(async (client) => {
     const upsert = await upsertMiniprogramUser(client, Object.assign({}, identity, { phone }), {
