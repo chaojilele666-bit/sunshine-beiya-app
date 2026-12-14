@@ -19,4 +19,5 @@ http://localhost:5177
 
 - 后台管理身份对外显示为“运营端”和“管理端”。
 - 不提交真实密码、token、session 或 `.env`。
-- `Backstage/data.json` 只作为迁移来源、历史备份和只读兜底参考；正常写入使用 PostgreSQL。
+- `Backstage/data.json` 仅作历史备份。V11 读写使用 PostgreSQL，断库时小程序返回服务不可用。
+- 参阅 [V11 发布指南](../docs/14_V11_RELEASE.md) 核对 HTTPS、私有管理入口和迁移。

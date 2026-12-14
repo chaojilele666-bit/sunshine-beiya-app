@@ -5,6 +5,8 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
+    "test": "node --test tests/*.test.js",
+    "check:release": "node scripts/checkMiniRelease.js",
     "migrate:data-json": "node scripts/migrateDataJsonToPostgres.js",
     "auth:create-test-accounts": "node scripts/createTestAccounts.js"
   },

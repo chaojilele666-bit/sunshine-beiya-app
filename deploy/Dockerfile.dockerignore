@@ -1,0 +1,16 @@
+**
+!Backstage/
+!Backstage/*.js
+!Backstage/package*.json
+!Backstage/repositories/
+!Backstage/repositories/*.js
+!Backstage/public/
+!Backstage/public/app.js
+!Backstage/public/styles.css
+!Backstage/public/index.html
+!Backstage/scripts/
+!Backstage/scripts/checkMiniRelease.js
+!frontend/
+!frontend/project.config.json
+!frontend/config/
+!frontend/config/network.js

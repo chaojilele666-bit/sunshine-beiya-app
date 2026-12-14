@@ -1,0 +1,80 @@
+name: ygby-v11
+services:
+  db:
+    image: ${REGISTRY_PREFIX:-}postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sunshine_owner
+      POSTGRES_DB: sunshine
+      POSTGRES_PASSWORD: ${OWNER_DB_PASSWORD:?set owner secret}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set application secret}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --encoding=UTF8
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../database/init:/release/migrations:ro
+      - ./clean-schema.sh:/release/clean-schema.sh:ro
+      - ./bootstrap.sh:/docker-entrypoint-initdb.d/01-v11.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U sunshine_owner -d sunshine && psql -U sunshine_owner -d sunshine -Atqc 'SELECT count(*) FROM applications WHERE applicant_account_id IS NOT NULL' >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks: [private]
+  api:
+    image: ygby-api:${RELEASE_TAG:-v11}
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args:
+        NODE_IMAGE: ${REGISTRY_PREFIX:-}node:22-alpine
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "5177"
+      PUBLIC_ORIGIN: https://api.ygbyservice.com
+      POSTGRES_HOST: db
+      POSTGRES_USER: sunshine_runtime
+      POSTGRES_DB: sunshine
+      POSTGRES_PASSWORD: ${APP_DB_PASSWORD:?set application secret}
+      WECHAT_MINIPROGRAM_APPID: ${WECHAT_MINIPROGRAM_APPID:-}
+      WECHAT_MINIPROGRAM_SECRET: ${WECHAT_MINIPROGRAM_SECRET:-}
+      MINI_CERT_UPLOAD_ENABLED: "false"
+      NOTIFICATION_SCHEDULER_ENABLED: "false"
+    read_only: true
+    tmpfs: [/tmp]
+    volumes:
+      - uploads:/app/Backstage/public/uploads
+    ports: ["127.0.0.1:15177:5177"]
+    networks: [private, web]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5177/api/health/database',{signal:AbortSignal.timeout(3500)}).then(r=>r.json()).then(b=>process.exit(b.ok&&b.result?.ok===1?0:1)).catch(()=>process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+  edge:
+    image: ${REGISTRY_PREFIX:-}caddy:2-alpine
+    profiles: [public]
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [web]
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - proxyconfig:/config
+networks:
+  private:
+    internal: true
+  web: {}
+volumes:
+  pgdata: {}
+  uploads: {}
+  certificates: {}
+  proxyconfig: {}

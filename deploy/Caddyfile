@@ -1,0 +1,21 @@
+api.ygbyservice.com {
+	encode gzip
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+	}
+	@mini path_regexp ^/api/(health/database|auth/(wechat-login|wechat-phone-login|logout|me)|miniprogram(/(me|appointments|applications|ayi-profile|demands(/[0-9]+(/matches)?)?|demand-matches/[0-9]+/decision))?|notifications(/(unread-count|subscription-config|read-all|[0-9]+/read))?)$
+	@assets path_regexp ^/uploads/(stores|service-modules)/[a-zA-Z0-9_-]+\.(png|jpeg|jpg|webp|gif)$
+	handle @mini {
+		request_body {
+			max_size 32KB
+		}
+		reverse_proxy api:5177
+	}
+	handle @assets {
+		reverse_proxy api:5177
+	}
+	handle {
+		respond 404
+	}
+}
