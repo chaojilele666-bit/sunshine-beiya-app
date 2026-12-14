@@ -91,7 +91,7 @@ Page({
       managerDisplayImage,
       imageLoadFailed: !displayImage && Boolean(store.image),
       managerImageLoadFailed: !managerDisplayImage && Boolean(store.managerImage),
-      managerImageType: store.managerImage ? (String(store.managerImage).indexOf('http://localhost:5177/') === 0 ? 'http-local' : 'url') : 'empty',
+      managerImageType: imageInfo(store.managerImage).imageType,
       managerImageLength: String(store.managerImage || '').length
     }) : null;
     const ayiSource = (app.globalData.ayis || [])

@@ -66,10 +66,13 @@ Page({
       return;
     }
 
-    wx.showLoading({
-      title: '提交中'
-    });
-
+    if (!/^1[3-9]\d{9}$/.test(String(form.phone || '').trim())) {
+      wx.showToast({ title: '请填写正确的11位手机号', icon: 'none' });
+      return;
+    }
+    if (this.submitting) return;
+    this.submitting = true;
+    wx.showLoading({ title: '提交中', mask: true });
     app.addDemand(Object.assign({
       customerName: form.name,
       serviceType,
@@ -82,15 +85,16 @@ Page({
         icon: 'success'
       });
       setTimeout(() => {
-        wx.navigateTo({
+        wx.redirectTo({
           url: `/pages/demand-detail/demand-detail?id=${result.demandId}`
         });
       }, 700);
     }).catch((error) => {
+      this.submitting = false;
       wx.hideLoading();
       if (error && error.code === 'LOGIN_REQUIRED') return;
       wx.showToast({
-        title: '提交失败，请确认后台服务是否可用',
+        title: error.message || '提交失败，请稍后重试',
         icon: 'none',
         duration: 3000
       });

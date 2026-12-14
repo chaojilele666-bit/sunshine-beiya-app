@@ -227,8 +227,7 @@ Page({
     const profile = app.globalData.ayiProfile;
     const backendAyis = app.globalData.ayis || [];
     const backendDemands = app.globalData.backendDemands || [];
-    const localDemands = app.globalData.demands || [];
-    const jobs = localDemands.length ? localDemands.concat(backendDemands) : backendDemands;
+    const jobs = backendDemands;
     const companyProfile = Object.assign({}, DEFAULT_PUBLIC_PROFILE, app.globalData.companyProfile || {});
     this.setData({
       role: app.globalData.role,

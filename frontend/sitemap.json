@@ -1,6 +1,42 @@
 {
   "rules": [
     {
+      "action": "disallow",
+      "page": "pages/login/login"
+    },
+    {
+      "action": "disallow",
+      "page": "pages/mine/mine"
+    },
+    {
+      "action": "disallow",
+      "page": "pages/messages/messages"
+    },
+    {
+      "action": "disallow",
+      "page": "pages/ayi-profile/ayi-profile"
+    },
+    {
+      "action": "disallow",
+      "page": "pages/ayi-certs/ayi-certs"
+    },
+    {
+      "action": "disallow",
+      "page": "pages/my-applications/my-applications"
+    },
+    {
+      "action": "disallow",
+      "page": "pages/booking/booking"
+    },
+    {
+      "action": "disallow",
+      "page": "pages/demand/demand"
+    },
+    {
+      "action": "disallow",
+      "page": "pages/demand-detail/demand-detail"
+    },
+    {
       "action": "allow",
       "page": "*"
     }

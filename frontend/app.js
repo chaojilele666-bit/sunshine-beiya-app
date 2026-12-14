@@ -1,9 +1,14 @@
-const BACKEND_BASE_URL = 'http://localhost:5177';
-const CUSTOMER_DEMAND_ACCESS_KEY = 'customerDemandAccessList';
-const MINIPROGRAM_AUTH_TOKEN_KEY = 'miniprogramAuthToken';
-const MINIPROGRAM_AUTH_USER_KEY = 'miniprogramAuthUser';
-const MINIPROGRAM_GUEST_KEY = 'miniprogramGuestMode';
-const LOGIN_REDIRECT_KEY = 'miniprogramLoginRedirect';
+const { getNetworkConfig, imageUrl } = require('./config/network');
+const network = getNetworkConfig(wx);
+const resolvePublicImage = (value) => imageUrl(value, network);
+const BACKEND_BASE_URL = network.origin;
+const scope = `${network.version}:${network.origin}:`;
+const CUSTOMER_DEMAND_ACCESS_KEY = scope + 'customerDemandAccessList:';
+const MINIPROGRAM_AUTH_TOKEN_KEY = scope + 'miniprogramAuthToken';
+const MINIPROGRAM_AUTH_USER_KEY = scope + 'miniprogramAuthUser';
+const MINIPROGRAM_GUEST_KEY = scope + 'miniprogramGuestMode';
+const LOGIN_REDIRECT_KEY = scope + 'miniprogramLoginRedirect';
+const ROLE_KEY = scope + 'role';
 const imageDisplayCache = {};
 const DEFAULT_COMPANY_PROFILE = {
   companyName: '',
@@ -37,7 +42,7 @@ function imageExtensionFromUrl(url) {
 function imageSourceType(url) {
   const value = String(url || '');
   if (!value) return 'empty';
-  if (value.indexOf('http://localhost:5177/') === 0 || value.indexOf('http://127.0.0.1:5177/') === 0) return 'http-local';
+  if (network.local && value.startsWith(`${network.origin}/uploads/`)) return 'http-local';
   if (value.indexOf('https://') === 0) return 'https';
   if (value.indexOf('wxfile://') === 0 || value.indexOf('file://') === 0 || value.indexOf('http://tmp/') === 0 || value.charAt(0) === '/') return 'local-file';
   return 'other';
@@ -75,16 +80,16 @@ function normalizeAyi(item, index) {
     avatarText: surname,
     avatarColor: item.avatarColor || colors[index % colors.length],
     salary: item.salary || '面议',
-    rating: item.rating || 4.8,
+    rating: item.rating || '',
     orders: item.orders || 0,
     skills: Array.isArray(item.skills) ? item.skills : [],
-    badges: item.badges || ['后台认证', item.healthCertImage ? '健康证' : '资料审核'],
+    badges: item.badges || (['已认证', 'approved'].includes(item.status) ? ['资料已审核'] : []),
     schedule: item.availableTime || item.schedule || '可预约',
     liveType: item.liveType || '可协商',
     area: item.area || '北京',
     available: item.availableTime || '可预约',
-    comment: item.intro || '后台录入阿姨资料。',
-    intro: item.intro || '后台录入阿姨资料。',
+    comment: item.comment || '',
+    intro: item.intro || '暂无个人介绍',
     detail: item.detail || [
       `服务类型：${serviceType}`,
       `工作经验：${item.experience || '-'} 年`,
@@ -127,7 +132,8 @@ function logStoreSource(source, stores) {
   });
 }
 
-function resolveImageForDisplay(imageUrl, options) {
+function resolveImageForDisplay(value, options) {
+  const imageUrl = resolvePublicImage(value);
   const storeId = options && options.storeId ? options.storeId : '-';
   const sourceType = imageSourceType(imageUrl);
   const urlLength = String(imageUrl || '').length;
@@ -141,6 +147,7 @@ function resolveImageForDisplay(imageUrl, options) {
     wx.request({
       url: imageUrl,
       method: 'GET',
+      timeout: 12000,
       responseType: 'arraybuffer',
       success: (res) => {
         if (res.statusCode < 200 || res.statusCode >= 300 || !res.data) {
@@ -209,14 +216,6 @@ function normalizeCompanyProfile(profile) {
   };
 }
 
-function showBackendSyncFailedToast() {
-  wx.showToast({
-    title: '服务暂时不可用，请稍后重试',
-    icon: 'none',
-    duration: 3000
-  });
-}
-
 App({
   globalData: {
     city: '北京',
@@ -243,11 +242,13 @@ App({
     demands: [],
     applications: [],
     ayiProfile: null,
+    certUploadEnabled: false,
+    accountError: '',
     pendingServiceType: ''
   },
 
   onLaunch() {
-    this.globalData.role = wx.getStorageSync('role') || '';
+    this.globalData.role = wx.getStorageSync(ROLE_KEY) || '';
     this.globalData.authToken = wx.getStorageSync(MINIPROGRAM_AUTH_TOKEN_KEY) || '';
     this.globalData.accessToken = this.globalData.authToken;
     this.globalData.authUser = wx.getStorageSync(MINIPROGRAM_AUTH_USER_KEY) || null;
@@ -270,22 +271,33 @@ App({
   },
 
   requestBackend(path, method, data, headers) {
+    const isPublic = path.split('?')[0] === 'miniprogram' || path.startsWith('auth/wechat-');
+    const token = isPublic ? '' : this.globalData.authToken;
     return new Promise((resolve, reject) => {
       wx.request({
         url: `${BACKEND_BASE_URL}/api/${path}`,
+        timeout: 15000,
         method: method || 'GET',
         data: data || {},
         header: Object.assign({
           'content-type': 'application/json'
-        }, this.globalData.authToken ? {
-          Authorization: `Bearer ${this.globalData.authToken}`
+        }, token ? {
+          Authorization: `Bearer ${token}`
         } : {}, headers || {}),
         success: (res) => {
+          if (!isPublic && token !== this.globalData.authToken) {
+            reject(new Error('账号状态已变化，请重新操作'));
+            return;
+          }
           if (res.statusCode >= 200 && res.statusCode < 300) {
+            if (!res.data || typeof res.data !== 'object' || res.data.ok === false) {
+              reject(new Error('服务返回异常，请稍后重试'));
+              return;
+            }
             resolve(res.data);
             return;
           }
-          if (res.statusCode === 401 && this.globalData.authToken) {
+          if (res.statusCode === 401 && token) {
             this.clearAuth();
           }
           const message = res.data && (res.data.error || res.data.message)
@@ -301,6 +313,10 @@ App({
   saveAuth(result) {
     const token = result && result.token ? result.token : '';
     const user = result && result.user ? result.user : null;
+    if (!token || !user || !user.id || !['customer', 'ayi'].includes(user.role)) {
+      throw new Error('登录信息不完整，请重试');
+    }
+    this.resetPrivateData();
     this.globalData.authToken = token;
     this.globalData.accessToken = token;
     this.globalData.authUser = user;
@@ -319,12 +335,30 @@ App({
     }
   },
 
+  resetPrivateData() {
+    this.privateRequest = null;
+    Object.assign(this.globalData, {
+      appointments: [], demands: [], applications: [], ayiProfile: null, certUploadEnabled: false, accountError: ''
+    });
+    this.updateUnreadBadge(0);
+  },
+
+  logout() {
+    const request = this.isLoggedIn() ? this.requestBackend('auth/logout', 'POST') : Promise.resolve();
+    return request.catch(() => {}).then(() => this.clearAuth());
+  },
+
   clearAuth() {
+    this.resetPrivateData();
+    if (this.globalData.authUser) {
+      wx.removeStorageSync(CUSTOMER_DEMAND_ACCESS_KEY + this.globalData.authUser.id);
+    }
     this.globalData.authToken = '';
     this.globalData.accessToken = '';
     this.globalData.authUser = null;
     this.globalData.currentUser = null;
     this.globalData.isLoggedIn = false;
+    wx.removeStorageSync(LOGIN_REDIRECT_KEY);
     wx.removeStorageSync(MINIPROGRAM_AUTH_TOKEN_KEY);
     wx.removeStorageSync(MINIPROGRAM_AUTH_USER_KEY);
   },
@@ -366,7 +400,13 @@ App({
       wx.switchTab({ url: path });
       return;
     }
-    wx.navigateTo({
+    const stack = getCurrentPages();
+    const previous = stack[stack.length - 2];
+    if (previous && '/' + previous.route === path) {
+      wx.navigateBack({ delta: 1 });
+      return;
+    }
+    wx.redirectTo({
       url: target,
       fail: () => wx.switchTab({ url: '/pages/home/home' })
     });
@@ -534,18 +574,24 @@ App({
   },
 
   getStoredCustomerDemandAccessList() {
-    const list = wx.getStorageSync(CUSTOMER_DEMAND_ACCESS_KEY);
+    const user = this.globalData.authUser;
+    if (!user || user.role !== 'customer') return [];
+    const list = wx.getStorageSync(CUSTOMER_DEMAND_ACCESS_KEY + user.id);
     return Array.isArray(list) ? list.filter((item) => item && item.demandId && item.accessToken) : [];
   },
 
   saveCustomerDemandAccess(demandId, accessToken) {
-    if (!demandId || !accessToken) return;
+    if (!demandId || !accessToken || !this.globalData.authUser) return;
     const list = this.getStoredCustomerDemandAccessList();
     const next = [
       { demandId, accessToken, savedAt: new Date().toISOString() },
       ...list.filter((item) => String(item.demandId) !== String(demandId))
     ];
-    wx.setStorageSync(CUSTOMER_DEMAND_ACCESS_KEY, next.slice(0, 50));
+    try {
+      wx.setStorageSync(CUSTOMER_DEMAND_ACCESS_KEY + this.globalData.authUser.id, next.slice(0, 50));
+    } catch (error) {
+      // Account-owned demands can still be retrieved from the server.
+    }
   },
 
   findCustomerDemandAccess(demandId) {
@@ -554,31 +600,25 @@ App({
 
   fetchCustomerDemand(demandId, accessToken) {
     const token = accessToken || (this.findCustomerDemandAccess(demandId) || {}).accessToken;
-    if (!token) return Promise.reject(new Error('缺少需求访问凭证'));
-    return this.requestBackend(`miniprogram/demands/${demandId}`, 'GET', {}, {
-      'X-Demand-Access-Token': token
-    })
+    if (!token && !this.isLoggedIn()) return this.requireLogin();
+    return this.requestBackend(`miniprogram/demands/${demandId}`, 'GET', {}, token ? { 'X-Demand-Access-Token': token } : {})
       .then((data) => normalizeDemand(data.demand));
   },
 
   fetchCustomerDemandMatches(demandId, accessToken) {
     const token = accessToken || (this.findCustomerDemandAccess(demandId) || {}).accessToken;
-    if (!token) return Promise.reject(new Error('缺少需求访问凭证'));
-    return this.requestBackend(`miniprogram/demands/${demandId}/matches`, 'GET', {}, {
-      'X-Demand-Access-Token': token
-    })
+    if (!token && !this.isLoggedIn()) return this.requireLogin();
+    return this.requestBackend(`miniprogram/demands/${demandId}/matches`, 'GET', {}, token ? { 'X-Demand-Access-Token': token } : {})
       .then((data) => data.matches || []);
   },
 
   decideDemandMatch(matchId, demandId, decision, accessToken) {
     const token = accessToken || (this.findCustomerDemandAccess(demandId) || {}).accessToken;
-    if (!token) return Promise.reject(new Error('缺少需求访问凭证'));
+    if (!token && !this.isLoggedIn()) return this.requireLogin();
     return this.requestBackend(`miniprogram/demand-matches/${matchId}/decision`, 'POST', {
       demandId,
       decision
-    }, {
-      'X-Demand-Access-Token': token
-    });
+    }, token ? { 'X-Demand-Access-Token': token } : {});
   },
 
   resolveImageForDisplay,
@@ -599,13 +639,47 @@ App({
     return names;
   },
 
+  loadMyRecords() {
+    if (!this.isLoggedIn()) return Promise.resolve();
+    if (this.privateRequest) return this.privateRequest;
+    const token = this.globalData.authToken;
+    const request = this.requestBackend('miniprogram/me').then((data) => {
+      if (token !== this.globalData.authToken || request !== this.privateRequest) return;
+      this.globalData.appointments = data.appointments || [];
+      this.globalData.applications = data.applications || [];
+      this.globalData.ayiProfile = data.profile || null;
+      this.globalData.certUploadEnabled = data.certUploadEnabled === true;
+      this.globalData.demands = (data.demands || []).map(normalizeDemand);
+      this.globalData.accountError = '';
+    }).catch(() => {
+      if (token === this.globalData.authToken && request === this.privateRequest) {
+        this.globalData.accountError = '个人记录读取失败，点击重试';
+      }
+    }).then(() => {
+      if (request === this.privateRequest) this.privateRequest = null;
+    });
+    this.privateRequest = request;
+    return request;
+  },
+
   loadBackendData(options) {
+    return Promise.all([this.loadCatalog(options), this.loadMyRecords()]).then(([data]) => data);
+  },
+
+  loadCatalog(options) {
     const path = options && options.force
       ? `miniprogram?_=${Date.now()}`
       : 'miniprogram';
+    const sequence = (this.catalogSequence || 0) + 1;
+    this.catalogSequence = sequence;
     return this.requestBackend(path)
       .then((data) => {
-        const backendAyis = (data.ayis || []).map(normalizeAyi);
+        if (sequence !== this.catalogSequence) return null;
+        if (!data || data.source !== 'postgres' || data.databaseUnavailable ||
+            !['ayis', 'demands', 'stores', 'serviceModules', 'banners'].every((key) => Array.isArray(data[key]))) {
+          throw new Error('服务数据不可用');
+        }
+        const backendAyis = data.ayis.map(normalizeAyi);
         const backendDemands = (data.demands || []).map(normalizeDemand);
         const backendStores = (data.stores || []).map(normalizeStore);
         this.globalData.backendReady = true;
@@ -622,9 +696,11 @@ App({
         return data;
       })
       .catch((error) => {
+        if (sequence !== this.catalogSequence) return null;
         this.globalData.backendReady = false;
         this.globalData.backendSource = 'backend-error';
         this.globalData.backendError = '服务暂时不可用，请稍后重试';
+        this.globalData.backendAyis = [];
         this.globalData.ayis = [];
         this.globalData.backendDemands = [];
         this.globalData.backendStores = [];
@@ -638,102 +714,55 @@ App({
   },
 
   setRole(role) {
+    if (!role && this.isLoggedIn()) {
+      this.requestBackend('auth/logout', 'POST').catch(() => {});
+      this.clearAuth();
+    }
     this.globalData.role = role;
     this.globalData.currentIdentity = role;
-    wx.setStorageSync('role', role);
+    wx.setStorageSync(ROLE_KEY, role);
+  },
+
+  submitRecord(path, body) {
+    if (!this.isLoggedIn()) return this.requireLogin();
+    return this.requestBackend(`miniprogram/${path}`, 'POST', body).then((saved) => {
+      if (!saved.id && !saved.demandId) throw new Error('没有收到提交确认，请先核对个人记录');
+      // A read begun before this write must not overwrite its result.
+      this.privateRequest = null;
+      return saved;
+    });
   },
 
   addAppointment(appointment) {
-    if (!this.isLoggedIn()) {
-      return this.requireLogin();
-    }
-    const record = Object.assign({
-      id: Date.now(),
-      status: '待联系',
-      createdAt: new Date().toLocaleString()
-    }, appointment);
-    return this.requestBackend('appointments', 'POST', record)
-      .then((saved) => {
-        const nextRecord = saved && saved.id ? saved : record;
-        this.globalData.appointments = [nextRecord, ...this.globalData.appointments];
-        return nextRecord;
-      })
-      .catch((error) => {
-        showBackendSyncFailedToast();
-        throw error;
-      });
+    return this.submitRecord('appointments', appointment).then((saved) => {
+      this.globalData.appointments = [saved, ...this.globalData.appointments];
+      return saved;
+    });
   },
 
   addDemand(demand) {
-    if (!this.isLoggedIn()) {
-      return this.requireLogin();
-    }
-    const record = Object.assign({
-      id: Date.now(),
-      status: '待处理',
-      createdAt: new Date().toLocaleString()
-    }, demand);
-    this.globalData.demands = [record, ...this.globalData.demands];
-    return this.requestBackend('miniprogram/demands', 'POST', Object.assign({
-      consultant: '',
-      followNote: ''
-    }, record)).then((result) => {
+    return this.submitRecord('demands', demand).then((result) => {
+      if (!result.demand || !result.demandId) throw new Error('请先核对需求记录');
+      const saved = normalizeDemand(result.demand);
+      this.saveCustomerDemandAccess(result.demandId, result.accessToken);
+      this.globalData.demands = [saved, ...this.globalData.demands];
       this.requestNotificationSubscriptions(['demand_status', 'appointment']);
-      const saved = normalizeDemand(result.demand || record);
-      this.saveCustomerDemandAccess(result.demandId || saved.id, result.accessToken);
-      this.globalData.demands = [saved, ...this.globalData.demands.filter((item) => item.id !== record.id)];
-      return {
-        demand: saved,
-        demandId: result.demandId || saved.id,
-        accessToken: result.accessToken
-      };
-    }).catch((error) => {
-      this.globalData.demands = this.globalData.demands.filter((item) => item.id !== record.id);
-      throw error;
+      return result;
     });
   },
 
   saveAyiProfile(profile) {
-    if (!this.isLoggedIn()) {
-      return this.requireLogin();
-    }
-    const record = Object.assign({
-      status: '待审核',
-      updatedAt: new Date().toLocaleString()
-    }, profile);
-    return this.requestBackend('ayis', 'POST', Object.assign({
-      image: '',
-      idCardImage: '',
-      healthCertImage: '',
-      skillCertImage: ''
-    }, record)).then((saved) => {
-      this.globalData.ayiProfile = Object.assign({}, record, saved || {});
-      return this.globalData.ayiProfile;
-    }).catch((error) => {
-      showBackendSyncFailedToast();
-      throw error;
+    return this.submitRecord('ayi-profile', profile).then((saved) => {
+      this.globalData.ayiProfile = saved;
+      return saved;
     });
   },
 
   addApplication(application) {
-    if (!this.isLoggedIn()) {
-      return this.requireLogin();
-    }
-    const record = Object.assign({
-      id: Date.now(),
-      status: '已申请',
-      createdAt: new Date().toLocaleString()
-    }, application);
-    this.requestNotificationSubscriptions(['application_result']);
-    return this.requestBackend('applications', 'POST', record)
-      .then((saved) => {
-        const nextRecord = saved && saved.id ? saved : record;
-        this.globalData.applications = [nextRecord, ...this.globalData.applications];
-        return nextRecord;
-      })
-      .catch((error) => {
-        showBackendSyncFailedToast();
-        throw error;
-      });
+    return this.submitRecord('applications', { demandId: application.demandId }).then((saved) => {
+      this.globalData.applications = [saved, ...this.globalData.applications];
+      this.requestNotificationSubscriptions(['application_result']);
+      return saved;
+    });
   }
 });
