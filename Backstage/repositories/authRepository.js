@@ -185,7 +185,7 @@ function safeUser(row) {
     lastLoginMethod: row.last_login_method,
     loginSource: row.login_source,
     loginCount: row.login_count,
-    wechatBound: Boolean(row.wechat_openid || row.wechat_unionid),
+    wechatBound: Boolean(row.wechat_openid || row.wechat_unionid || row.wechat_bound_at),
     createdAt: row.created_at,
     updatedAt: row.updated_at
   };

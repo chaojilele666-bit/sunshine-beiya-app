@@ -58,6 +58,11 @@ async function codeToSession(code) {
     + '&grant_type=authorization_code';
   const data = await requestJson(url);
   if (data.errcode) {
+    console.error('[微信登录错误码]', Number.isSafeInteger(data.errcode) ? data.errcode : 'unknown');
+    console.error('[微信登录配置检查]', {
+      appidMatches: appid === 'wx99884da95f54ba23',
+      secretLengthIs32: secret.length === 32
+    });
     throw makeAuthError('WECHAT_CODE_FAILED', '微信登录失败，请稍后重试', 400);
   }
   if (!data.openid) {
@@ -193,8 +198,43 @@ async function findCandidate(client, { openid, unionid, phone }) {
 
 async function upsertMiniprogramUser(client, identity, options = {}) {
   const role = normalizeRole(options.role);
-  const phone = identity.phone || '';
-  const existing = await findCandidate(client, identity);
+  if (options.role && options.role !== role) {
+    throw makeAuthError('INVALID_MINIPROGRAM_ROLE', '不支持该小程序身份', 400);
+  }
+  if (!identity.openid) {
+    throw makeAuthError('INVALID_WECHAT_CODE', '请重新获取微信登录凭证', 400);
+  }
+  // Serialize identity resolution and account creation across both login routes.
+  await client.query('SELECT pg_advisory_xact_lock(202013, 20)');
+  const { rows: linked } = await client.query(
+    `SELECT u.* FROM miniprogram_wechat_roles r
+     JOIN user_accounts u ON u.id = r.account_id
+     WHERE r.openid = $1 ORDER BY u.id FOR UPDATE OF u`,
+    [identity.openid]
+  );
+  const legacy = await findCandidate(client, { openid: identity.openid, unionid: identity.unionid });
+  if (legacy && (!['customer', 'ayi'].includes(legacy.role) ||
+      (legacy.wechat_openid && legacy.wechat_openid !== identity.openid) ||
+      (identity.unionid && legacy.wechat_unionid && legacy.wechat_unionid !== identity.unionid) ||
+      (linked.length && !linked.some((account) => account.id === legacy.id)))) {
+    throw makeAuthError('ACCOUNT_MERGE_REQUIRED', '账号信息不一致，请联系顾问核对', 409);
+  }
+  if (legacy && !linked.length) {
+    await linkWechatRole(client, identity.openid, legacy.role, legacy.id);
+    linked.push(legacy);
+  }
+  const existing = linked.find((account) => account.role === role);
+  let phone = identity.phone || '';
+  if (phone) {
+    const owner = await findCandidate(client, { phone });
+    if (owner && owner.id !== (existing && existing.id)) {
+      if (!linked.some((account) => account.id === owner.id)) {
+        throw makeAuthError('ACCOUNT_MERGE_REQUIRED', '手机号已关联其他账号，请联系顾问核对', 409);
+      }
+      // V003 and V013 keep a phone unique across accounts.
+      phone = '';
+    }
+  }
   if (existing) {
     if (!['customer', 'ayi'].includes(existing.role)) {
       throw makeAuthError('ACCOUNT_MERGE_REQUIRED', '当前账号需要人工合并', 409);
@@ -209,11 +249,11 @@ async function upsertMiniprogramUser(client, identity, options = {}) {
     }
     const updates = [];
     const params = [];
-    if (identity.openid && !existing.wechat_openid) {
+    if (identity.openid && !existing.wechat_openid && linked.length === 1) {
       params.push(identity.openid);
       updates.push(`wechat_openid = $${params.length}`, 'wechat_bound_at = COALESCE(wechat_bound_at, now())');
     }
-    if (identity.unionid && !existing.wechat_unionid) {
+    if (identity.unionid && !existing.wechat_unionid && linked.length === 1) {
       params.push(identity.unionid);
       updates.push(`wechat_unionid = $${params.length}`);
     }
@@ -232,7 +272,7 @@ async function upsertMiniprogramUser(client, identity, options = {}) {
 
   const username = phone
     ? `mini_${phone}`
-    : `wx_${crypto.createHash('sha1').update(identity.openid).digest('hex').slice(0, 16)}`;
+    : `wx_${role}_${crypto.createHash('sha256').update(identity.openid).digest('hex').slice(0, 32)}`;
   const passwordHash = await randomPasswordHash();
   const result = await client.query(
     `INSERT INTO user_accounts (
@@ -245,45 +285,79 @@ async function upsertMiniprogramUser(client, identity, options = {}) {
       phone || null,
       passwordHash,
       role,
-      identity.openid || null,
-      identity.unionid || null,
+      linked.length ? null : identity.openid,
+      linked.length ? null : identity.unionid || null,
       phone ? new Date() : null,
       options.source || 'wechat_miniprogram',
       identity.openid ? new Date() : null
     ]
   );
+  await linkWechatRole(client, identity.openid, role, result.rows[0].id);
   return { id: result.rows[0].id, created: true };
 }
 
-async function loginWithWechat({ code, role, source, ipAddress, userAgent }) {
-  const identity = await codeToSession(code);
-  return db.transaction(async (client) => {
-    const upsert = await upsertMiniprogramUser(client, identity, { role, source: source || 'wechat_login' });
-    const result = await authRepository.issueSession(client, upsert.id, {
-      method: 'wechat',
-      source: source || 'wechat_miniprogram',
-      ipAddress,
-      userAgent
-    });
-    const user = result.user;
-    await authRepository.writeAuthAudit(client, user, 'miniprogram_register_or_login', {
-      method: 'wechat',
-      openid: maskOpenid(identity.openid),
-      unionidBound: Boolean(identity.unionid)
-    });
-    if (upsert.created) {
-      await notificationRepository.notifyBackstage(client, {
-        messageType: user.role === 'ayi' ? 'new_ayi_register' : 'new_customer_register',
-        title: user.role === 'ayi' ? '新阿姨注册' : '新客户注册',
-        summary: `${user.phone || user.username || '小程序用户'} 已通过微信登录注册。`,
-        entityType: 'user_accounts',
-        entityId: user.id,
-        pagePath: '/pages/messages/messages',
-        dedupeKey: `miniprogram-register:${user.id}`
-      });
+async function linkWechatRole(client, openid, role, accountId) {
+  await client.query(
+    'INSERT INTO miniprogram_wechat_roles (openid, role, account_id) VALUES ($1, $2, $3)',
+    [openid, role, accountId]
+  );
+}
+
+async function runWechatLoginStage(stage, operation) {
+  try {
+    return await operation();
+  } catch (error) {
+    const kind = error.code === '42703' ? 'missing_column'
+      : error.code === '23505' ? 'unique_violation'
+      : error instanceof authRepository.AuthError ? 'auth_error'
+      : 'unexpected';
+    console.error('[微信登录诊断]', { stage, kind });
+    if (stage === 'account_binding_or_write' && error.code === '42703') {
+      throw makeAuthError('WECHAT_SCHEMA_OUTDATED', '微信登录暂不可用，数据库结构需要升级', 503);
     }
-    return Object.assign({}, result, { user });
-  });
+    throw error;
+  }
+}
+
+async function loginWithWechat({ code, role, source, ipAddress, userAgent }) {
+  const identity = await runWechatLoginStage('credential_exchange', () => codeToSession(code));
+  let stage = 'transaction_start';
+  try {
+    return await db.transaction(async (client) => {
+      stage = 'account_binding_or_write';
+      const upsert = await upsertMiniprogramUser(client, identity, { role, source: source || 'wechat_login' });
+      stage = 'session_creation';
+      const result = await authRepository.issueSession(client, upsert.id, {
+        method: 'wechat',
+        source: source || 'wechat_miniprogram',
+        ipAddress,
+        userAgent
+      });
+      stage = 'audit_write';
+      const user = result.user;
+      await authRepository.writeAuthAudit(client, user, 'miniprogram_register_or_login', {
+        method: 'wechat',
+        openid: maskOpenid(identity.openid),
+        unionidBound: Boolean(identity.unionid)
+      });
+      if (upsert.created) {
+        stage = 'notification_write';
+        await notificationRepository.notifyBackstage(client, {
+          messageType: user.role === 'ayi' ? 'new_ayi_register' : 'new_customer_register',
+          title: user.role === 'ayi' ? '新阿姨注册' : '新客户注册',
+          summary: `${user.phone || user.username || '小程序用户'} 已通过微信登录注册。`,
+          entityType: 'user_accounts',
+          entityId: user.id,
+          pagePath: '/pages/messages/messages',
+          dedupeKey: `miniprogram-register:${user.id}`
+        });
+      }
+      stage = 'transaction_commit';
+      return Object.assign({}, result, { user });
+    });
+  } catch (error) {
+    return runWechatLoginStage(stage, () => { throw error; });
+  }
 }
 
 async function loginWithWechatPhone({ loginCode, phoneCode, role, source, ipAddress, userAgent }) {
@@ -339,7 +413,7 @@ async function listMiniprogramUsers() {
     status: row.status,
     relatedProfileType: row.related_profile_type,
     relatedProfileId: row.related_profile_id,
-    wechatBound: Boolean(row.wechat_openid || row.wechat_unionid),
+    wechatBound: Boolean(row.wechat_openid || row.wechat_unionid || row.wechat_bound_at),
     wechatOpenidMasked: maskOpenid(row.wechat_openid),
     unionidBound: Boolean(row.wechat_unionid),
     phoneVerified: Boolean(row.phone_verified_at),

@@ -316,7 +316,7 @@ async function markRead(user, id) {
      RETURNING *`,
     [Number(id), Number(user.id), user.role]
   );
-  return toClient(result.rows[0]);
+  return result.rows[0] ? toClient(result.rows[0]) : null;
 }
 
 async function markAllRead(user) {
