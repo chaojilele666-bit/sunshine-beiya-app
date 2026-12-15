@@ -58,7 +58,22 @@ PostgreSQL 正常时 `source=postgres`。数据库异常时当前服务仍可能
 
 `demand` 含 `id`, `customerName`, `phone`, `source`, `serviceType`, `city`, `address`, `startTime`, `budget`, `familyInfo`, `consultant`, `followNote`, `status`, `createdAt`, `updatedAt`。
 
-`matches[]` 含 `id`, `demandId`, `ayiId`, `status`, `recommendNote`, `recommendedBy`, `customerDecisionAt`, `createdAt`, `updatedAt`, `ayi`；其中 `ayi` 为公开阿姨资料。
+`matches[]` 含 `id`, `demandId`, `ayiId`, `status`, `recommendNote`, `customerDecisionAt`, `createdAt`, `updatedAt`, `ayi`；其中 `ayi` 为公开阿姨资料。
+
+## 已实现：小程序登录业务接口
+
+以下接口均要求 `customer` 或 `ayi` 的 Bearer token，并按登录账号的数据归属隔离：
+
+| 接口 | 身份 | 请求字段 | 主要返回字段 |
+| --- | --- | --- | --- |
+| `POST /miniprogram/appointments` | `customer` | `ayiId`, `customerName`, `phone`, `date`, `address`；可选 `note` | `id`, `ayiId`, `ayiName`, `role`, `name`, `phone`, `date`, `address`, `status`, `createdAt` |
+| `POST /miniprogram/ayi-profile` | `ayi` | `name`, `phone`, `age`, `experience`, `serviceType`；可选 `skills`, `liveType`, `hometown`, `salary`, `availableTime`, `intro` | `id`, `name`, `phone`, `age`, `hometown`, `experience`, `skills`, `intro`, `status`, `salary`, `serviceType`, `liveType`, `availableTime` |
+| `POST /miniprogram/applications` | `ayi` | `demandId` | `id`, `demandId`, `serviceType`, `startTime`, `budget`, `status`, `createdAt`, `customerAddress` |
+| `GET /miniprogram/me` | `customer` / `ayi` | - | 客户：`ok`, `demands`, `appointments`；阿姨：`ok`, `profile`, `applications` |
+
+客户只能读取自己账号创建的需求和预约；阿姨只能读取自己绑定的档案和申请。旧 V10 需求若没有账号归属，只能继续通过原 `X-Demand-Access-Token` 访问，不能按手机号自动认领。
+
+公开 `GET /miniprogram` 只返回展示所需字段：阿姨不返回手机号、证件、账号归属和内部维护字段；需求不返回客户姓名、手机号、详细地址、家庭情况、顾问和跟进备注。自由文本疑似包含电话或详细地址时返回“请咨询顾问”。
 
 ## 已实现：消息通知
 
@@ -83,12 +98,11 @@ PostgreSQL 正常时 `source=postgres`。数据库异常时当前服务仍可能
 
 ## 尚未实现或当前不可用
 
-1. 小程序预约提交、阿姨资料提交、阿姨接单申请目前调用后台通用 `/appointments`、`/ayis`、`/applications`，`customer` / `ayi` 角色会被后台权限层拒绝；尚缺专用小程序接口或对应授权规则。
-2. 客户确认推荐后自动生成预约或订单尚未实现。
-3. 客户决策历史接口尚未实现。
-4. 客户侧订单列表、订单详情和订单进度接口尚未实现。
-5. 正式微信账号与客户/阿姨业务资料的完整绑定流程尚未完成；现有微信登录依赖环境配置。
-6. 忘记密码/自助找回密码接口尚未实现。
-7. HTTPS API、正式文件上传、云存储/HTTPS 图片接口尚未实现。
-8. 线上支付、支付回调、退款、分账、对账接口均未实现，`payStatus` 仅为历史展示字段。
-9. OCR、一键识别、大模型资料提取和需求解析接口未实现。
+1. 客户确认推荐后自动生成预约或订单尚未实现。
+2. 客户决策历史接口尚未实现。
+3. 客户侧订单列表、订单详情和订单进度接口尚未实现。
+4. 正式微信账号与客户/阿姨业务资料的完整绑定流程尚未完成；现有微信登录依赖环境配置。
+5. 忘记密码/自助找回密码接口尚未实现。
+6. HTTPS API、正式文件上传、云存储/HTTPS 图片接口尚未实现。
+7. 线上支付、支付回调、退款、分账、对账接口均未实现，`payStatus` 仅为历史展示字段。
+8. OCR、一键识别、大模型资料提取和需求解析接口未实现。

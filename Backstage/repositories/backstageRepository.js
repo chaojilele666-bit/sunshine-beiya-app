@@ -3,13 +3,46 @@ const accessControl = require('../accessControl');
 const companyProfileRepository = require('./companyProfileRepository');
 const resourceRepository = require('./resourceRepository');
 
-const openDemandStatuses = ['待处理', '已联系', '匹配中', '已匹配', '待跟进', '待匹配', '已推荐', '已面试', '顾问待联系'];
-const certifiedAyiStatuses = ['已认证', 'approved'];
+const { OPEN_JOB_STATUSES, CERTIFIED_STATUSES, jobArea, publicJobText } = require('./miniBusinessRepository');
+
+function publicFields(item, keys) {
+  return Object.fromEntries(keys.map((key) => [key, item[key]]));
+}
+
+function publicAyi(item) {
+  const card = publicFields(item, [
+    'id', 'age', 'hometown', 'serviceType', 'experience', 'liveType', 'salary', 'availableTime',
+    'skills', 'storeId', 'featured', 'featuredTitle', 'status', 'intro', 'serviceStatus', 'recommendable'
+  ]);
+  card.name = item.name ? `${item.name.slice(0, 1)}阿姨` : '家政员';
+  return card;
+}
+
+function publicJob(item) {
+  return {
+    id: item.id,
+    serviceType: publicJobText(item.serviceType),
+    city: jobArea(item.city, item.address),
+    startTime: publicJobText(item.startTime),
+    budget: publicJobText(item.budget),
+    status: item.status
+  };
+}
 
 async function getMiniprogramData() {
   const [ayis, demands, stores, serviceModules, banners, companyProfile] = await Promise.all([
-    resourceRepository.list('ayis'),
-    resourceRepository.list('demands'),
+    // Keep identity documents, contact details and internal notes out of catalog queries.
+    db.query(`SELECT a.id, a.name, a.age, a.hometown, a.service_type AS "serviceType",
+        a.experience, a.live_type AS "liveType", a.salary, a.available_time AS "availableTime",
+        a.skills, a.store_id AS "storeId", a.featured, a.featured_title AS "featuredTitle",
+        a.status, a.intro, av.service_status AS "serviceStatus",
+        (COALESCE(av.service_status, 'available') = 'available'
+          AND (av.available_to IS NULL OR av.available_to >= CURRENT_DATE)) AS recommendable
+      FROM ayis a LEFT JOIN ayi_availability av ON av.ayi_id = a.id
+      WHERE a.status = ANY($1::text[]) AND a.visible IS TRUE
+      ORDER BY a.updated_at DESC, a.id DESC`, [CERTIFIED_STATUSES]),
+    db.query(`SELECT id, service_type AS "serviceType", city, address, start_time AS "startTime", budget, status
+      FROM demands WHERE status = ANY($1::text[]) ORDER BY updated_at DESC, id DESC`, [OPEN_JOB_STATUSES]),
     resourceRepository.list('stores'),
     resourceRepository.list('serviceModules'),
     resourceRepository.list('banners'),
@@ -18,8 +51,8 @@ async function getMiniprogramData() {
 
   return {
     source: 'postgres',
-    ayis: ayis.filter((item) => certifiedAyiStatuses.includes(item.status) && item.visible !== false),
-    demands: demands.filter((item) => openDemandStatuses.includes(item.status)),
+    ayis: ayis.rows.map(publicAyi),
+    demands: demands.rows.map(publicJob),
     stores: stores.filter((item) => item.visible !== false),
     serviceModules: serviceModules.filter((item) => item.visible !== false).sort((a, b) => Number(a.sort || 0) - Number(b.sort || 0)),
     banners: banners.filter((item) => item.visible !== false).sort((a, b) => Number(a.sort || 0) - Number(b.sort || 0)),

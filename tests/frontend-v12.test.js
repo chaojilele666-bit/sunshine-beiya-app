@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const filename = require.resolve('../frontend/app.js');
-function boot(platform = 'devtools') {
+function boot(platform = 'devtools', role = 'customer') {
   const requests = [], storage = new Map();
   let app;
   const wx = {
@@ -16,14 +16,14 @@ function boot(platform = 'devtools') {
   vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
     wx, require: require('node:module').createRequire(filename), App: value => { app = value; }
   });
-  Object.assign(app.globalData, { authToken: 'test', role: 'customer', authUser: { id: 1, role: 'customer' } });
+  Object.assign(app.globalData, { authToken: 'test', role, authUser: { id: 1, role } });
   app.requestNotificationSubscriptions = () => {};
   return { app, requests };
 }
 
 test('local catalog only exposes card fields and does not call private cloud routes', async () => {
   const { app, requests } = boot();
-  const pending = app.loadBackendData();
+  const pending = app.loadCatalog();
   assert.equal(requests.length, 1);
   assert.equal(requests[0].url, 'http://localhost:5177/api/miniprogram');
   assert.equal(requests[0].header.Authorization, undefined);
@@ -38,12 +38,40 @@ test('local catalog only exposes card fields and does not call private cloud rou
   assert.ok(!JSON.stringify([catalog, app.globalData]).includes('private'));
 });
 
-test('unsupported local writes never reach staff endpoints', async () => {
-  const { app, requests } = boot();
-  for (const method of ['addAppointment', 'saveAyiProfile', 'addApplication']) {
-    await assert.rejects(app[method]({}), /未提交/);
+test('local writes use dedicated routes, reject the wrong role and reload saved records', async () => {
+  for (const [role, method, route, field] of [
+    ['customer', 'addAppointment', 'appointments', 'appointments'],
+    ['ayi', 'saveAyiProfile', 'ayi-profile', 'profile'],
+    ['ayi', 'addApplication', 'applications', 'applications']
+  ]) {
+    const wrong = boot('devtools', role === 'ayi' ? 'customer' : 'ayi');
+    await assert.rejects(wrong.app[method]({}), /身份/);
+    assert.equal(wrong.requests.length, 0);
+    const { app, requests } = boot('devtools', role);
+    const pending = app[method]({ demandId: 7 });
+    assert.equal(requests[0].url, 'http://localhost:5177/api/miniprogram/' + route);
+    assert.equal(requests[0].method, 'POST');
+    assert.equal(requests[0].header.Authorization, 'Bearer test');
+    requests[0].success({ statusCode: 200, data: { id: 1 } });
+    await pending;
+    const reload = app.loadMyRecords();
+    assert.equal(requests[1].url, 'http://localhost:5177/api/miniprogram/me');
+    const data = role === 'customer' ? { appointments: [], demands: [] } : { profile: null, applications: [] };
+    data[field] = field === 'profile' ? { id: 2 } : [{ id: 2 }];
+    requests[1].success({ statusCode: 200, data: { ok: true, ...data } });
+    await reload;
+    assert.equal(app.globalData.accountError, '');
+    assert.equal(field === 'profile' ? app.globalData.ayiProfile.id : app.globalData[field][0].id, 2);
   }
-  assert.equal(requests.length, 0);
+});
+
+test('an older response cannot overwrite another session', async () => {
+  const { app, requests } = boot();
+  const read = app.loadMyRecords();
+  app.globalData.authToken = 'other';
+  requests[0].success({ statusCode: 200, data: { ok: true, appointments: [{ id: 4 }], demands: [] } });
+  await read;
+  assert.equal(app.globalData.appointments.length, 0);
 });
 
 test('local demand access travels only in the request header', async () => {

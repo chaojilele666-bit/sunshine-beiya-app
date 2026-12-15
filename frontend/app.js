@@ -658,20 +658,22 @@ App({
     if (!this.isLoggedIn()) return Promise.resolve();
     if (this.privateRequest) return this.privateRequest;
     const token = this.globalData.authToken;
-    // V12 local has per-demand access tokens but no private records endpoint.
-    if (network.local) {
-      this.globalData.accountError = this.globalData.role === 'ayi'
-        ? '本地后台暂未开放个人资料和接单记录'
-        : '本地联调仅显示本次登录期间发布的需求';
-      return Promise.resolve();
-    }
     const request = this.requestBackend('miniprogram/me').then((data) => {
       if (token !== this.globalData.authToken || request !== this.privateRequest) return;
-      this.globalData.appointments = data.appointments || [];
-      this.globalData.applications = data.applications || [];
-      this.globalData.ayiProfile = data.profile || null;
-      this.globalData.certUploadEnabled = data.certUploadEnabled === true;
-      this.globalData.demands = (data.demands || []).map(normalizeDemand);
+      const user = this.globalData.authUser;
+      const customer = user && user.role === 'customer';
+      const worker = user && user.role === 'ayi';
+      if (data.ok !== true || !(customer || worker) || (customer
+        ? !Array.isArray(data.appointments) || !Array.isArray(data.demands)
+        : !Array.isArray(data.applications) || data.profile === undefined)) {
+        throw new Error('个人记录返回不完整');
+      }
+      const demands = customer ? data.demands.map(normalizeDemand) : [];
+      this.globalData.appointments = customer ? data.appointments : [];
+      this.globalData.applications = worker ? data.applications : [];
+      this.globalData.ayiProfile = worker ? data.profile : null;
+      this.globalData.certUploadEnabled = worker && data.certUploadEnabled === true;
+      this.globalData.demands = demands;
       this.globalData.accountError = '';
     }).catch(() => {
       if (token === this.globalData.authToken && request === this.privateRequest) {
@@ -748,8 +750,10 @@ App({
 
   submitRecord(path, body) {
     if (!this.isLoggedIn()) return this.requireLogin();
-    if (network.local && path !== 'demands') {
-      return Promise.reject(new Error('本地后台暂未开放此功能，未提交'));
+    const role = this.globalData.authUser && this.globalData.authUser.role;
+    const required = { appointments: 'customer', demands: 'customer', 'ayi-profile': 'ayi', applications: 'ayi' };
+    if (!required[path] || role !== required[path]) {
+      return Promise.reject(new Error('请切换到对应身份后重试'));
     }
     return this.requestBackend(`miniprogram/${path}`, 'POST', body).then((saved) => {
       if (!saved.id && !saved.demandId) throw new Error('没有收到提交确认，请先核对个人记录');
