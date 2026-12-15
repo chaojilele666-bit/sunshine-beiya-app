@@ -1,5 +1,6 @@
 <view class="page applications-page">
-  <view wx:if="{{noApplications}}" class="empty card">
+  <view wx:if="{{accountError}}" class="empty card" bindtap="onShow">{{accountError}}</view>
+  <view wx:elif="{{noApplications}}" class="empty card">
     <view class="empty-title">还没有接单申请</view>
     <view class="muted">去需求大厅看看有没有适合你的家庭需求。</view>
     <button class="primary-button empty-button" bindtap="goHall">去需求大厅</button>
@@ -13,7 +14,6 @@
     <view class="muted">地址：{{item.customerAddress}}</view>
     <view class="muted">上户时间：{{item.startTime}}</view>
     <view class="muted">预算：{{item.budget}}</view>
-    <view class="info">家庭情况：{{item.familyInfo}}</view>
     <view class="created">申请时间：{{item.createdAt}}</view>
   </view>
 </view>

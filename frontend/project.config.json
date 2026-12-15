@@ -1,7 +1,7 @@
 {
   "description": "北京阳光北亚家政微信小程序 MVP",
   "packOptions": {
-    "ignore": [],
+    "ignore": [{ "type": "folder", "value": "data" }],
     "include": []
   },
   "setting": {
@@ -13,7 +13,7 @@
     "compileHotReLoad": true,
     "compileWorklet": false,
     "uglifyFileName": false,
-    "uploadWithSourceMap": true,
+    "uploadWithSourceMap": false,
     "packNpmManually": false,
     "packNpmRelationList": [],
     "minifyWXSS": true,

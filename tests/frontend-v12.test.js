@@ -1,0 +1,69 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const filename = require.resolve('../frontend/app.js');
+function boot(platform = 'devtools') {
+  const requests = [], storage = new Map();
+  let app;
+  const wx = {
+    getAccountInfoSync: () => ({ miniProgram: { envVersion: 'develop' } }),
+    getDeviceInfo: () => ({ platform }),
+    getStorageSync: k => storage.get(k),
+    setStorageSync: (k, v) => storage.set(k, v),
+    request: options => requests.push(options)
+  };
+  vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
+    wx, require: require('node:module').createRequire(filename), App: value => { app = value; }
+  });
+  Object.assign(app.globalData, { authToken: 'test', role: 'customer', authUser: { id: 1, role: 'customer' } });
+  app.requestNotificationSubscriptions = () => {};
+  return { app, requests };
+}
+
+test('local catalog only exposes card fields and does not call private cloud routes', async () => {
+  const { app, requests } = boot();
+  const pending = app.loadBackendData();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, 'http://localhost:5177/api/miniprogram');
+  assert.equal(requests[0].header.Authorization, undefined);
+  requests[0].success({ statusCode: 200, data: {
+    source: 'postgres', stores: [{ id: 1 }], serviceModules: [], banners: [],
+    ayis: [{ id: 2, name: '张某', phone: 'private' }],
+    demands: [{ id: 3, phone: 'private', address: 'private', followNote: 'private' }]
+  } });
+  const catalog = await pending;
+  assert.equal(catalog.ayis[0].name, '张阿姨');
+  assert.equal(app.globalData.backendStores.length, 1);
+  assert.ok(!JSON.stringify([catalog, app.globalData]).includes('private'));
+});
+
+test('unsupported local writes never reach staff endpoints', async () => {
+  const { app, requests } = boot();
+  for (const method of ['addAppointment', 'saveAyiProfile', 'addApplication']) {
+    await assert.rejects(app[method]({}), /未提交/);
+  }
+  assert.equal(requests.length, 0);
+});
+
+test('local demand access travels only in the request header', async () => {
+  const { app, requests } = boot();
+  const create = app.addDemand({ serviceType: '保洁' });
+  assert.equal(requests[0].url, 'http://localhost:5177/api/miniprogram/demands');
+  requests[0].success({ statusCode: 200, data: { ok: true, demandId: 7, accessToken: 'sample', demand: { id: 7 } } });
+  await create;
+  const detail = app.fetchCustomerDemand(7);
+  assert.equal(requests[1].url, 'http://localhost:5177/api/miniprogram/demands/7');
+  assert.equal(requests[1].header['X-Demand-Access-Token'], 'sample');
+  requests[1].success({ statusCode: 200, data: { demand: { id: 7 } } });
+  assert.equal((await detail).id, 7);
+});
+
+test('device targets HTTPS and requires server confirmation', async () => {
+  const { app, requests } = boot('ios');
+  const pending = app.addAppointment({});
+  assert.equal(requests[0].url, 'https://api.ygbyservice.com/api/miniprogram/appointments');
+  requests[0].success({ statusCode: 200, data: { ok: true } });
+  await assert.rejects(pending, /确认/);
+  assert.equal(app.globalData.appointments.length, 0);
+});

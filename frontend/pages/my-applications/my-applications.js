@@ -4,7 +4,7 @@ Page({
     noApplications: true
   },
 
-  onShow() {
+  async onShow() {
     const app = getApp();
     if (!app.isLoggedIn()) {
       app.requireLogin().catch(() => {});
@@ -14,9 +14,11 @@ Page({
       });
       return;
     }
+    await app.loadMyRecords();
     const applications = app.globalData.applications || [];
     this.setData({
       applications,
+      accountError: app.globalData.accountError,
       noApplications: applications.length === 0
     });
   },

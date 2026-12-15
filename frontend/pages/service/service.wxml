@@ -63,7 +63,7 @@
               <text class="name">{{item.name}}</text>
               <text class="role-tag">{{item.role}}</text>
             </view>
-            <view wx:if="{{ayiListConfig.showRating}}" class="rating">{{item.rating}} 分</view>
+            <view wx:if="{{ayiListConfig.showRating && item.rating}}" class="rating">{{item.rating}} 分</view>
           </view>
           <view wx:if="{{ayiListConfig.showAge || ayiListConfig.showExperience || ayiListConfig.showHometown}}" class="muted">
             <text wx:if="{{ayiListConfig.showAge}}">{{item.age}} 岁</text>
@@ -154,7 +154,7 @@
             <text class="job-text">{{item.status}}</text>
           </view>
         </view>
-        <view wx:if="{{ayiJobListConfig.showFamilyInfo}}" class="info">家庭情况：{{item.familyInfo}}</view>
+        <view wx:if="{{ayiJobListConfig.showFamilyInfo && item.familyInfo}}" class="info">家庭情况：{{item.familyInfo}}</view>
         <view wx:if="{{ayiApplyConfig.visible !== false}}" class="demand-actions">
           <button
             class="{{item.buttonClass}} apply-button"
