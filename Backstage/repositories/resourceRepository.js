@@ -549,7 +549,20 @@ function auditResourceName(resource, item) {
   return resource;
 }
 
+function withoutCertificates(record) {
+  if (!record) return record;
+  const safe = { ...record };
+  for (const key of ['idCardImage', 'healthCertImage', 'skillCertImage', 'id_card_image', 'health_cert_image', 'skill_cert_image']) {
+    delete safe[key];
+  }
+  return safe;
+}
+
 async function writeAudit(client, action, resource, id, before, after, actor = {}) {
+  if (resource === 'ayis') {
+    before = withoutCertificates(before);
+    after = withoutCertificates(after);
+  }
   await client.query(
     `INSERT INTO audit_logs (
       actor, actor_role, action, entity_type, resource_type, resource_id_text,

@@ -183,6 +183,28 @@ async function notifyByPhone(client, phone, role, payload) {
   return notifications.filter(Boolean);
 }
 
+async function notifyWorker(client, resource, id, phone, payload) {
+  const query = resource === 'applications'
+    ? `SELECT u.id FROM user_accounts u JOIN applications a ON a.applicant_account_id=u.id
+       WHERE a.id=$1 AND u.role='ayi'`
+    : `SELECT id FROM user_accounts WHERE role='ayi' AND related_profile_type='ayis' AND related_profile_id=$1`;
+  const { rows } = await client.query(query, [String(id)]);
+  if (!rows.length) return notifyByPhone(client, phone, 'ayi', payload);
+  if (rows.length === 1) {
+    return createNotification(client, { ...payload, recipientUserId: rows[0].id, recipientRole: 'ayi' });
+  }
+}
+
+async function notifyCustomer(client, creatorId, phone, payload) {
+  if (creatorId) {
+    const { rows } = await client.query("SELECT id FROM user_accounts WHERE id=$1 AND role='customer'", [creatorId]);
+    if (rows.length) {
+      return createNotification(client, { ...payload, recipientUserId: creatorId, recipientRole: 'customer' });
+    }
+  }
+  return notifyByPhone(client, phone, 'customer', payload);
+}
+
 async function notifyBackstage(client, payload) {
   const users = await findBackstageUsers(client);
   const notifications = [];
@@ -493,7 +515,7 @@ function scheduleInterviewReminders(client, appointment) {
   return Promise.all(offsets.map((offset) => {
     const scheduledAt = new Date(interviewTime.getTime() - offset);
     if (scheduledAt.getTime() <= Date.now()) return null;
-    return notifyByPhone(client, appointment.phone, 'customer', {
+    return notifyCustomer(client, appointment.createdByAccountId, appointment.phone, {
       messageType: 'interview_reminder',
       title: '\u9762\u8bd5\u5373\u5c06\u5f00\u59cb',
       summary: `\u9762\u8bd5\u65f6\u95f4\uff1a${appointment.date}\uff0c\u8bf7\u63d0\u524d\u786e\u8ba4\u5b89\u6392\u3002`,
@@ -513,6 +535,8 @@ module.exports = {
   markRead,
   notifyBackstage,
   notifyByPhone,
+  notifyCustomer,
+  notifyWorker,
   processDueDeliveries,
   scheduleInterviewReminders,
   startScheduler,

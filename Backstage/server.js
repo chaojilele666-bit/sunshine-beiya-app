@@ -6,6 +6,7 @@ const accessControl = require('./accessControl');
 const authRepository = require('./repositories/authRepository');
 const backstageRepository = require('./repositories/backstageRepository');
 const companyProfileRepository = require('./repositories/companyProfileRepository');
+const mini = require('./repositories/miniBusinessRepository');
 const miniprogramAuthRepository = require('./repositories/miniprogramAuthRepository');
 const notificationRepository = require('./repositories/notificationRepository');
 const ayiAvailabilityRepository = require('./repositories/ayiAvailabilityRepository');
@@ -14,10 +15,10 @@ const demandMatchRepository = require('./repositories/demandMatchRepository');
 const resourceRepository = require('./repositories/resourceRepository');
 const serviceCatalogRepository = require('./repositories/serviceCatalogRepository');
 
-const PORT = 5177;
+const PORT = Number(process.env.PORT || 5177);
+const HOST = process.env.HOST || '127.0.0.1';
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, 'public');
-const DATA_FILE = path.join(ROOT, 'data.json');
 const STORE_UPLOAD_DIR = path.join(PUBLIC_DIR, 'uploads', 'stores');
 const SERVICE_UPLOAD_DIR = path.join(PUBLIC_DIR, 'uploads', 'service-modules');
 const loginAttempts = new Map();
@@ -37,10 +38,6 @@ const contentTypes = {
   '.gif': 'image/gif'
 };
 
-function readData() {
-  return JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-}
-
 function getServiceModuleTypeFromQuery(req) {
   const query = new URL(req.url, `http://${req.headers.host || `localhost:${PORT}`}`).searchParams;
   const moduleType = query.get('moduleType');
@@ -48,13 +45,11 @@ function getServiceModuleTypeFromQuery(req) {
   return SERVICE_MODULE_TYPES.has(moduleType) ? moduleType : '__invalid__';
 }
 
-function writeData(data) {
-  fs.writeFileSync(DATA_FILE, JSON.stringify(data, null, 2), 'utf8');
-}
-
 function send(res, status, body, type = 'application/json; charset=utf-8') {
   res.writeHead(status, {
     'Content-Type': type,
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': 'no-store',
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Demand-Access-Token'
@@ -77,13 +72,24 @@ function sendCsv(res, filename, content) {
   res.end(content);
 }
 
-function readBody(req) {
+function readBody(req, limit = 12 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
     let raw = '';
+    let size = 0;
+    req.setEncoding('utf8');
+    req.on('error', reject);
     req.on('data', (chunk) => {
+      if (size > limit) return;
+      size += Buffer.byteLength(chunk);
+      if (size > limit) {
+        raw = '';
+        reject(new mini.MiniError('提交内容过大', 413));
+        return;
+      }
       raw += chunk;
     });
     req.on('end', () => {
+      if (size > limit) return;
       if (!raw) {
         resolve({});
         return;
@@ -221,7 +227,8 @@ function timestampForFilename() {
 }
 
 function getRequestOrigin(req) {
-  const protocol = req.headers['x-forwarded-proto'] || 'http';
+  if (process.env.PUBLIC_ORIGIN) return process.env.PUBLIC_ORIGIN.replace(/\/$/, '');
+  const protocol = req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
   const host = req.headers.host || `localhost:${PORT}`;
   return `${protocol}://${host}`;
 }
@@ -304,6 +311,7 @@ function prepareServiceModuleImagePayload(req, payload, id) {
 }
 
 function expandUploadUrl(req, value) {
+  if (typeof value === 'string') value = value.replace(/^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?=\/uploads\/)/i, '');
   if (typeof value === 'string' && value.startsWith('/uploads/')) {
     return `${getRequestOrigin(req)}${value}`;
   }
@@ -340,6 +348,10 @@ function expandResourceImages(req, resource, value) {
 
 function expandMiniprogramImages(req, data) {
   return Object.assign({}, data, {
+    companyProfile: Object.assign({}, data.companyProfile, {
+      companyLogo: expandUploadUrl(req, data.companyProfile.companyLogo)
+    }),
+    banners: (data.banners || []).map((item) => Object.assign({}, item, { image: expandUploadUrl(req, item.image) })),
     stores: (data.stores || []).map((item) => expandStoreImages(req, item)),
     serviceModules: (data.serviceModules || []).map((item) => expandServiceModuleImages(req, item))
   });
@@ -419,8 +431,8 @@ async function emitResourceNotifications(resource, record, before = null) {
     await db.transaction(async (client) => {
       if (resource === 'appointments') {
         const title = before ? '面试安排已更新' : '新面试已安排';
-        const summary = `${record.date || '待确认时间'} ${record.interviewMethod || ''} ${record.address || ''}`.trim();
-        await notificationRepository.notifyByPhone(client, record.phone, 'customer', {
+        const summary = `${record.date || '待确认时间'} ${record.interviewMethod || ''}`.trim();
+        await notificationRepository.notifyCustomer(client, record.createdByAccountId, record.phone, {
           messageType: before && record.status === '已取消' ? 'interview_cancelled' : 'interview_updated',
           title,
           summary: summary || '请进入小程序查看面试安排。',
@@ -433,7 +445,7 @@ async function emitResourceNotifications(resource, record, before = null) {
         if (record.ayiId) {
           const ayiResult = await client.query('SELECT phone FROM ayis WHERE id = $1', [Number(record.ayiId)]);
           const ayiPhone = ayiResult.rows[0] && ayiResult.rows[0].phone;
-          await notificationRepository.notifyByPhone(client, ayiPhone, 'ayi', {
+          await notificationRepository.notifyWorker(client, 'ayis', record.ayiId, ayiPhone, {
             messageType: before && record.status === '已取消' ? 'interview_cancelled' : 'interview_updated',
             title,
             summary: summary || '请进入小程序查看面试安排。',
@@ -457,7 +469,7 @@ async function emitResourceNotifications(resource, record, before = null) {
       }
 
       if (resource === 'applications') {
-        await notificationRepository.notifyByPhone(client, record.ayiPhone, 'ayi', {
+        await notificationRepository.notifyWorker(client, 'applications', record.id, record.ayiPhone, {
           messageType: before ? 'application_status_changed' : 'application_submitted',
           title: before ? '接单申请状态变化' : '申请已提交',
           summary: before ? `您的申请状态已更新为：${record.status || '-'}` : '您的接单申请已提交，请等待工作人员处理。',
@@ -492,7 +504,7 @@ async function emitResourceNotifications(resource, record, before = null) {
             dedupeKey: `ayi-review-pending:${record.id}`
           });
         } else if (before.status !== record.status) {
-          await notificationRepository.notifyByPhone(client, record.phone, 'ayi', {
+          await notificationRepository.notifyWorker(client, 'ayis', record.id, record.phone, {
             messageType: 'review_result',
             title: '资料审核结果更新',
             summary: `您的资料审核状态已更新为：${record.status || '-'}`,
@@ -506,7 +518,7 @@ async function emitResourceNotifications(resource, record, before = null) {
       }
 
       if (resource === 'demands' && before && before.status !== record.status) {
-        await notificationRepository.notifyByPhone(client, record.phone, 'customer', {
+        await notificationRepository.notifyCustomer(client, record.createdByAccountId, record.phone, {
           messageType: 'demand_status_changed',
           title: '需求状态变化',
           summary: `您的需求状态已更新为：${record.status || '-'}`,
@@ -595,7 +607,8 @@ function makeDashboard(data) {
 }
 
 function serveStatic(req, res) {
-  const requestPath = req.url === '/' ? '/index.html' : req.url;
+  const pathname = req.url.split('?')[0];
+  const requestPath = pathname === '/' ? '/index.html' : pathname;
   const safePath = path.normalize(requestPath).replace(/^(\.\.[/\\])+/, '');
   const filePath = path.join(PUBLIC_DIR, safePath);
 
@@ -627,7 +640,7 @@ async function handleAuth(req, res, parts, currentUser) {
     }
 
     if (['wechat-login', 'wechatLogin'].includes(action) && req.method === 'POST') {
-      const body = await readBody(req);
+      const body = await readBody(req, 8192);
       const ipAddress = getClientIp(req);
       checkLoginRateLimit(`wechat:${body.code || ''}`, ipAddress);
       const result = await miniprogramAuthRepository.loginWithWechat({
@@ -643,7 +656,7 @@ async function handleAuth(req, res, parts, currentUser) {
     }
 
     if (['wechat-phone-login', 'wechat-phone', 'wechatPhoneLogin'].includes(action) && req.method === 'POST') {
-      const body = await readBody(req);
+      const body = await readBody(req, 8192);
       const ipAddress = getClientIp(req);
       checkLoginRateLimit(`wechat-phone:${body.phoneCode || ''}`, ipAddress);
       const result = await miniprogramAuthRepository.loginWithWechatPhone({
@@ -778,12 +791,59 @@ async function handleAuth(req, res, parts, currentUser) {
 
     send(res, 404, { ok: false, error: '未知认证接口，请确认后台服务已重启到最新版本' });
   } catch (error) {
-    if (error instanceof authRepository.AuthError || error.code) {
+    if (error instanceof authRepository.AuthError) {
       sendAuthError(res, error);
       return;
     }
-    sendError(res, 500, 'Authentication failed');
+    sendError(res, 500, '登录服务暂时不可用');
   }
+}
+
+async function handleMiniBusiness(req, res, parts, user) {
+  const action = parts[2];
+  if (user && !['customer', 'ayi'].includes(user.role)) throw new mini.MiniError('请使用小程序账号', 403);
+  if (getBearerToken(req) && !user) throw new mini.MiniError('登录已过期，请重新登录', 401);
+  if (parts.length === 3 && req.method === 'GET' && action === 'me') {
+    return send(res, 200, { ok: true, ...await mini.mine(user) });
+  }
+  if (parts.length === 3 && req.method === 'POST') {
+    if (!user) throw new mini.MiniError('请先登录', 401);
+    const body = await readBody(req, 32768);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new mini.MiniError('表单格式有误');
+    if (action === 'demands') {
+      const result = await demandMatchRepository.createCustomerDemand(mini.demandInput(user, body), user);
+      return send(res, 201, { ok: true, demandId: result.demand.id, ...result });
+    }
+    if (action === 'appointments') return send(res, 201, await mini.createAppointment(user, body));
+    if (action === 'ayi-profile') return send(res, 200, await mini.saveProfile(user, body));
+    if (action === 'applications') return send(res, 201, await mini.applyToJob(user, body));
+  }
+  if (action !== 'demands' && action !== 'demand-matches') return sendError(res, 404, '接口不存在');
+  const id = Number(parts[3]);
+  if (!Number.isSafeInteger(id) || id <= 0) throw new mini.MiniError('记录编号无效');
+  const accessToken = readDemandAccessToken(req);
+  if (!user && !accessToken) throw new mini.MiniError('请先登录', 401);
+  if (user && user.role !== 'customer') throw new mini.MiniError('请使用客户账号', 403);
+  if (action === 'demands' && req.method === 'GET') {
+    if (parts.length === 5 && parts[4] === 'matches') {
+      const matches = await demandMatchRepository.listPublicMatches(id, accessToken, user);
+      return send(res, 200, { ok: true, demandId: id, matches });
+    }
+    if (parts.length === 4) {
+      const demand = await demandMatchRepository.findCustomerDemand(id, accessToken, user);
+      if (!demand) throw new mini.MiniError('无权查看这条需求', 403);
+      return send(res, 200, { ok: true, demand });
+    }
+  }
+  if (action === 'demand-matches' && parts.length === 5 && parts[4] === 'decision' && req.method === 'POST') {
+    const body = await readBody(req);
+    if (!body || !Number.isSafeInteger(Number(body.demandId))) throw new mini.MiniError('需求编号无效');
+    const match = await demandMatchRepository.decideMatch(id, {
+      demandId: Number(body.demandId), decision: body.decision, accessToken
+    }, user);
+    return send(res, 200, { ok: true, match });
+  }
+  sendError(res, 404, '接口不存在');
 }
 
 async function handleApi(req, res) {
@@ -791,6 +851,15 @@ async function handleApi(req, res) {
   const resource = parts[1];
   const id = parts[2] ? Number(parts[2]) : null;
   const allowed = ['accounts', 'ayis', 'demands', 'appointments', 'applications', 'orders', 'stores', 'serviceModules', 'banners', 'orderDispatches', 'companyProfile'];
+  if (resource === 'miniprogram' && req.method === 'GET' && parts.length === 2) {
+    try {
+      send(res, 200, expandMiniprogramImages(req, await backstageRepository.getMiniprogramData()));
+    } catch (error) {
+      send(res, 503, { ok: false, code: 'CATALOG_UNAVAILABLE', error: '服务暂时不可用，请稍后重试' });
+    }
+    return;
+  }
+
   const currentUser = await getCurrentUser(req);
 
   if (resource === 'auth') {
@@ -813,15 +882,13 @@ async function handleApi(req, res) {
       send(res, 200, {
         ok: true,
         source: 'postgres',
-        database: db.getDatabaseSummary(),
         result
       });
     } catch (error) {
       send(res, 503, {
         ok: false,
         source: 'postgres',
-        error: 'Database unavailable',
-        detail: error.message
+        error: 'Database unavailable'
       });
     }
     return;
@@ -877,7 +944,7 @@ async function handleApi(req, res) {
       }
       send(res, 405, { ok: false, error: 'Method not allowed' });
     } catch (error) {
-      sendError(res, error.status || 400, 'Notifications failed', error.message);
+      sendError(res, error.status || 503, '消息暂时不可用');
     }
     return;
   }
@@ -891,8 +958,7 @@ async function handleApi(req, res) {
     } catch (error) {
       send(res, 503, {
         source: 'postgres',
-        error: 'Database unavailable',
-        detail: error.message
+        error: 'Database unavailable'
       });
     }
     return;
@@ -907,8 +973,7 @@ async function handleApi(req, res) {
     } catch (error) {
       send(res, 503, {
         source: 'postgres',
-        error: 'Database unavailable',
-        detail: error.message
+        error: 'Database unavailable'
       });
     }
     return;
@@ -923,8 +988,7 @@ async function handleApi(req, res) {
     } catch (error) {
       send(res, 503, {
         source: 'postgres',
-        error: 'Database unavailable',
-        detail: error.message
+        error: 'Database unavailable'
       });
     }
     return;
@@ -1075,96 +1139,21 @@ async function handleApi(req, res) {
     return;
   }
 
-  if (resource === 'miniprogram' && req.method === 'GET' && parts.length === 2) {
+  if (resource === 'miniprogram') {
     try {
-      send(res, 200, expandMiniprogramImages(req, await backstageRepository.getMiniprogramData()));
+      await handleMiniBusiness(req, res, parts, currentUser);
     } catch (error) {
-      const data = readData();
-      const visibleStores = (data.stores || []).filter((item) => item.visible !== false);
-      const visibleModules = (data.serviceModules || [])
-        .filter((item) => item.visible !== false)
-        .sort((a, b) => Number(a.sort || 0) - Number(b.sort || 0));
-      const certifiedAyis = (data.ayis || []).filter((item) => item.status === '已认证');
-      const openDemands = (data.demands || []).filter((item) => !['已成交', '已取消', '已关闭'].includes(item.status));
-
-      send(res, 200, {
-        source: 'data-json-fallback',
-        databaseUnavailable: true,
-        error: error.message,
-        ayis: certifiedAyis,
-        demands: openDemands,
-        stores: visibleStores.map((item) => expandStoreImages(req, item)),
-        serviceModules: visibleModules.map((item) => expandServiceModuleImages(req, item)),
-        banners: (data.banners || []).filter((item) => item.visible !== false).sort((a, b) => Number(a.sort || 0) - Number(b.sort || 0)),
-        companyProfile: data.companyProfile || {}
-      });
-    }
-    return;
-  }
-
-  if (resource === 'miniprogram' && parts[2] === 'demands' && req.method === 'POST' && parts.length === 3) {
-    try {
-      const body = await readBody(req);
-      if (!body.customerName || !body.phone || !body.address || !body.startTime) {
-        send(res, 400, { ok: false, error: 'customerName, phone, address and startTime are required' });
-        return;
+      if (error instanceof mini.MiniError) {
+        sendError(res, error.status, error.message);
+      } else if (error.code === '23505') {
+        sendError(res, 409, '记录已存在，请联系顾问核对');
+      } else if (error instanceof SyntaxError || error.status === 400) {
+        sendError(res, 400, '请检查提交的信息');
+      } else if ([403, 404, 409].includes(error.status)) {
+        sendError(res, error.status, error.status === 409 ? '该记录已处理' : '无法访问这条记录');
+      } else {
+        sendError(res, 503, '服务暂时不可用，请稍后重试');
       }
-      const result = await demandMatchRepository.createCustomerDemand(body);
-      send(res, 201, {
-        ok: true,
-        demandId: result.demand.id,
-        accessToken: result.accessToken,
-        demand: result.demand
-      });
-    } catch (error) {
-      sendApiError(res, error, 'Create demand failed');
-    }
-    return;
-  }
-
-  if (resource === 'miniprogram' && parts[2] === 'demands' && parts[3] && req.method === 'GET') {
-    try {
-      const demandId = Number(parts[3]);
-      const accessToken = readDemandAccessToken(req);
-      if (!accessToken) {
-        send(res, 400, { ok: false, error: 'X-Demand-Access-Token header is required' });
-        return;
-      }
-      if (parts[4] === 'matches') {
-        send(res, 200, {
-          ok: true,
-          demandId,
-          matches: await demandMatchRepository.listPublicMatches(demandId, accessToken)
-        });
-        return;
-      }
-      if (parts.length === 4) {
-        const demand = await demandMatchRepository.findCustomerDemand(demandId, accessToken);
-        if (!demand) {
-          send(res, 403, { ok: false, error: 'Demand token mismatch' });
-          return;
-        }
-        send(res, 200, { ok: true, demand });
-        return;
-      }
-    } catch (error) {
-      sendApiError(res, error, 'Load demand failed');
-      return;
-    }
-  }
-
-  if (resource === 'miniprogram' && parts[2] === 'demand-matches' && parts[3] && parts[4] === 'decision' && req.method === 'POST') {
-    try {
-      const body = await readBody(req);
-      const accessToken = readDemandAccessToken(req);
-      if (!accessToken) {
-        send(res, 400, { ok: false, error: 'X-Demand-Access-Token header is required' });
-        return;
-      }
-      const match = await demandMatchRepository.decideMatch(Number(parts[3]), Object.assign({}, body, { accessToken }));
-      send(res, 200, { ok: true, match });
-    } catch (error) {
-      sendApiError(res, error, 'Update match decision failed');
     }
     return;
   }
@@ -1629,14 +1618,17 @@ const server = http.createServer(async (req, res) => {
     }
     serveStatic(req, res);
   } catch (error) {
-    send(res, 500, { error: error.message });
+    send(res, 500, { ok: false, error: '服务暂时不可用，请稍后重试' });
   }
 });
 
-server.listen(PORT, () => {
-  console.log(`北京阳光北亚家政后台已启动: http://localhost:${PORT}`);
-  notificationRepository.startScheduler();
-});
+if (require.main === module) {
+  server.listen(PORT, HOST, () => {
+    console.log(`北京阳光北亚家政后台已启动 ${HOST}:${PORT}`);
+    notificationRepository.startScheduler();
+  });
+}
+module.exports = server;
 
 async function shutdown() {
   await db.closePool();
@@ -1675,5 +1667,7 @@ function getActor(req, user) {
   };
 }
 
-process.on('SIGINT', shutdown);
-process.on('SIGTERM', shutdown);
+if (require.main === module) {
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+}
