@@ -1,21 +1,22 @@
 # 文档总目录
 
-本目录是当前 V3 分支的文档入口。优先阅读编号文档；旧文档只保留为兼容入口。
+先看[当前状态](01_CURRENT_PROJECT_STATUS.md)，找代码看[目录说明](DOCUMENT_INTRODUCTION.md)，查版本差异看[变更记录](09_CHANGELOG.md)。
 
-## 核心文档
+## 按任务查找
 
-- `DOCUMENT_INTRODUCTION.md`：快速了解项目主要目录和文件职责。
-- `01_CURRENT_PROJECT_STATUS.md`：当前分支、已实现功能、未提交修改、stash、风险和待验证内容。
-- `02_SYSTEM_ARCHITECTURE.md`：小程序、后台、Node.js、PostgreSQL、图片和数据流关系。
-- `03_LOCAL_DEVELOPMENT_GUIDE.md`：本地启动、Docker、数据库、微信开发者工具、端口和常见问题。
-- `04_ADMIN_BACKEND_GUIDE.md`：后台首页、hash 路由、各管理模块和日常操作。
-- `05_MINIPROGRAM_GUIDE.md`：小程序客户端和阿姨端功能，分开说明。
-- `06_API_REFERENCE.md`：当前后台和小程序 API。
-- `07_DATABASE_AND_MIGRATIONS.md`：当前数据库表，以及 V001 到 V006 做了什么。
-- `08_AUTH_AND_PERMISSIONS.md`：管理端、运营端、内部角色 `boss`/`operator` 和权限范围。
-- `09_CHANGELOG.md`：V2、V3、V3.1、需求匹配、后台路由、首页和服务中心开发历史。
-- `10_ROADMAP.md`：正式微信登录、订单闭环、服务器、大模型、一键识别、OCR 等计划。
-- `11_TESTING_CHECKLIST.md`：自动测试和人工验收清单。
+| 任务 | 文档 |
+| --- | --- |
+| 配环境、启动、排查端口 | [03 本地开发](03_LOCAL_DEVELOPMENT_GUIDE.md) |
+| 理解请求与存储 | [02 系统架构](02_SYSTEM_ARCHITECTURE.md) · [06 接口](06_API_REFERENCE.md) |
+| 操作管理端和运营端 | [04 后台](04_ADMIN_BACKEND_GUIDE.md) · [08 权限](08_AUTH_AND_PERMISSIONS.md) |
+| 调试客户和阿姨页面 | [05 小程序](05_MINIPROGRAM_GUIDE.md) · [11 测试](11_TESTING_CHECKLIST.md) |
+| 核对迁移和账号归属 | [07 数据库](07_DATABASE_AND_MIGRATIONS.md) · [SQL 目录](../database/init/) |
+| 计划上线 | [10 路线图](10_ROADMAP.md) · [V11 部署资料](https://github.com/chaojilele666-bit/sunshine-beiya-app/blob/V11/docs/14_V11_RELEASE.md) |
+| 查历史验收 | [13 早期验收报告](13_V3_ACCEPTANCE_REPORT.md)（仅代表当时环境） |
+
+## 文档维护
+
+每次修改更新 09。结构变化同步目录说明，状态变化同步 01，新增文档在此登记。契约、权限、数据库或部署有变化时同步专题和 11 的验证步骤。注明对应分支、实际验证环境和未测事项。
 
 ## 兼容入口
 

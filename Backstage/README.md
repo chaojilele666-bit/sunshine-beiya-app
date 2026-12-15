@@ -4,10 +4,10 @@
 
 ## 当前入口
 
-- 后台操作指南：`docs/04_ADMIN_BACKEND_GUIDE.md`
-- API 参考：`docs/06_API_REFERENCE.md`
-- 认证和权限：`docs/08_AUTH_AND_PERMISSIONS.md`
-- 本地开发：`docs/03_LOCAL_DEVELOPMENT_GUIDE.md`
+- 后台操作指南：[04_ADMIN_BACKEND_GUIDE.md](../docs/04_ADMIN_BACKEND_GUIDE.md)
+- API 参考：[06_API_REFERENCE.md](../docs/06_API_REFERENCE.md)
+- 认证和权限：[08_AUTH_AND_PERMISSIONS.md](../docs/08_AUTH_AND_PERMISSIONS.md)
+- 本地开发：[03_LOCAL_DEVELOPMENT_GUIDE.md](../docs/03_LOCAL_DEVELOPMENT_GUIDE.md)
 
 ## 本地地址
 
