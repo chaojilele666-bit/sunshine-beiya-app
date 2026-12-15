@@ -170,6 +170,43 @@ function defaultAyiNavItems(applications) {
   ];
 }
 
+// Keep inline banner bytes out of the view bridge. Only clean up our own previous-run files.
+const bannerCache = new Map();
+const bannerSession = Date.now().toString(36);
+let bannerNumber = 0;
+function bannerDisplayPath(src) {
+  const match = /^data:image\/(png|jpe?g|gif|webp);base64,/i.exec(src);
+  if (!match) return src;
+  if (bannerCache.has(src)) return bannerCache.get(src);
+  const pending = new Promise((resolve) => {
+    const fs = wx.getFileSystemManager();
+    const root = wx.env.USER_DATA_PATH;
+    if (!bannerNumber && fs.readdir) {
+      fs.readdir({
+        dirPath: root,
+        success: ({ files }) => files.forEach((file) => {
+          if (/^ygby-banner-[a-z0-9]+-\d+\.(png|jpe?g|gif|webp)$/.test(file) &&
+              !file.startsWith('ygby-banner-' + bannerSession + '-')) {
+            fs.unlink({ filePath: root + '/' + file, fail: () => {} });
+          }
+        }),
+        fail: () => {}
+      });
+    }
+    const filePath = root + '/ygby-banner-' + bannerSession + '-' + (++bannerNumber) + '.' + match[1].toLowerCase();
+    fs.writeFile({
+      filePath, data: src.slice(match[0].length), encoding: 'base64',
+      success: () => resolve(filePath),
+      fail: () => resolve(src)
+    });
+  }).catch(() => src).then((path) => {
+    if (path === src) bannerCache.delete(src);
+    return path;
+  });
+  bannerCache.set(src, pending);
+  return pending;
+}
+
 Page({
   data: {
     role: '',
@@ -227,8 +264,7 @@ Page({
     const profile = app.globalData.ayiProfile;
     const backendAyis = app.globalData.ayis || [];
     const backendDemands = app.globalData.backendDemands || [];
-    const localDemands = app.globalData.demands || [];
-    const jobs = localDemands.length ? localDemands.concat(backendDemands) : backendDemands;
+    const jobs = backendDemands;
     const companyProfile = Object.assign({}, DEFAULT_PUBLIC_PROFILE, app.globalData.companyProfile || {});
     this.setData({
       role: app.globalData.role,
@@ -307,15 +343,21 @@ Page({
       return;
     }
 
-    Promise.all(validBanners.map((item) => app.resolveImageForDisplay(item.image, { storeId: `banner-${item.id}` })
-      .then((displayImage) => Object.assign({}, item, {
-        displayImage,
-        imageMode: this.getCompanyBannerImageMode(item)
+    const active = new Set(validBanners.map((item) => item.image));
+    for (const key of bannerCache.keys()) {
+      if (!active.has(key)) bannerCache.delete(key);
+    }
+    return Promise.all(validBanners.map((item) => app.resolveImageForDisplay(item.image, { storeId: `banner-${item.id}` })
+      .then(bannerDisplayPath)
+      .then((displayImage) => ({
+        id: item.id, title: item.title, subtitle: item.subtitle,
+        targetType: item.targetType, targetValue: item.targetValue,
+        displayImage, imageMode: this.getCompanyBannerImageMode(item)
       }))
-      .catch(() => Object.assign({}, item, { displayImage: '', imageMode: this.getCompanyBannerImageMode(item) }))))
+      .catch(() => null)))
       .then((list) => {
         if (seq !== this.bannerLoadSeq) return;
-        const companyBanners = list.filter((item) => item.displayImage);
+        const companyBanners = list.filter((item) => item && item.displayImage);
         console.log('[home-banner] displayedCount=', companyBanners.length);
         this.setData({
           companyBanners

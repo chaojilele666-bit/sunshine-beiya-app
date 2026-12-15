@@ -32,7 +32,6 @@
         <view class="progress-item {{demand.status === '匹配中' || demand.status === '已匹配' ? 'active' : ''}}">匹配中</view>
         <view class="progress-item {{demand.status === '已匹配' ? 'active' : ''}}">已匹配</view>
       </view>
-      <view wx:if="{{demand.followNote}}" class="note">{{demand.followNote}}</view>
     </view>
 
     <view class="section">

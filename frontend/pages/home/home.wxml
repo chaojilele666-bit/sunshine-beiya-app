@@ -22,7 +22,7 @@
     <view class="role-card card">
       <view class="role-main">
         <view class="role-title">阿姨入口</view>
-        <view class="role-desc">完善资料、上传证件健康证、查看需求、申请接单。</view>
+        <view class="role-desc">完善资料、办理证件核验、查看需求、申请接单。</view>
       </view>
       <button class="role-button ayi" bindtap="chooseAyi">我是阿姨</button>
     </view>
@@ -314,7 +314,7 @@
           <text>上户时间</text>
           <text>{{item.startTime}}</text>
         </view>
-        <view class="job-line">用人要求：{{item.familyInfo}}</view>
+        <view class="job-line">具体要求由顾问与您确认</view>
         <view class="job-card-footer">
           <text class="update-time">刚刚更新</text>
           <button class="apply-mini" catchtap="goHall" data-type="{{item.serviceType}}">看一看</button>

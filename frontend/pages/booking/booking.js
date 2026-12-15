@@ -12,11 +12,12 @@ Page({
     }
   },
 
-  onLoad(options) {
+  async onLoad(options) {
     const app = getApp();
+    if (!app.globalData.backendReady) await app.loadBackendData();
     const allAyis = app.globalData.ayis || [];
     const id = options.id;
-    const ayi = allAyis.find((item) => String(item.id) === String(id) || String(item._id) === String(id)) || null;
+    const ayi = allAyis.find((item) => id && String(item.id) === String(id)) || null;
     this.setData({
       ayi,
       notFound: !ayi,
@@ -46,7 +47,13 @@ Page({
       return;
     }
 
-    wx.showLoading({ title: '提交中' });
+    if (!/^1[3-9]\d{9}$/.test(String(form.phone || '').trim())) {
+      wx.showToast({ title: '请填写正确的11位手机号', icon: 'none' });
+      return;
+    }
+    if (this.submitting) return;
+    this.submitting = true;
+    wx.showLoading({ title: '提交中', mask: true });
     app.addAppointment(Object.assign({
       ayiId: ayi.id,
       ayiName: ayi.name,
@@ -65,10 +72,11 @@ Page({
           url: '/pages/mine/mine'
         });
       }, 700);
-    }).catch(() => {
+    }).catch((error) => {
+      this.submitting = false;
       wx.hideLoading();
       wx.showToast({
-        title: '服务暂时不可用，请稍后重试',
+        title: error.message || '服务暂时不可用，请稍后重试',
         icon: 'none'
       });
     });

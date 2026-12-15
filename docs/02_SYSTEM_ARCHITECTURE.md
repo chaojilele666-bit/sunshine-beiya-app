@@ -22,7 +22,14 @@
 PostgreSQL -> /api/miniprogram -> frontend/app.js -> globalData -> 页面
 ```
 
-V3.1 需求匹配：
+登录与个人记录：
+
+- `frontend/config/network.js` 选择 API 地址。开发版模拟器连接本地，其他环境使用 HTTPS。
+- 登录页通过 `app.js` 请求微信登录。后台验证凭证并签发会话。前端仅接受与当前选择一致的身份。
+- 个人记录通过 `GET /api/miniprogram/me` 读取。客户查看本人需求和预约，阿姨查看本人资料和申请。公开目录不提供个人记录。
+- 需求和预约可独立提交，后台状态更新后由小程序重新读取。
+
+需求匹配：
 
 ```text
 客户提交需求 -> demands.customer_access_token_hash
@@ -69,4 +76,4 @@ HTTPS 文件服务或云存储 URL -> <image>
 
 ## V001 表说明
 
-V001 中的 `customers`、`housekeepers`、`service_orders`、`manual_dispatches` 是更标准化的规划表。当前 V2/V3 实际业务流程暂不以这些表为主。
+V001 中的 `customers`、`housekeepers`、`service_orders`、`manual_dispatches` 是更标准化的规划表。早期 V2/V3 实际业务流程暂不以这些表为主。
