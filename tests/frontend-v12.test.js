@@ -11,6 +11,7 @@ function boot(platform = 'devtools', role = 'customer') {
     getDeviceInfo: () => ({ platform }),
     getStorageSync: k => storage.get(k),
     setStorageSync: (k, v) => storage.set(k, v),
+    removeStorageSync: k => storage.delete(k), removeTabBarBadge: () => {},
     request: options => requests.push(options)
   };
   vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
@@ -94,4 +95,30 @@ test('device targets HTTPS and requires server confirmation', async () => {
   requests[0].success({ statusCode: 200, data: { ok: true } });
   await assert.rejects(pending, /确认/);
   assert.equal(app.globalData.appointments.length, 0);
+});
+
+test('WeChat and phone login never silently replace a selected identity', async () => {
+  for (const method of ['loginWithWechat', 'loginWithWechatPhone']) {
+    for (const role of ['ayi', 'customer']) {
+      const { app, requests } = boot('devtools', role);
+      app.clearAuth();
+      app.ensureWechatLogin = async () => 'fake';
+      const attempt = app[method]('phone');
+      await Promise.resolve();
+      assert.equal(requests[0].data.role, role);
+      const other = role === 'ayi' ? 'customer' : 'ayi';
+      requests[0].success({statusCode: 200, data: {token: 'discard', user: {id: 3, role: other}}});
+      await assert.rejects(attempt, role === 'ayi' ? /已绑定客户/ : /已绑定阿姨/);
+      assert.equal(app.globalData.role, role);
+      assert.equal(app.globalData.authToken, '');
+      assert.equal(app.globalData.authUser, null);
+      assert.match(requests[1].url, /auth\/logout$/);
+      assert.equal(requests[1].header.Authorization, 'Bearer discard');
+      const retry = app[method]('phone');
+      await Promise.resolve();
+      requests[2].success({statusCode: 200, data: {token: 'valid', user: {id: 4, role}}});
+      await retry;
+      assert.equal(app.globalData.authUser.role, role);
+    }
+  }
 });

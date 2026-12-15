@@ -325,11 +325,25 @@ App({
     });
   },
 
-  saveAuth(result) {
+  saveAuth(result, selectedRole) {
     const token = result && result.token ? result.token : '';
     const user = result && result.user ? result.user : null;
     if (!token || !user || !user.id || !['customer', 'ayi'].includes(user.role)) {
       throw new Error('登录信息不完整，请重试');
+    }
+    if (selectedRole !== this.globalData.role || (selectedRole && selectedRole !== user.role)) {
+      // Discard only the newly issued session, never switch the active account implicitly.
+      wx.request({
+        url: BACKEND_BASE_URL + '/api/auth/logout',
+        method: 'POST',
+        header: { Authorization: 'Bearer ' + token },
+        timeout: 5000,
+        fail: () => {}
+      });
+      if (selectedRole !== this.globalData.role) throw new Error('身份已切换，请重新登录');
+      const bound = user.role === 'customer' ? '客户' : '阿姨';
+      const wanted = selectedRole === 'ayi' ? '阿姨' : '客户';
+      throw new Error('此账号已绑定' + bound + '身份。请返回切换到' + bound + '，或使用其他微信账号登录' + wanted + '端。');
     }
     this.resetPrivateData();
     this.globalData.authToken = token;
@@ -469,14 +483,15 @@ App({
   },
 
   loginWithWechat() {
+    const selectedRole = this.globalData.role;
     return this.ensureWechatLogin()
       .then((code) => this.requestBackend('auth/wechat-login', 'POST', {
         code,
-        role: this.globalData.role || 'customer',
+        role: selectedRole || 'customer',
         source: 'miniprogram'
       }))
       .then((result) => {
-        this.saveAuth(result);
+        this.saveAuth(result, selectedRole);
         return result;
       })
       .catch((error) => {
@@ -488,15 +503,16 @@ App({
     if (!phoneCode) {
       return Promise.reject(new Error('您已取消手机号授权'));
     }
+    const selectedRole = this.globalData.role;
     return this.ensureWechatLogin()
       .then((loginCode) => this.requestBackend('auth/wechat-phone-login', 'POST', {
         loginCode,
         phoneCode,
-        role: this.globalData.role || 'customer',
+        role: selectedRole || 'customer',
         source: 'miniprogram'
       }))
       .then((result) => {
-        this.saveAuth(result);
+        this.saveAuth(result, selectedRole);
         return result;
       })
       .catch((error) => {
