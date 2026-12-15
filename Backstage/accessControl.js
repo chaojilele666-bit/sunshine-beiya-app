@@ -118,6 +118,14 @@ const PERMISSION_ALIASES = {
   '首页轮播': 'banners'
 };
 
+const PERMISSION_GROUP_ALIASES = {
+  '管理阿姨': ['ayis'],
+  '跟进客户需求': ['demands'],
+  '安排面试': ['appointments'],
+  '处理接单申请': ['applications'],
+  '维护门店和内容': ['stores', 'serviceModules', 'banners']
+};
+
 const RESOURCE_PERMISSION_ALIASES = {
   customers: 'demands',
   appointmentRecords: 'appointments'
@@ -163,7 +171,10 @@ function normalizePermissionResource(value) {
 function normalizePermissionList(values) {
   const permissions = Array.isArray(values) ? values : [];
   const normalized = permissions
-    .map(normalizePermissionResource)
+    .flatMap((value) => {
+      const text = String(value || '').trim();
+      return PERMISSION_GROUP_ALIASES[text] || [normalizePermissionResource(text)];
+    })
     .filter(Boolean)
     .map((resource) => RESOURCE_PERMISSION_ALIASES[resource] || resource);
   const unique = new Set(normalized);

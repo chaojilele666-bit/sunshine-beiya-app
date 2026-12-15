@@ -398,16 +398,9 @@ function sendApiError(res, error, fallbackMessage = 'Request failed') {
 }
 
 function requireAccountsAccess(res, user) {
-  if (!user) {
-    send(res, 401, { ok: false, error: 'Login required' });
-    return false;
-  }
-  if (!accessControl.isBackstageRole(user)) {
-    send(res, 403, { ok: false, error: 'Permission denied' });
-    return false;
-  }
-  if (accessControl.canonicalRole(user.role) === 'store_staff') {
-    send(res, 403, { ok: false, error: 'Permission denied' });
+  const authz = accessControl.canAccessModule(user, 'accounts');
+  if (!authz.ok) {
+    send(res, authz.status, { ok: false, error: authz.message });
     return false;
   }
   return true;
