@@ -50,6 +50,8 @@
 - 小程序前端没有使用的默认对象（关于页旧 `DEFAULT_PROCESS`/`DEFAULT_GUARANTEES`）不会写入数据库。
 - 客户功能入口仍使用动态默认内容（含前两个家政服务类型），不写死；后台新增配置后覆盖。
 
+与 V12-frontend 最新代码联调时，前端默认文案已更新两处：`ayi_service_top_actions` 的“实名认证”说明为“查看核验方式”，`ayi_service_job_top` 的证件按钮为“证件核验”。`V024__sync_v12_frontend_defaults.sql` 仅同步仍保持旧默认值的种子行，不覆盖已自定义内容。
+
 `database/init/V023__cleanup_demo_rows.sql` 按完整内容特征清理演示记录：`service_modules` 的 `123`、`11111` 和名为 `1` 的门店。仅在原库副本验收，未改原库。
 
 ## 小程序端兼容修正

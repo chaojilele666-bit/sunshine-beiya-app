@@ -109,7 +109,7 @@ INSERT INTO service_modules (title, summary, icon_text, icon_image, theme, targe
 SELECT v.title, v.summary, v.icon_text, v.icon_image, v.theme, v.target_type, v.target_value, v.sort, v.visible, v.module_type
 FROM (VALUES
   ('加入阳光北亚', '完善个人资料', '', '', NULL, 'ayi_profile', 'ayi_service_top_actions', 10, true, 'shortcut'),
-  ('实名认证', '上传证件资料', '', '', NULL, 'ayi_certificates', 'ayi_service_top_actions', 20, true, 'shortcut')
+  ('实名认证', '查看核验方式', '', '', NULL, 'ayi_certificates', 'ayi_service_top_actions', 20, true, 'shortcut')
 ) AS v(title, summary, icon_text, icon_image, theme, target_type, target_value, sort, visible, module_type)
 WHERE NOT EXISTS (SELECT 1 FROM service_modules WHERE module_type = 'shortcut' AND target_value = 'ayi_service_top_actions');
 
@@ -117,7 +117,7 @@ WHERE NOT EXISTS (SELECT 1 FROM service_modules WHERE module_type = 'shortcut' A
 INSERT INTO service_modules (title, summary, icon_text, icon_image, theme, target_type, target_value, sort, visible, module_type)
 SELECT v.title, v.summary, v.icon_text, v.icon_image, v.theme, v.target_type, v.target_value, v.sort, v.visible, v.module_type
 FROM (VALUES
-  ('今日工作机会', '按工种、区域、预算筛选合适上户单。', '找工作', '', NULL, 'ayi_service_job_top', '{"profileButtonText":"完善资料","certButtonText":"上传证件"}', 0, true, 'highlight')
+  ('今日工作机会', '按工种、区域、预算筛选合适上户单。', '找工作', '', NULL, 'ayi_service_job_top', '{"profileButtonText":"完善资料","certButtonText":"证件核验"}', 0, true, 'highlight')
 ) AS v(title, summary, icon_text, icon_image, theme, target_type, target_value, sort, visible, module_type)
 WHERE NOT EXISTS (SELECT 1 FROM service_modules WHERE module_type = 'highlight' AND target_type = 'ayi_service_job_top');
 
