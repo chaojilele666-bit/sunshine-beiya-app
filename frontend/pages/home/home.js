@@ -170,6 +170,11 @@ function defaultAyiNavItems(applications) {
   ];
 }
 
+function fillApplicationCount(value, applications) {
+  const count = Array.isArray(applications) ? applications.length : 0;
+  return String(value || '').replace(/\{count\}/g, String(count));
+}
+
 Page({
   data: {
     role: '',
@@ -398,11 +403,17 @@ Page({
     const navItems = visibleModules.filter((item) => item.moduleType === 'shortcut'
       && item.targetValue === AYI_HOME_GROUPS.nav);
     const jobConfig = buildAyiRecommendedJobs(jobsModule);
+    const quickEntryList = quickEntries.length ? quickEntries : defaultAyiQuickEntries(this.data.applications);
+    const navItemList = navItems.length ? navItems : defaultAyiNavItems(this.data.applications);
+    const fillCounts = (item) => Object.assign({}, item, {
+      title: fillApplicationCount(item.title, this.data.applications),
+      ...(item.description !== undefined ? { description: fillApplicationCount(item.description, this.data.applications) } : {})
+    });
     this.setData({
       ayiTop: buildAyiTop(topModule),
-      ayiQuickEntries: quickEntries.length ? quickEntries : defaultAyiQuickEntries(this.data.applications),
+      ayiQuickEntries: quickEntryList.map(fillCounts),
       ayiProfilePrompt: buildAyiProfilePrompt(promptModule),
-      ayiNavItems: navItems.length ? navItems : defaultAyiNavItems(this.data.applications),
+      ayiNavItems: navItemList.map(fillCounts),
       ayiRecommendedJobs: jobConfig,
       todayJobs: (this.data.ayiJobSource || []).slice(0, jobConfig.limit)
     });
@@ -503,6 +514,15 @@ Page({
 
   handleServiceCenterTap(event) {
     const item = event.currentTarget.dataset.item || {};
+    if (item.targetType === 'customer_home_overview') {
+      // 概览分区的 targetType 被用作分区标识，自己的跳转目标放在 targetValue JSON 中。
+      const config = parseTargetConfig(item.targetValue);
+      const targetType = config.targetType || 'none';
+      if (targetType !== 'none') {
+        this.navigateByTarget(targetType, config.targetValue || item.title || '');
+      }
+      return;
+    }
     this.navigateByTarget(item.targetType || 'service', item.targetValue || item.title || '');
   },
 

@@ -42,6 +42,25 @@ FROM (VALUES
 ) AS v(title, summary, icon_text, icon_image, theme, target_type, target_value, sort, visible, module_type)
 WHERE NOT EXISTS (SELECT 1 FROM service_modules WHERE module_type = 'highlight' AND target_type = 'ayi_home_top');
 
+-- 来源：frontend/pages/home/home.js defaultAyiQuickEntries（{count} 由小程序按实时申请数量替换）
+INSERT INTO service_modules (title, summary, icon_text, icon_image, theme, target_type, target_value, sort, visible, module_type)
+SELECT v.title, v.summary, v.icon_text, v.icon_image, v.theme, v.target_type, v.target_value, v.sort, v.visible, v.module_type
+FROM (VALUES
+  ('个人资料', '经验、薪资、服务类型', '', '', NULL, 'ayi_profile', 'ayi_home_quick', 10, true, 'shortcut'),
+  ('我的接单', '{count} 条申请', '', '', NULL, 'applications', 'ayi_home_quick', 20, true, 'shortcut')
+) AS v(title, summary, icon_text, icon_image, theme, target_type, target_value, sort, visible, module_type)
+WHERE NOT EXISTS (SELECT 1 FROM service_modules WHERE module_type = 'shortcut' AND target_value = 'ayi_home_quick');
+
+-- 来源：frontend/pages/home/home.js defaultAyiNavItems（{count} 由小程序按实时申请数量替换）
+INSERT INTO service_modules (title, summary, icon_text, icon_image, theme, target_type, target_value, sort, visible, module_type)
+SELECT v.title, v.summary, v.icon_text, v.icon_image, v.theme, v.target_type, v.target_value, v.sort, v.visible, v.module_type
+FROM (VALUES
+  ('工作', '', '', '', NULL, 'work', 'ayi_home_nav', 10, true, 'shortcut'),
+  ('我的接单 {count}', '', '', '', NULL, 'applications', 'ayi_home_nav', 20, true, 'shortcut'),
+  ('实名认证', '', '', '', NULL, 'certs', 'ayi_home_nav', 30, true, 'shortcut')
+) AS v(title, summary, icon_text, icon_image, theme, target_type, target_value, sort, visible, module_type)
+WHERE NOT EXISTS (SELECT 1 FROM service_modules WHERE module_type = 'shortcut' AND target_value = 'ayi_home_nav');
+
 -- 来源：frontend/pages/home/home.js DEFAULT_AYI_PROFILE_PROMPT（按钮文案保存为 targetValue.profileButtonText / certButtonText）
 INSERT INTO service_modules (title, summary, icon_text, icon_image, theme, target_type, target_value, sort, visible, module_type)
 SELECT v.title, v.summary, v.icon_text, v.icon_image, v.theme, v.target_type, v.target_value, v.sort, v.visible, v.module_type

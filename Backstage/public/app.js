@@ -436,6 +436,7 @@ const serviceModuleFieldPresets = {
       ['title', '名称'],
       ['summary', '说明', 'textarea'],
       ['iconImage', '图标', 'image'],
+      ['theme', '图标底色', 'select', ['green', 'blue', 'mint', 'pink', 'gold', 'warm', 'rose']],
       ['targetType', '跳转目标', 'select', ['none', 'find_ayi', 'demand', 'customer_service', 'about', 'service', 'store']],
       ['sort', '排序', 'number'],
       ['visible', '是否显示', 'boolean']
@@ -487,9 +488,13 @@ const companyServicePages = [
           { key: 'hero', title: '顶部主视觉', desc: '维护主标题、副标题和两个按钮文案及跳转；城市、公司名称和 Logo 读取公共信息配置。', route: 'company-services/home/customer/hero', kind: 'homeHero', source: 'service_modules.highlight + company_profile' },
           { key: 'banners', title: '首页轮播', desc: '复用现有轮播管理，维护图片、标题、跳转、排序和显示状态。', route: 'company-services/home/customer/banners', kind: 'resource', resource: 'banners', source: 'banners' },
           { key: 'shortcuts', title: '首页快捷入口', desc: '维护名称、说明、图标、跳转目标、排序和是否显示。', route: 'company-services/home/customer/shortcuts', kind: 'serviceModules', moduleType: 'shortcut', filterTargetValue: 'customer_home_shortcuts', source: 'service_modules.shortcut' },
-          { key: 'overview', title: '公司服务概览', desc: '维护标题、说明文字、排序和是否显示。', route: 'company-services/home/customer/overview', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'customer_home_overview', source: 'service_modules.highlight', fields: [
+          { key: 'overview', title: '公司服务概览', desc: '维护服务中心顶部的概览卡片：标题、说明、图标与底色、点击跳转、排序和是否显示。', route: 'company-services/home/customer/overview', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'customer_home_overview', source: 'service_modules.highlight', emptyNote: '小程序没有内置默认内容；未配置时此区域不显示。新增后会显示在服务中心顶部，可配置图标、底色和点击跳转。', fields: [
             ['title', '标题'],
             ['summary', '说明文字', 'textarea'],
+            ['iconImage', '图标或图片', 'image'],
+            ['theme', '图标底色', 'select', ['green', 'blue', 'mint', 'pink', 'gold', 'warm', 'rose']],
+            ['clickTargetType', '点击跳转目标', 'select', ['none', 'find_ayi', 'service', 'demand', 'customer_service', 'about', 'store']],
+            ['clickTargetValue', '跳转参数（如服务类型）'],
             ['sort', '排序', 'number'],
             ['visible', '是否显示', 'boolean']
           ] },
@@ -516,7 +521,7 @@ const companyServicePages = [
             ['summary', '说明文字', 'textarea'],
             ['visible', '是否显示', 'boolean']
           ] },
-          { key: 'quick-entries', title: '快捷入口', desc: '维护个人资料、我的接单等入口的名称、说明、排序和显示状态。', route: 'company-services/home/ayi/quick-entries', kind: 'serviceModules', moduleType: 'shortcut', filterTargetValue: 'ayi_home_quick', source: 'service_modules.shortcut', fields: [
+          { key: 'quick-entries', title: '快捷入口', desc: '维护个人资料、我的接单等入口的名称、说明、排序和显示状态；标题和说明里可用 {count} 显示实时申请数。', route: 'company-services/home/ayi/quick-entries', kind: 'serviceModules', moduleType: 'shortcut', filterTargetValue: 'ayi_home_quick', source: 'service_modules.shortcut', emptyNote: '当前使用小程序的动态默认入口；新增配置后替换整组默认内容。', fields: [
             ['title', '名称'],
             ['summary', '说明', 'textarea'],
             ['targetType', '跳转目标', 'select', ['ayi_profile', 'applications', 'service', 'none']],
@@ -530,7 +535,7 @@ const companyServicePages = [
             ['targetValue', '证件按钮文案'],
             ['visible', '是否显示', 'boolean']
           ] },
-          { key: 'function-nav', title: '功能导航', desc: '维护工作、我的接单、实名认证等导航入口。', route: 'company-services/home/ayi/function-nav', kind: 'serviceModules', moduleType: 'shortcut', filterTargetValue: 'ayi_home_nav', source: 'service_modules.shortcut', fields: [
+          { key: 'function-nav', title: '功能导航', desc: '维护工作、我的接单、实名认证等导航入口；标题里可用 {count} 显示实时申请数。', route: 'company-services/home/ayi/function-nav', kind: 'serviceModules', moduleType: 'shortcut', filterTargetValue: 'ayi_home_nav', source: 'service_modules.shortcut', emptyNote: '当前使用小程序的动态默认导航；新增配置后替换整组默认内容。', fields: [
             ['title', '名称'],
             ['targetType', '跳转目标', 'select', ['service', 'work', 'applications', 'ayi_profile', 'certs', 'none']],
             ['sort', '排序', 'number'],
@@ -565,7 +570,7 @@ const companyServicePages = [
             ['summary', '页面顶部说明', 'textarea'],
             ['visible', '是否显示', 'boolean']
           ] },
-          { key: 'customer-actions', title: '客户功能入口', desc: '维护客户服务页功能入口。选择“发布需求”时点击直接进入需求表单；选择服务/找阿姨时按“筛选参数”匹配家政服务类型。', route: 'company-services/service-page/customer/actions', kind: 'serviceModules', moduleType: 'shortcut', filterTargetValue: 'customer_service_actions', source: 'service_modules.shortcut', fields: [
+          { key: 'customer-actions', title: '客户功能入口', desc: '维护客户服务页功能入口。选择“发布需求”时点击直接进入需求表单；选择服务/找阿姨时按“筛选参数”匹配家政服务类型。', route: 'company-services/service-page/customer/actions', kind: 'serviceModules', moduleType: 'shortcut', filterTargetValue: 'customer_service_actions', source: 'service_modules.shortcut', emptyNote: '当前使用小程序动态默认入口（含前两个家政服务类型）；新增配置后替换整组默认内容。', fields: [
             ['title', '名称'],
             ['summary', '说明', 'textarea'],
             ['iconImage', '图标或图片', 'image'],
@@ -598,6 +603,7 @@ const companyServicePages = [
           { key: 'top-actions', title: '顶部功能入口', desc: '维护加入阳光北亚、实名认证等入口，复用个人资料和证件页面。', route: 'company-services/service-page/ayi/top-actions', kind: 'serviceModules', moduleType: 'shortcut', filterTargetValue: 'ayi_service_top_actions', source: 'service_modules.shortcut', fields: [
             ['title', '名称'],
             ['summary', '说明', 'textarea'],
+            ['iconImage', '图标或图片', 'image'],
             ['targetType', '跳转目标', 'select', ['ayi_profile', 'ayi_certificates', 'none']],
             ['sort', '排序', 'number'],
             ['visible', '是否显示', 'boolean']
@@ -659,14 +665,14 @@ const companyServicePages = [
         ['title', '页面标题'],
         ['visible', '是否显示', 'boolean']
       ] },
-      { key: 'service-flow', title: '服务流程', desc: '维护公司介绍页服务流程，和客户首页服务流程使用不同分组，互不串数据。', route: 'company-services/about-page/service-flow', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'about_service_flow', source: 'service_modules.highlight', fields: [
+      { key: 'service-flow', title: '服务流程', desc: '维护公司介绍页服务流程，和客户首页服务流程使用不同分组，互不串数据。', route: 'company-services/about-page/service-flow', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'about_service_flow', source: 'service_modules.highlight', emptyNote: '小程序当前没有为这个分区展示默认内容；未配置时此区域不显示。', fields: [
         ['iconText', '步骤编号'],
         ['title', '标题'],
         ['summary', '说明', 'textarea'],
         ['sort', '排序', 'number'],
         ['visible', '是否显示', 'boolean']
       ] },
-      { key: 'service-guarantee', title: '服务保障', desc: '维护保障标题、说明、排序和显示状态。', route: 'company-services/about-page/service-guarantee', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'about_service_guarantee', source: 'service_modules.highlight', fields: [
+      { key: 'service-guarantee', title: '服务保障', desc: '维护保障标题、说明、排序和显示状态。', route: 'company-services/about-page/service-guarantee', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'about_service_guarantee', source: 'service_modules.highlight', emptyNote: '小程序当前没有为这个分区展示默认内容；未配置时此区域不显示。', fields: [
         ['title', '保障标题'],
         ['summary', '保障说明', 'textarea'],
         ['sort', '排序', 'number'],
@@ -824,7 +830,8 @@ const serviceModuleSections = Array.from(companyServiceFeatureRoutes.values())
       desc: card.desc,
       filterTargetType: card.filterTargetType || '',
       filterTargetValue: card.filterTargetValue || '',
-      fields: card.fields || preset.fields
+      fields: card.fields || preset.fields,
+      emptyNote: card.emptyNote || ''
     };
   });
 
@@ -836,6 +843,23 @@ function splitServiceModuleList(value) {
 // 在后台表单和前端真实读取的列（targetValue / iconText / targetValue JSON）之间来回映射。
 const AYI_LIST_SHOW_FIELDS = ['rating', 'age', 'experience', 'hometown', 'intro', 'salary', 'schedule'];
 const serviceModuleFieldCodecs = {
+  'company-services/home/customer/overview': {
+    toForm(record) {
+      const config = parseJsonValue(record.targetValue, {});
+      return Object.assign({}, record, {
+        clickTargetType: config.targetType || 'none',
+        clickTargetValue: config.targetValue || ''
+      });
+    },
+    fromForm(payload) {
+      return Object.assign({}, payload, {
+        targetValue: JSON.stringify({
+          targetType: String(payload.clickTargetType || 'none').trim(),
+          targetValue: String(payload.clickTargetValue || '').trim()
+        })
+      });
+    }
+  },
   'company-services/home/ayi/profile-prompt': {
     toForm(record) {
       const config = parseJsonValue(record.targetValue, {});
@@ -1231,6 +1255,16 @@ function displaySelectOption(key, option) {
     switch_role: '切换身份'
   };
   if (key === 'targetType') return targetMap[option] || option;
+  const themeMap = {
+    green: '绿色',
+    blue: '蓝色',
+    mint: '薄荷绿',
+    pink: '粉色',
+    gold: '金色',
+    warm: '暖金',
+    rose: '玫瑰'
+  };
+  if (key === 'theme') return themeMap[option] || option;
   return option;
 }
 
@@ -1885,9 +1919,10 @@ async function renderServiceModuleSectionHome(section) {
 
   const canInlineManage = section.moduleType === 'service' && !section.filterTargetType && !section.filterTargetValue;
   formTitle.textContent = canInlineManage ? '页面说明' : '本区说明';
+  const emptyNoteHtml = section.emptyNote ? `<p class="muted">${escapeHtml(section.emptyNote)}</p>` : '';
   form.innerHTML = canInlineManage
     ? '<p class="muted">可以在这里新增、编辑或删除当前服务类型。首页、服务页、需求表单和阿姨资料会读取同一套服务类型数据。</p>'
-    : `<p class="muted">这里维护「${escapeHtml(section.title)}」，当前 ${cache.length} 条配置。点击列表里的配置即可修改；未配置时，小程序使用内置默认内容或不显示这个区域。</p>`;
+    : `<p class="muted">这里维护「${escapeHtml(section.title)}」，当前 ${cache.length} 条配置。点击列表里的配置即可修改；未配置时，小程序使用内置默认内容或不显示这个区域。</p>${cache.length === 0 ? emptyNoteHtml : ''}`;
   const cards = cache.map((item) => {
     const subtitle = item.moduleType === 'shortcut'
       ? displaySelectOption('targetType', item.targetType || 'none')
@@ -1918,6 +1953,7 @@ async function renderServiceModuleSectionHome(section) {
     <div class="config-empty">
       <strong>这个分区还没有自定义配置</strong>
       <p>未配置时，小程序会使用内置默认内容或不显示这个区域。新增一条配置后即可在这里维护。</p>
+      ${emptyNoteHtml}
       <button type="button" data-action="open-add-config">新增第一条配置</button>
     </div>
   `;
