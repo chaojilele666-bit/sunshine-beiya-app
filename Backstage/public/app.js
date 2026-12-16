@@ -236,7 +236,7 @@ const resources = {
   },
   stores: {
     title: '门店信息',
-    desc: '维护门店名称、地址、电话、覆盖范围和是否显示。',
+    desc: '维护门店资料、展示内容和团队信息；人数仅用于展示，不自动统计系统数据。',
     fields: [
       ['image', '门店图片', 'image'],
       ['name', '门店名称'],
@@ -948,6 +948,60 @@ const imageTips = {
   default: '建议上传横图，后续小程序可用于卡片展示。'
 };
 
+// 服务配置：没有保存过顶部主视觉时，后台直接带出小程序当前使用的默认文案。
+// 值来自 frontend/pages/home/home.js 的 DEFAULT_CUSTOMER_HERO；保存后会在 service_modules 新增一条覆盖记录。
+const customerHomeHeroDefaults = {
+  mainTitle: '找靠谱阿姨，先看档案再预约',
+  subtitle: '保洁、月嫂、育儿嫂、小时工，一站式匹配',
+  primaryButtonText: '发布需求',
+  primaryButtonTarget: 'demand',
+  secondaryButtonText: '找阿姨',
+  secondaryButtonTarget: 'find_ayi'
+};
+
+// 门店信息：把 21 个字段按用途分组，核心资料默认展开，选填的团队展示和地图导航默认收起。
+// 仅调整后台表单的呈现和查看顺序，字段名、接口和数据库结构均保持不变。
+const storeFormGroups = [
+  {
+    key: 'basic',
+    title: '基本资料',
+    meta: '名称、区域、地址、电话、营业时间、显示状态',
+    open: true,
+    keys: ['name', 'district', 'address', 'phone', 'businessHours', 'visible']
+  },
+  {
+    key: 'showcase',
+    title: '展示内容',
+    meta: '图片、简介、标签、覆盖范围、是否可住宿',
+    open: true,
+    keys: ['image', 'intro', 'tags', 'area', 'canStay']
+  },
+  {
+    key: 'team',
+    title: '团队展示',
+    badge: '选填',
+    open: false,
+    note: '员工、顾问、阿姨储备数量只用于门店详情页的“团队实力”展示，不会自动统计系统账号或阿姨数据；请按对外展示口径填写。',
+    keys: ['managerName', 'managerTitle', 'managerImage', 'managerIntro', 'staffCount', 'consultantCount', 'ayiCount', 'teamIntro']
+  },
+  {
+    key: 'map',
+    title: '地图导航',
+    badge: '选填',
+    open: false,
+    note: '填写经纬度后，小程序门店详情的“导航”按钮可直接打开地图；不填时仍展示地址，但无法一键导航。',
+    keys: ['latitude', 'longitude']
+  }
+];
+
+const storeFieldLabelOverrides = {
+  staffCount: '员工人数（展示用）',
+  consultantCount: '顾问人数（展示用）',
+  ayiCount: '阿姨储备数量（展示用）'
+};
+
+const storeImageTip = '建议上传门店正面照或环境照，用于门店列表和门店详情展示。';
+
 function normalizeValue(key, value) {
   if (['skills', 'tags', 'permissions'].includes(key)) {
     return String(value || '').split(',').map((text) => text.trim()).filter(Boolean);
@@ -1401,15 +1455,32 @@ function renderServiceModulesHome() {
   form.innerHTML = '<p class="muted">每一级均为“页面入口 → 功能卡片 → 具体列表或编辑页”。服务类型、门店、公司电话和阿姨资料只保留一套数据源，不在页面配置中重复保存。</p>';
   const allowed = getAllowedResources();
   const visiblePages = companyServicePages.filter((page) => allowed.includes(page.resource || 'serviceModules'));
+  const basePages = visiblePages.filter((page) => page.resource || page.kind === 'serviceModules');
+  const pageConfigs = visiblePages.filter((page) => !basePages.includes(page));
+  const renderPageCards = (pages) => pages.map((page) => `
+    <button class="module-card" data-action="route-card" data-route="${escapeHtml(page.route)}">
+      <span>${escapeHtml(page.title)}</span>
+      <small>${escapeHtml(page.desc)}</small>
+    </button>
+  `).join('');
   list.innerHTML = `
-    <div class="home-grid">
-      ${visiblePages.map((page) => `
-        <button class="module-card" data-action="route-card" data-route="${escapeHtml(page.route)}">
-          <span>${escapeHtml(page.title)}</span>
-          <small>${escapeHtml(page.desc)}</small>
-        </button>
-      `).join('')}
+    <div class="config-root-note">
+      <strong>配置说明：</strong>基础资料只维护一份，页面配置不会重复保存；页面分区未配置时使用小程序内置默认内容或不显示。需要自定义时，进入对应分区新增一条配置即可编辑。
     </div>
+    <section class="config-group">
+      <div class="config-group-head">
+        <h3>基础资料</h3>
+        <span>公司信息、服务类型等唯一数据源</span>
+      </div>
+      <div class="home-grid">${renderPageCards(basePages)}</div>
+    </section>
+    <section class="config-group">
+      <div class="config-group-head">
+        <h3>小程序页面配置</h3>
+        <span>按页面覆盖展示内容；真实业务数据仍从各业务模块读取</span>
+      </div>
+      <div class="home-grid">${renderPageCards(pageConfigs)}</div>
+    </section>
   `;
 }
 
@@ -1499,34 +1570,44 @@ async function renderCustomerHomeHero(feature) {
   sectionTitle.textContent = feature.title;
   sectionDesc.textContent = feature.desc;
   document.querySelector('#addBtn').hidden = true;
-  formTitle.textContent = '编辑顶部主视觉';
 
   const records = await api('serviceModules?moduleType=highlight');
   const record = (records || []).find((item) => item.targetType === 'customer_home_hero') || null;
+  formTitle.textContent = record ? '编辑顶部主视觉' : '修改顶部主视觉';
   const extra = parseJsonValue(record && record.targetValue, {});
   currentRecord = record;
+  const heroValues = record ? {
+    mainTitle: record.title || customerHomeHeroDefaults.mainTitle,
+    subtitle: record.summary || customerHomeHeroDefaults.subtitle,
+    primaryButtonText: extra.primaryButtonText || extra.primaryText || customerHomeHeroDefaults.primaryButtonText,
+    primaryButtonTarget: extra.primaryButtonTarget || extra.primaryTarget || extra.primaryTargetType || customerHomeHeroDefaults.primaryButtonTarget,
+    secondaryButtonText: extra.secondaryButtonText || extra.secondaryText || customerHomeHeroDefaults.secondaryButtonText,
+    secondaryButtonTarget: extra.secondaryButtonTarget || extra.secondaryTarget || extra.secondaryTargetType || customerHomeHeroDefaults.secondaryButtonTarget
+  } : customerHomeHeroDefaults;
   list.innerHTML = `
     ${renderCompanyServiceBackLinks(feature.page.route)}
     <article class="record">
       <div>
-        <div class="record-title">${escapeHtml(record ? (record.title || '顶部主视觉') : '顶部主视觉暂未配置')}</div>
+        <div class="record-title">${escapeHtml(record ? heroValues.mainTitle : '顶部主视觉（小程序默认内容）')}</div>
         <div class="record-line">城市、公司名称和 Logo：读取公共信息配置</div>
-        <div class="record-line">副标题：${escapeHtml(record?.summary || '-')}</div>
-        <div class="record-line">按钮：${escapeHtml(extra.primaryButtonText || '-')} / ${escapeHtml(extra.secondaryButtonText || '-')}</div>
+        <div class="record-line">${record ? '当前为后台自定义配置' : '当前未配置，小程序正在使用内置默认主视觉；可在右侧修改并保存。'}</div>
+        <div class="record-line">副标题：${escapeHtml(heroValues.subtitle || '-')}</div>
+        <div class="record-line">按钮：${escapeHtml(heroValues.primaryButtonText || '-')} / ${escapeHtml(heroValues.secondaryButtonText || '-')}</div>
       </div>
     </article>
   `;
   form.dataset.mode = 'customer-home-hero';
   form.innerHTML = `
-    <div class="field"><label>主标题</label><input name="mainTitle" value="${escapeHtml(record?.title || '')}" /></div>
-    <div class="field"><label>副标题</label><textarea name="subtitle">${escapeHtml(record?.summary || '')}</textarea></div>
-    <div class="field"><label>主按钮文案</label><input name="primaryButtonText" value="${escapeHtml(extra.primaryButtonText || '')}" /></div>
+    ${record ? '' : '<p class="form-hint">当前显示的是小程序内置默认主视觉。修改后点击“保存顶部主视觉”，会创建一条后台配置并覆盖默认值。</p>'}
+    <div class="field"><label>主标题</label><input name="mainTitle" value="${escapeHtml(heroValues.mainTitle)}" /></div>
+    <div class="field"><label>副标题</label><textarea name="subtitle">${escapeHtml(heroValues.subtitle)}</textarea></div>
+    <div class="field"><label>主按钮文案</label><input name="primaryButtonText" value="${escapeHtml(heroValues.primaryButtonText || '')}" /></div>
     <div class="field"><label>主按钮跳转</label><select name="primaryButtonTarget">
-      ${['demand', 'service', 'find_ayi', 'about', 'store', 'none'].map((value) => `<option value="${value}" ${extra.primaryButtonTarget === value ? 'selected' : ''}>${escapeHtml(displaySelectOption('targetType', value))}</option>`).join('')}
+      ${['demand', 'service', 'find_ayi', 'about', 'store', 'none'].map((value) => `<option value="${value}" ${heroValues.primaryButtonTarget === value ? 'selected' : ''}>${escapeHtml(displaySelectOption('targetType', value))}</option>`).join('')}
     </select></div>
-    <div class="field"><label>副按钮文案</label><input name="secondaryButtonText" value="${escapeHtml(extra.secondaryButtonText || '')}" /></div>
+    <div class="field"><label>副按钮文案</label><input name="secondaryButtonText" value="${escapeHtml(heroValues.secondaryButtonText || '')}" /></div>
     <div class="field"><label>副按钮跳转</label><select name="secondaryButtonTarget">
-      ${['service', 'find_ayi', 'demand', 'about', 'store', 'none'].map((value) => `<option value="${value}" ${extra.secondaryButtonTarget === value ? 'selected' : ''}>${escapeHtml(displaySelectOption('targetType', value))}</option>`).join('')}
+      ${['service', 'find_ayi', 'demand', 'about', 'store', 'none'].map((value) => `<option value="${value}" ${heroValues.secondaryButtonTarget === value ? 'selected' : ''}>${escapeHtml(displaySelectOption('targetType', value))}</option>`).join('')}
     </select></div>
     <div class="form-actions">
       <button type="submit">保存顶部主视觉</button>
@@ -1572,8 +1653,6 @@ async function renderServiceModuleSectionHome(section) {
   sectionTitle.textContent = section.title;
   sectionDesc.textContent = section.desc;
   document.querySelector('#addBtn').hidden = false;
-  formTitle.textContent = '页面说明';
-  form.innerHTML = '<p class="muted">可以在这里新增、编辑或删除当前服务类型。首页、服务页、需求表单和阿姨资料会读取同一套服务类型数据。</p>';
 
   cache = await api(getServiceModuleApiPath());
   if (section.filterTargetType) {
@@ -1584,6 +1663,10 @@ async function renderServiceModuleSectionHome(section) {
   }
 
   const canInlineManage = section.moduleType === 'service' && !section.filterTargetType && !section.filterTargetValue;
+  formTitle.textContent = canInlineManage ? '页面说明' : '本区说明';
+  form.innerHTML = canInlineManage
+    ? '<p class="muted">可以在这里新增、编辑或删除当前服务类型。首页、服务页、需求表单和阿姨资料会读取同一套服务类型数据。</p>'
+    : `<p class="muted">这里只维护「${escapeHtml(section.title)}」。当前有 ${cache.length} 条配置；没有配置时会使用小程序内置默认内容或不显示这个区域。点击列表里的配置即可修改，保存后生效。</p>`;
   const cards = cache.map((item) => {
     const subtitle = item.moduleType === 'shortcut'
       ? displaySelectOption('targetType', item.targetType || 'none')
@@ -1610,6 +1693,13 @@ async function renderServiceModuleSectionHome(section) {
       </button>
     `;
   }).join('');
+  const emptyState = `
+    <div class="config-empty">
+      <strong>这个分区还没有自定义配置</strong>
+      <p>小程序当前使用内置默认内容（如果该分区有默认内容），或者不显示这个区域。新增一条配置后，就会以这里的设置为准。</p>
+      <button type="button" data-action="open-add-config">新增第一条配置</button>
+    </div>
+  `;
 
   list.innerHTML = `
     <div class="category-list-header">
@@ -1617,11 +1707,11 @@ async function renderServiceModuleSectionHome(section) {
       <button class="secondary" data-action="route-card" data-route="company-services">返回公司服务</button>
       <div>
         <strong>${escapeHtml(section.title)}</strong>
-        <span>${cache.length} 个小功能</span>
+        <span>${cache.length} 条配置</span>
       </div>
     </div>
     <div class="${canInlineManage ? 'record-list' : 'home-grid'}">
-      ${cards || '<p class="muted">当前模块暂无可编辑数据。</p>'}
+      ${cards || emptyState}
     </div>
   `;
 }
@@ -1653,13 +1743,12 @@ async function renderServiceModuleItemPage(section, itemId) {
 
   list.innerHTML = `
     <div class="category-list-header">
-      <button class="secondary" data-action="route-card" data-route="${escapeHtml(section.route)}">返回上一级</button>
-      <button class="secondary" data-action="route-card" data-route="${escapeHtml(section.pageRoute || 'company-services')}">返回页面配置</button>
-      <button class="secondary" data-action="route-card" data-route="company-services">返回公司服务</button>
+      <button class="secondary" data-action="route-card" data-route="${escapeHtml(section.route)}">返回${escapeHtml(section.title)}</button>
       <div>
         <strong>${escapeHtml(record.title || `记录 ${record.id}`)}</strong>
         <span>${escapeHtml(displayModuleType(record.moduleType))}</span>
       </div>
+      <button class="config-delete" data-action="delete" data-id="${record.id}">删除此配置</button>
     </div>
     <article class="record">
       <div>
@@ -2972,9 +3061,9 @@ function renderList() {
     const lines = meta.summary(item).map((line) => `<div class="record-line">${escapeHtml(line)}</div>`).join('');
     const status = item.status || (Object.prototype.hasOwnProperty.call(item, 'visible') ? (item.visible ? '显示中' : '已隐藏') : '');
     const badge = status ? `<div class="status-badge ${getStatusClass(item.status ?? item.visible)}">${escapeHtml(status)}</div>` : '';
-    const needsThumb = ['ayis', 'serviceModules'].includes(currentResource);
+    const needsThumb = ['ayis', 'serviceModules', 'stores'].includes(currentResource);
     const image = item.image
-      ? `<img class="record-thumb" src="${escapeHtml(item.image)}" alt="${escapeHtml(title)}" />`
+      ? `<img class="record-thumb" src="${escapeHtml(item.image)}" alt="${escapeHtml(title)}" onerror="this.onerror=null;this.replaceWith(Object.assign(document.createElement('div'),{className:'record-thumb placeholder',textContent:'无图'}))" />`
       : needsThumb
         ? '<div class="record-thumb placeholder">无图</div>'
         : '';
@@ -3390,22 +3479,26 @@ function renderForm(record = null) {
   const recordName = record ? (record.name || record.customerName || record.title || `记录 ${record.id}`) : '';
   const title = serviceSection ? serviceSection.title : meta.title;
   formTitle.textContent = record ? `编辑${title}：${recordName}` : `新增${title}`;
-  const fields = getCurrentFields().map(([key, label, type = 'text', options = []]) => {
+  const fieldDefinitions = getCurrentFields();
+  const renderField = ([key, label, type = 'text', options = []]) => {
+    const displayLabel = currentResource === 'stores' && storeFieldLabelOverrides[key]
+      ? storeFieldLabelOverrides[key]
+      : label;
     const raw = record ? (key === 'role' ? displayRoleName(record[key]) : record[key]) : '';
     const value = Array.isArray(raw) ? raw.join(', ') : raw ?? '';
     if (type === 'textarea') {
-      return `<div class="field"><label>${label}</label><textarea name="${key}">${escapeHtml(value)}</textarea></div>`;
+      return `<div class="field"><label>${displayLabel}</label><textarea name="${key}">${escapeHtml(value)}</textarea></div>`;
     }
     if (type === 'select') {
       const optionHtml = options.map((option) => (
         `<option value="${escapeHtml(option)}" ${String(value) === String(option) ? 'selected' : ''}>${escapeHtml(displaySelectOption(key, option))}</option>`
       )).join('');
-      return `<div class="field"><label>${label}</label><select name="${key}">${optionHtml}</select></div>`;
+      return `<div class="field"><label>${displayLabel}</label><select name="${key}">${optionHtml}</select></div>`;
     }
     if (type === 'boolean') {
       return `
         <div class="field">
-          <label>${label}</label>
+          <label>${displayLabel}</label>
           <select name="${key}">
             <option value="true" ${value === true || value === 'true' || value === '' ? 'selected' : ''}>是</option>
             <option value="false" ${value === false || value === 'false' ? 'selected' : ''}>否</option>
@@ -3416,7 +3509,7 @@ function renderForm(record = null) {
     if (type === 'visibility') {
       return `
         <div class="field">
-          <label>${label}</label>
+          <label>${displayLabel}</label>
           <select name="${key}">
             <option value="true" ${value === true || value === 'true' || value === '' ? 'selected' : ''}>上架</option>
             <option value="false" ${value === false || value === 'false' ? 'selected' : ''}>下架</option>
@@ -3425,19 +3518,56 @@ function renderForm(record = null) {
       `;
     }
     if (type === 'image') {
-      const preview = value ? `<img class="image-preview" src="${escapeHtml(value)}" alt="图片预览" />` : '<div class="image-empty">暂未上传图片</div>';
+      const preview = value
+        ? `<img class="image-preview" src="${escapeHtml(value)}" alt="图片预览" onerror="this.style.display='none';this.parentElement.classList.add('image-missing');" />`
+        : '<div class="image-empty">暂未上传图片</div>';
       return `
         <div class="field image-field">
-          <label>${label}</label>
+          <label>${displayLabel}</label>
           <div class="image-preview-wrap" data-preview="${key}">${preview}</div>
           <input type="hidden" name="${key}" value="${escapeHtml(value)}" />
           <input type="file" accept="image/*" data-image-field="${key}" />
-          <div class="field-help">${imageTips[key] || imageTips.default}</div>
+          <div class="field-help">${currentResource === 'stores' && key === 'image' ? storeImageTip : (imageTips[key] || imageTips.default)}</div>
         </div>
       `;
     }
-    return `<div class="field"><label>${label}</label><input type="${type}" name="${key}" value="${escapeHtml(value)}" /></div>`;
-  }).join('');
+    return `<div class="field"><label>${displayLabel}</label><input type="${type}" name="${key}" value="${escapeHtml(value)}" /></div>`;
+  };
+  let fields = '';
+  if (currentResource === 'stores') {
+    const fieldByKey = new Map(fieldDefinitions.map((definition) => [definition[0], definition]));
+    const usedKeys = new Set();
+    fields = storeFormGroups.map((group) => {
+      const groupHtml = group.keys.map((key) => {
+        usedKeys.add(key);
+        const definition = fieldByKey.get(key);
+        return definition ? renderField(definition) : '';
+      }).join('');
+      if (!groupHtml) return '';
+      return `
+        <details class="form-group" ${group.open ? 'open' : ''}>
+          <summary>
+            <span class="form-group-title">${escapeHtml(group.title)}</span>
+            ${group.badge ? `<span class="form-group-badge">${escapeHtml(group.badge)}</span>` : ''}
+            <span class="form-group-toggle" aria-hidden="true"></span>
+          </summary>
+          ${(group.note || group.meta) ? `<p class="form-group-note">${escapeHtml(group.note || group.meta)}</p>` : ''}
+          <div class="form-group-body">${groupHtml}</div>
+        </details>
+      `;
+    }).join('');
+    const leftover = fieldDefinitions.filter((definition) => !usedKeys.has(definition[0]));
+    if (leftover.length) {
+      fields += `
+        <details class="form-group">
+          <summary><span>其他资料</span></summary>
+          <div class="form-group-body">${leftover.map(renderField).join('')}</div>
+        </details>
+      `;
+    }
+  } else {
+    fields = fieldDefinitions.map(renderField).join('');
+  }
 
   form.innerHTML = `
     ${record ? `<div class="edit-state">正在编辑：${escapeHtml(recordName)}。修改后点下面的“保存修改”。</div>` : ''}
@@ -3501,6 +3631,10 @@ list.addEventListener('click', async (event) => {
   if (!button) return;
   if (button.dataset.action === 'route-card') {
     setRoute(button.dataset.route || 'home');
+    return;
+  }
+  if (button.dataset.action === 'open-add-config') {
+    openEditor();
     return;
   }
   if (button.dataset.action === 'category-route') {
@@ -3946,6 +4080,11 @@ list.addEventListener('click', async (event) => {
     try {
       const deletePath = currentResource === 'serviceModules' ? getServiceModuleApiPath(id) : `${currentResource}/${id}`;
       await api(deletePath, { method: 'DELETE' });
+      if (currentResource === 'serviceModules') {
+        // 服务配置按分区筛选展示，删除后回到当前分区；不能走通用列表，否则会丢失分区上下文。
+        setRoute(currentRoute);
+        return;
+      }
       await loadResource(currentResource, { route: currentRoute });
     } catch (error) {
       alert(error.message || '删除失败');

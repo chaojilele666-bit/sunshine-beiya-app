@@ -151,3 +151,39 @@ dialog.op img{max-width:100%;border-radius:8px}
  .ops-mode .topbar-actions button{padding-inline:8px}
  .op button{min-height:36px}
 }
+
+/* 服务配置/门店信息：减少平铺与空状态，让可编辑项更容易被发现 */
+.config-root-note{padding:12px 16px;border:1px solid #d8ebe5;border-radius:10px;background:#f5fbf9;color:#365c50;font-size:13px;line-height:1.7}
+.config-root-note strong{color:#1f8a70;margin-right:4px}
+.config-group{display:grid;gap:12px}
+.config-group-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.config-group-head h3{margin:0;color:#1f2933;font-size:17px}
+.config-group-head span{color:#8a949f;font-size:12px}
+.config-empty{grid-column:1/-1;display:grid;justify-items:center;gap:10px;padding:36px 20px;border:1px dashed #cbd8d4;border-radius:12px;background:#fff;text-align:center}
+.config-empty strong{color:#1f2933;font-size:16px}
+.config-empty p{margin:0;max-width:560px;color:#6b7280;font-size:13px;line-height:1.7}
+.config-empty button{padding:9px 18px;border:1px solid #1f8a70;border-radius:8px;background:#1f8a70;color:#fff;font-weight:700;cursor:pointer}
+.config-empty button:hover{background:#176f5a;border-color:#176f5a}
+.config-delete{padding:7px 11px;border:1px solid #efc4c0;border-radius:8px;background:#fff2f2;color:#b42318;font-weight:700;cursor:pointer}
+.config-delete:hover{border-color:#d98a83;background:#ffe8e6}
+.form-group{margin-top:14px;border:1px solid #e7eeec;border-radius:10px;background:#fbfdfc;overflow:hidden}
+.form-group>summary{display:flex;align-items:center;gap:10px;padding:11px 14px;color:#1f2933;font-weight:800;list-style:none;cursor:pointer}
+.form-group>summary::-webkit-details-marker{display:none}
+.form-group-title{min-width:0;font-weight:800}
+.form-group-badge{flex:none;padding:2px 7px;border-radius:999px;background:#eef3f1;color:#6b7f78;font-size:11px;font-weight:600}
+.form-group-toggle{margin-left:auto;flex:none;color:#1f8a70;font-size:12px;font-weight:700}
+.form-group-toggle::before{content:'展开'}
+.form-group[open]>summary{border-bottom:1px solid #e7eeec;background:#f1f9f6}
+.form-group[open]>summary>.form-group-toggle::before{content:'收起'}
+.form-group-note{margin:0;padding:10px 14px 0;color:#6b7280;font-size:12px;line-height:1.65}
+.form-group-body{padding:0 14px 14px}
+.form-group-body>.field:first-child{margin-top:12px}
+.form-hint{margin:0 0 12px;padding:10px 12px;border:1px solid #f0e2bf;border-radius:8px;background:#fff9eb;color:#705327;font-size:12px;line-height:1.65}
+.image-preview-wrap.image-missing{display:flex;align-items:center;justify-content:center}
+.image-preview-wrap.image-missing::after{content:'图片文件缺失，请重新上传';padding:18px;color:#a15b32;font-size:12px;font-weight:700;text-align:center;line-height:1.6}
+
+@media(max-width:700px){
+ .record.has-thumb{grid-template-columns:72px minmax(0,1fr);gap:10px}
+ .record.has-thumb>.record-thumb{width:72px;height:56px}
+ .record.has-thumb>.record-actions{grid-column:1/-1;justify-content:flex-end}
+}
