@@ -40,7 +40,7 @@ const workbench = (() => {
   const h=x=>escapeHtml(String(x??''));
   const date=x=>x?new Date(new Date(x).getTime()+28800000).toISOString().slice(0,16).replace('T',' '):'—';
   const today=()=>date(Date.now()).slice(0,10);
-  const cash=x=>'¥'+Number(x).toLocaleString('zh-CN',{maximumFractionDigits:2});
+  const cash=x=>'¥'+Number(x).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
   const sum=a=>a.reduce((n,x)=>n+Math.round(Number(x.amount)*100),0)/100;
   const store=id=>h(data.stores.find(x=>x.id===id)?.name||'未分店');
   const person=id=>h(data.staff.find(x=>x.id===id)?.name||'账号 '+id);
@@ -186,7 +186,7 @@ const workbench = (() => {
     if(action==='assign')content=pick('分配给','target',people.filter(([v])=>v!==r.owner));
     if(action==='history'){
       const items=data.events.filter(e=>e.demand_id===id);
-      for(const f of data.follows.filter(f=>f.demand_id===id))items.push({...f,actor:'账号 '+f.operator_id,kind:'跟进',happened_at:f.contacted_at,target:f.result});
+      for(const f of data.follows.filter(f=>f.demand_id===id))items.push({...f,actor:f.operator_name||('账号 '+f.operator_id),kind:'跟进',happened_at:f.contacted_at,target:f.result});
       content=timeline(items.sort((a,b)=>new Date(b.happened_at)-new Date(a.happened_at)));
     }
     if(action==='call')content=pick('阿姨 · 原门店 · 工种','ayi',data.ayis.filter(a=>a.store_id!==r.store_id).map(a=>[a.id,h(a.name)+' · '+store(a.store_id)+' · '+h(a.service_type)]));

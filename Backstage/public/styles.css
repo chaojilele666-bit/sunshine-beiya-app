@@ -121,6 +121,30 @@ body.is-authed .login-view {
   font-weight: 700;
 }
 
+.v6-table.staff-accounts-table table {
+  min-width: 1440px;
+}
+
+.v6-table.staff-accounts-table th,
+.v6-table.staff-accounts-table td {
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.v6-table.staff-accounts-table td:nth-child(6) {
+  white-space: normal;
+  min-width: 190px;
+}
+
+.v6-table.staff-accounts-table .record-actions {
+  flex-wrap: wrap;
+}
+
+.v6-table.staff-accounts-table .permission-list,
+.v6-table.staff-accounts-table .status-badge {
+  margin-top: 0;
+}
+
 .permission-list.compact {
   max-width: 220px;
 }

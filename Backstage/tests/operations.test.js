@@ -8,6 +8,7 @@ const path=require('path');
 async function exercise(){
   const db=require('../db');
   const {overview,change,receipt}=require('../repositories/operations');
+  const demandFollowUps=require('../repositories/demandFollowUpRepository');
   const one=async(sql,...p)=>(await db.query(sql,p)).rows[0].id;
   const east=await one("INSERT INTO stores(name) VALUES('东城店') RETURNING id");
   const west=await one("INSERT INTO stores(name) VALUES('西城店') RETURNING id");
@@ -29,6 +30,9 @@ async function exercise(){
   await change(admin,'assign',{id,target:manager.id});
   await assert.rejects(change(manager,'assign',{id,target:c.id}),{status:403});
   await change(manager,'assign',{id,target:a.id});
+  await demandFollowUps.createFollowUp(id,{method:'phone',result:'经理确认需求'},manager);
+  assert.equal((await demandFollowUps.listFollowUps(id,manager)).items.length,1);
+  await assert.rejects(demandFollowUps.createFollowUp(id,{method:'phone',result:'越权'},b),{status:403});
   const ayi=await one("INSERT INTO ayis(name,phone,store_id,status) VALUES('陈阿姨','00000000000',$1,'已认证') RETURNING id",west);
   await change(a,'call',{id,ayi});
   assert.equal((await db.query('SELECT store_id FROM ayis WHERE id=$1',[ayi])).rows[0].store_id,west);

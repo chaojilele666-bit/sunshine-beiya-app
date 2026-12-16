@@ -66,9 +66,13 @@ async function overview(user) {
   const ayis = can(user,'ayis') ? await query(`SELECT id,name,store_id,service_type FROM ayis
     WHERE visible AND status IN ('已认证','approved') AND store_id IS NOT NULL ORDER BY name`,[]) : [];
   const stores = await query('SELECT id,name FROM stores ORDER BY id',[]);
-  const follows = await query(`SELECT demand_id,operator_id,contacted_at,method,result,coalesce(actor_store_id_snapshot,source_store_id) store_id FROM demand_follow_ups
-    WHERE demand_id=ANY($1::int[]) AND ($2 OR operator_id=$3)
-    AND ($4::int[] IS NULL OR coalesce(actor_store_id_snapshot,source_store_id)=ANY($4))`,[ids,leads(user),user.id,scope(user)]);
+  const follows = await query(`SELECT f.demand_id,f.operator_id,f.contacted_at,f.method,f.result,
+      coalesce(f.actor_store_id_snapshot,f.source_store_id) store_id,
+      coalesce(fb.name,fu.username,'账号 '||fu.id) operator_name
+    FROM demand_follow_ups f JOIN user_accounts fu ON fu.id=f.operator_id
+    LEFT JOIN backstage_accounts fb ON fu.related_profile_type='backstage_accounts' AND fu.related_profile_id=fb.id::text
+    WHERE f.demand_id=ANY($1::int[]) AND ($2 OR f.operator_id=$3)
+    AND ($4::int[] IS NULL OR coalesce(f.actor_store_id_snapshot,f.source_store_id)=ANY($4))`,[ids,leads(user),user.id,scope(user)]);
   const activities = await query(`SELECT created_by_account_id uid,created_at,source_store_id store_id,'开发' kind FROM demands
     WHERE ($1::int[] IS NULL OR source_store_id=ANY($1)) AND ($2 OR created_by_account_id=$3)
     AND EXISTS(SELECT 1 FROM user_accounts u WHERE u.id=demands.created_by_account_id AND u.role NOT IN ('customer','ayi'))

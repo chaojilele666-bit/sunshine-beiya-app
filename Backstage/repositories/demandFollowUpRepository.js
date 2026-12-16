@@ -118,9 +118,10 @@ function assertDemandPermission(user, demand, action = 'access') {
     throw error;
   }
   if (isBoss(user)) return;
-  if (['operator','store_manager','store_staff'].includes(user.role)
-      && require('../accessControl').canAccessStore(user,demand.current_store_id)
-      && Number(demand.assigned_operator_id) === Number(user.id)) return;
+  const withinStore = require('../accessControl').canAccessStore(user,demand.current_store_id);
+  if (withinStore && user.role === 'store_manager') return;
+  if (['operator','store_staff'].includes(user.role)
+      && withinStore && Number(demand.assigned_operator_id) === Number(user.id)) return;
   const error = new Error(`No permission to ${action} this demand`);
   error.status = 403;
   throw error;
@@ -128,9 +129,12 @@ function assertDemandPermission(user, demand, action = 'access') {
 
 async function getDemandForUpdate(client, demandId) {
   const result = await client.query(
-    `SELECT d.*, u.username AS assigned_operator_name, u.role AS assigned_operator_role
+    `SELECT d.*, coalesce(ba.name, u.username) AS assigned_operator_name, u.role AS assigned_operator_role
      FROM demands d
      LEFT JOIN user_accounts u ON u.id = d.assigned_operator_id
+     LEFT JOIN backstage_accounts ba
+       ON u.related_profile_type = 'backstage_accounts'
+      AND u.related_profile_id = ba.id::text
      WHERE d.id = $1
      FOR UPDATE OF d`,
     [Number(demandId)]
@@ -140,9 +144,12 @@ async function getDemandForUpdate(client, demandId) {
 
 async function getDemand(demandId) {
   const result = await db.query(
-    `SELECT d.*, u.username AS assigned_operator_name, u.role AS assigned_operator_role
+    `SELECT d.*, coalesce(ba.name, u.username) AS assigned_operator_name, u.role AS assigned_operator_role
      FROM demands d
      LEFT JOIN user_accounts u ON u.id = d.assigned_operator_id
+     LEFT JOIN backstage_accounts ba
+       ON u.related_profile_type = 'backstage_accounts'
+      AND u.related_profile_id = ba.id::text
      WHERE d.id = $1`,
     [Number(demandId)]
   );
@@ -340,9 +347,12 @@ async function listTodos(user, filters = {}) {
     todoStats(user, filters),
     db.query(`SELECT count(*)::integer AS total FROM demands d WHERE ${whereSql}`, params),
     db.query(
-      `SELECT d.*, u.username AS assigned_operator_name, u.role AS assigned_operator_role
+      `SELECT d.*, coalesce(ba.name, u.username) AS assigned_operator_name, u.role AS assigned_operator_role
        FROM demands d
        LEFT JOIN user_accounts u ON u.id = d.assigned_operator_id
+       LEFT JOIN backstage_accounts ba
+         ON u.related_profile_type = 'backstage_accounts'
+        AND u.related_profile_id = ba.id::text
        WHERE ${whereSql}
        ORDER BY
          CASE WHEN d.next_follow_up_at IS NULL THEN 1 ELSE 0 END,
