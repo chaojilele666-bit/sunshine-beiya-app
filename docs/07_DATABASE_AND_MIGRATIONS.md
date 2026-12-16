@@ -113,6 +113,19 @@ V006 还会补充可编辑的默认服务中心记录。
 - 默认快捷入口：找阿姨、发布需求、客服咨询、公司介绍
 - 复用 `title`、`summary`、`icon_text`、`icon_image`、`theme`、`target_type`、`target_value`、`sort`、`visible`
 
+## V022
+
+公司服务配置默认值（按小程序实际读取的静态默认内容）：
+
+- `service_modules.icon_text` 从 `varchar(20)` 扩到 `varchar(255)`，用于存放显示项/区域筛选项列表；
+- 27 个分区、44 条默认记录，仅在该分区分组完全没有数据时插入（含顶部主视觉和旧跳转字段兼容）；
+- JSON 配置写入 `target_value`，字段对应关系见 [16_SERVICE_CONFIG_CONTRACT.md](16_SERVICE_CONFIG_CONTRACT.md)；
+- 不初始化动态默认内容、小程序未使用的默认常量。
+
+## V023
+
+清理验收库里明显的演示记录：按完整内容特征删除 `service_modules` 的 `123`、`11111` 和名为 `1` 的门店。副本已执行；原库未改。
+
 ## data.json
 
 `Backstage/data.json` 保留为迁移来源、历史备份和只读兜底参考。正常后台写入使用 PostgreSQL。

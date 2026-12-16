@@ -487,9 +487,8 @@ const companyServicePages = [
           { key: 'hero', title: '顶部主视觉', desc: '维护主标题、副标题和两个按钮文案及跳转；城市、公司名称和 Logo 读取公共信息配置。', route: 'company-services/home/customer/hero', kind: 'homeHero', source: 'service_modules.highlight + company_profile' },
           { key: 'banners', title: '首页轮播', desc: '复用现有轮播管理，维护图片、标题、跳转、排序和显示状态。', route: 'company-services/home/customer/banners', kind: 'resource', resource: 'banners', source: 'banners' },
           { key: 'shortcuts', title: '首页快捷入口', desc: '维护名称、说明、图标、跳转目标、排序和是否显示。', route: 'company-services/home/customer/shortcuts', kind: 'serviceModules', moduleType: 'shortcut', filterTargetValue: 'customer_home_shortcuts', source: 'service_modules.shortcut' },
-          { key: 'overview', title: '公司服务概览', desc: '维护标题、数值或内容、排序和是否显示。', route: 'company-services/home/customer/overview', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'customer_home_overview', source: 'service_modules.highlight', fields: [
+          { key: 'overview', title: '公司服务概览', desc: '维护标题、说明文字、排序和是否显示。', route: 'company-services/home/customer/overview', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'customer_home_overview', source: 'service_modules.highlight', fields: [
             ['title', '标题'],
-            ['iconText', '数值或内容'],
             ['summary', '说明文字', 'textarea'],
             ['sort', '排序', 'number'],
             ['visible', '是否显示', 'boolean']
@@ -520,7 +519,7 @@ const companyServicePages = [
           { key: 'quick-entries', title: '快捷入口', desc: '维护个人资料、我的接单等入口的名称、说明、排序和显示状态。', route: 'company-services/home/ayi/quick-entries', kind: 'serviceModules', moduleType: 'shortcut', filterTargetValue: 'ayi_home_quick', source: 'service_modules.shortcut', fields: [
             ['title', '名称'],
             ['summary', '说明', 'textarea'],
-            ['targetType', '跳转目标', 'select', ['ayi_profile', 'ayi_orders', 'ayi_applications', 'none']],
+            ['targetType', '跳转目标', 'select', ['ayi_profile', 'applications', 'service', 'none']],
             ['sort', '排序', 'number'],
             ['visible', '是否显示', 'boolean']
           ] },
@@ -533,7 +532,7 @@ const companyServicePages = [
           ] },
           { key: 'function-nav', title: '功能导航', desc: '维护工作、我的接单、实名认证等导航入口。', route: 'company-services/home/ayi/function-nav', kind: 'serviceModules', moduleType: 'shortcut', filterTargetValue: 'ayi_home_nav', source: 'service_modules.shortcut', fields: [
             ['title', '名称'],
-            ['targetType', '跳转目标', 'select', ['service', 'ayi_orders', 'ayi_profile', 'ayi_certificates', 'none']],
+            ['targetType', '跳转目标', 'select', ['service', 'work', 'applications', 'ayi_profile', 'certs', 'none']],
             ['sort', '排序', 'number'],
             ['visible', '是否显示', 'boolean']
           ] },
@@ -566,12 +565,12 @@ const companyServicePages = [
             ['summary', '页面顶部说明', 'textarea'],
             ['visible', '是否显示', 'boolean']
           ] },
-          { key: 'customer-actions', title: '客户功能入口', desc: '维护发布需求、好阿姨严选、做饭好吃、养老护理等功能卡片。', route: 'company-services/service-page/customer/actions', kind: 'serviceModules', moduleType: 'shortcut', filterTargetValue: 'customer_service_actions', source: 'service_modules.shortcut', fields: [
+          { key: 'customer-actions', title: '客户功能入口', desc: '维护客户服务页功能入口。选择“发布需求”时点击直接进入需求表单；选择服务/找阿姨时按“筛选参数”匹配家政服务类型。', route: 'company-services/service-page/customer/actions', kind: 'serviceModules', moduleType: 'shortcut', filterTargetValue: 'customer_service_actions', source: 'service_modules.shortcut', fields: [
             ['title', '名称'],
             ['summary', '说明', 'textarea'],
             ['iconImage', '图标或图片', 'image'],
-            ['targetType', '跳转或筛选目标', 'select', ['demand', 'find_ayi', 'service', 'store', 'about', 'none']],
-            ['targetValue', '筛选参数'],
+            ['iconText', '筛选参数（服务类型）'],
+            ['targetType', '跳转或筛选目标', 'select', ['demand', 'service', 'find_ayi']],
             ['sort', '排序', 'number'],
             ['visible', '是否显示', 'boolean']
           ] },
@@ -580,10 +579,10 @@ const companyServicePages = [
             ['sort', '排序', 'number'],
             ['visible', '是否显示', 'boolean']
           ] },
-          { key: 'ayi-list', title: '阿姨列表展示', desc: '只配置列表展示规则，阿姨真实资料继续复用阿姨管理。显示项配置可填写逗号分隔值：rating,age,experience,hometown,intro,salary,schedule。', route: 'company-services/service-page/customer/ayi-list', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'customer_service_ayi_list', source: 'service_modules.highlight + ayis', fields: [
-            ['title', '配置名称'],
-            ['iconText', '显示项配置'],
-            ['summary', '空列表提示文字', 'textarea'],
+          { key: 'ayi-list', title: '阿姨列表展示', desc: '只配置客户服务页的阿姨列表显示项和空列表文案；阿姨真实资料继续复用阿姨管理。显示项可填写逗号分隔值：rating,age,experience,hometown,intro,salary,schedule；留空显示全部。', route: 'company-services/service-page/customer/ayi-list', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'customer_service_ayi_list', source: 'service_modules.highlight + ayis', fields: [
+            ['title', '空列表标题'],
+            ['iconText', '显示项配置（逗号分隔）'],
+            ['summary', '空列表说明', 'textarea'],
             ['visible', '是否显示列表', 'boolean']
           ] }
         ]
@@ -607,14 +606,13 @@ const companyServicePages = [
             ['iconText', '小标题'],
             ['title', '主标题'],
             ['summary', '说明文字', 'textarea'],
-            ['targetType', '完善资料按钮文案'],
-            ['targetValue', '上传证件按钮文案'],
+            ['profileButtonText', '完善资料按钮文案'],
+            ['certButtonText', '上传证件按钮文案'],
             ['visible', '是否显示', 'boolean']
           ] },
-          { key: 'job-list', title: '工作列表展示', desc: '只配置工作列表展示规则，真实工作数据继续复用客户需求。显示项配置可填写逗号分隔值：serviceType,budget,address,startTime,status,familyInfo。', route: 'company-services/service-page/ayi/job-list', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'ayi_service_job_list', source: 'service_modules.highlight + demands', fields: [
-            ['title', '配置名称'],
+          { key: 'job-list', title: '工作列表展示', desc: '只配置阿姨工作列表显示项和空列表说明；真实工作数据继续复用客户需求。显示项可填写逗号分隔值：serviceType,budget,address,startTime,status,familyInfo；留空显示全部。', route: 'company-services/service-page/ayi/job-list', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'ayi_service_job_list', source: 'service_modules.highlight + demands', fields: [
             ['iconText', '显示项配置'],
-            ['summary', '空列表提示文字', 'textarea'],
+            ['summary', '空列表说明', 'textarea'],
             ['visible', '是否显示列表', 'boolean']
           ] },
           { key: 'apply-action', title: '接单操作配置', desc: '只维护申请按钮、已申请按钮、资料提示、成功提示和按钮显示规则，不修改真实申请记录。', route: 'company-services/service-page/ayi/apply-action', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'ayi_service_apply_action', source: 'service_modules.highlight + applications', fields: [
@@ -634,21 +632,20 @@ const companyServicePages = [
     title: '门店页配置',
     desc: '门店页配置只保留页面筛选和操作文案；真实门店资料统一在独立“门店信息”中维护。',
     cards: [
-      { key: 'page-filter', title: '页面与筛选配置', desc: '维护城市、搜索提示、区域筛选、可住宿筛选和空列表提示。', route: 'company-services/stores-page/page-filter', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'stores_page_filter', source: 'service_modules.highlight', fields: [
-        ['title', '城市名称'],
-        ['iconText', '搜索框提示文字'],
-        ['summary', '区域筛选选项，逗号分隔', 'textarea'],
-        ['targetType', '是否显示可住宿筛选', 'select', ['true', 'false']],
-        ['targetValue', '空列表提示文字'],
-        ['visible', '是否显示', 'boolean']
+      { key: 'page-filter', title: '页面与筛选配置', desc: '维护搜索框提示、区域筛选项、可住宿筛选和空列表提示；城市读取公共信息配置。', route: 'company-services/stores-page/page-filter', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'stores_page_filter', source: 'service_modules.highlight', fields: [
+        ['title', '搜索框提示文字'],
+        ['iconText', '区域筛选项（逗号分隔）', 'textarea'],
+        ['summary', '空列表提示文字', 'textarea'],
+        ['showCanStayFilter', '显示可住宿筛选', 'boolean'],
+        ['visible', '是否显示筛选区', 'boolean']
       ] },
-      { key: 'actions', title: '门店操作配置', desc: '维护导航、电话、详情和导航未接入提示等按钮文案与显示规则。', route: 'company-services/stores-page/actions', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'stores_page_actions', source: 'service_modules.highlight', fields: [
+      { key: 'actions', title: '门店操作配置', desc: '维护导航、电话、详情和导航未接入提示等按钮文案，以及两个按钮的显示开关。', route: 'company-services/stores-page/actions', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'stores_page_actions', source: 'service_modules.highlight', fields: [
         ['title', '导航按钮文案'],
         ['iconText', '电话按钮文案'],
         ['summary', '门店详情提示文案', 'textarea'],
         ['targetValue', '导航未接入时的提示文案'],
-        ['targetType', '是否显示导航按钮', 'select', ['true', 'false']],
-        ['visible', '是否显示电话按钮', 'boolean']
+        ['showNavigationButton', '显示导航按钮', 'boolean'],
+        ['showPhoneButton', '显示电话按钮', 'boolean']
       ] }
     ]
   },
@@ -705,8 +702,10 @@ const companyServicePages = [
           ] },
           { key: 'shortcuts', title: '客户快捷入口', desc: '维护发布需求、找阿姨、联系客服、切换身份等入口。', route: 'company-services/mine-page/customer/shortcuts', kind: 'serviceModules', moduleType: 'shortcut', filterTargetValue: 'customer_mine_shortcuts', source: 'service_modules.shortcut + company_profile', fields: [
             ['title', '名称'],
+            ['summary', '说明', 'textarea'],
+            ['iconText', '文字图标'],
             ['iconImage', '图标', 'image'],
-            ['targetType', '跳转目标', 'select', ['demand', 'find_ayi', 'customer_service', 'switch_role', 'service', 'about', 'none']],
+            ['targetType', '跳转目标', 'select', ['demand', 'find_ayi', 'customer_service', 'switch_role', 'service', 'none']],
             ['sort', '排序', 'number'],
             ['visible', '是否显示', 'boolean']
           ] },
@@ -746,17 +745,20 @@ const companyServicePages = [
           ] },
           { key: 'shortcuts', title: '阿姨快捷入口', desc: '维护我的资料、我的证件、找工作、我的接单/申请、联系客服、切换身份等入口。', route: 'company-services/mine-page/ayi/shortcuts', kind: 'serviceModules', moduleType: 'shortcut', filterTargetValue: 'ayi_mine_shortcuts', source: 'service_modules.shortcut + company_profile', fields: [
             ['title', '名称'],
+            ['summary', '说明', 'textarea'],
+            ['iconText', '文字图标'],
             ['iconImage', '图标', 'image'],
-            ['targetType', '跳转目标', 'select', ['ayi_profile', 'ayi_certificates', 'service', 'ayi_orders', 'ayi_applications', 'customer_service', 'switch_role', 'none']],
+            ['targetType', '跳转目标', 'select', ['ayi_profile', 'ayi_certificates', 'service', 'work', 'applications', 'customer_service', 'switch_role', 'none']],
             ['sort', '排序', 'number'],
             ['visible', '是否显示', 'boolean']
           ] },
-          { key: 'review-status', title: '资料审核区域', desc: '只配置资料审核提示文案，真实资料、证件和审核状态继续复用阿姨资料。', route: 'company-services/mine-page/ayi/review-status', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'ayi_mine_review_status', source: 'service_modules.highlight + ayis', fields: [
+          { key: 'review-status', title: '资料审核区域', desc: '配置资料审核区域的标题、各审核状态提示和按钮文案；真实资料、证件和审核状态继续复用阿姨资料。', route: 'company-services/mine-page/ayi/review-status', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'ayi_mine_review_status', source: 'service_modules.highlight + ayis', fields: [
             ['title', '区域标题'],
-            ['iconText', '未完善资料提示'],
-            ['summary', '审核中提示', 'textarea'],
-            ['targetType', '审核通过提示'],
-            ['targetValue', '审核未通过提示与操作按钮文案'],
+            ['incompleteText', '未完善资料提示', 'textarea'],
+            ['pendingText', '审核中提示', 'textarea'],
+            ['approvedText', '审核通过提示', 'textarea'],
+            ['rejectedText', '审核未通过提示', 'textarea'],
+            ['buttonText', '操作按钮文案'],
             ['visible', '是否显示', 'boolean']
           ] },
           { key: 'orders-applications', title: '我的接单与申请区域', desc: '只配置接单和申请区域标题及空状态，真实记录继续复用现有业务数据。', route: 'company-services/mine-page/ayi/orders-applications', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'ayi_mine_orders_applications', source: 'service_modules.highlight + applications + orders', fields: [
@@ -769,7 +771,7 @@ const companyServicePages = [
           { key: 'tip-banner', title: '阿姨提示横幅', desc: '维护提示文字、跳转按钮文案、跳转目标和显示状态。', route: 'company-services/mine-page/ayi/tip-banner', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'ayi_mine_tip_banner', source: 'service_modules.highlight', fields: [
             ['summary', '提示文字', 'textarea'],
             ['iconText', '跳转按钮文案'],
-            ['targetValue', '跳转目标'],
+            ['targetValue', '跳转目标', 'select', ['ayi_profile', 'service', 'applications', 'customer_service', 'switch_role', 'none']],
             ['visible', '是否显示', 'boolean']
           ] }
         ]
@@ -825,6 +827,190 @@ const serviceModuleSections = Array.from(companyServiceFeatureRoutes.values())
       fields: card.fields || preset.fields
     };
   });
+
+function splitServiceModuleList(value) {
+  return String(value || '').split(',').map((item) => item.trim()).filter(Boolean);
+}
+
+// 小程序服务页/首页读取的 JSON 配置与后台表单之间的转换。
+// 在后台表单和前端真实读取的列（targetValue / iconText / targetValue JSON）之间来回映射。
+const AYI_LIST_SHOW_FIELDS = ['rating', 'age', 'experience', 'hometown', 'intro', 'salary', 'schedule'];
+const serviceModuleFieldCodecs = {
+  'company-services/home/ayi/profile-prompt': {
+    toForm(record) {
+      const config = parseJsonValue(record.targetValue, {});
+      const configured = Object.keys(config).length > 0;
+      return Object.assign({}, record, {
+        iconText: configured ? (config.profileButtonText || config.primaryText || '') : (record.iconText || ''),
+        targetValue: configured ? (config.certButtonText || config.secondaryText || '') : (typeof record.targetValue === 'string' ? record.targetValue : '')
+      });
+    },
+    fromForm(payload) {
+      return Object.assign({}, payload, {
+        targetValue: JSON.stringify({
+          profileButtonText: String(payload.iconText || '').trim(),
+          certButtonText: String(payload.targetValue || '').trim()
+        })
+      });
+    }
+  },
+  'company-services/home/ayi/recommended-jobs': {
+    toForm(record) {
+      const config = parseJsonValue(record.targetValue, {});
+      const configured = Object.keys(config).length > 0;
+      return Object.assign({}, record, {
+        iconText: configured ? (config.moreText || config.moreButtonText || '') : (record.iconText || ''),
+        targetValue: configured ? String(config.limit || config.displayCount || '') : (typeof record.targetValue === 'string' ? record.targetValue : '')
+      });
+    },
+    fromForm(payload) {
+      const limit = Number(String(payload.targetValue || '').trim());
+      return Object.assign({}, payload, {
+        targetValue: JSON.stringify({
+          moreText: String(payload.iconText || '').trim(),
+          limit: Number.isFinite(limit) && limit > 0 ? Math.min(limit, 20) : 3
+        })
+      });
+    }
+  },
+  'company-services/service-page/ayi/job-top': {
+    toForm(record) {
+      const config = parseJsonValue(record.targetValue, {});
+      const configured = Object.keys(config).length > 0;
+      return Object.assign({}, record, {
+        profileButtonText: configured
+          ? (config.profileButtonText || config.primaryText || '')
+          : (record.targetType && record.targetType !== 'ayi_service_job_top' ? record.targetType : ''),
+        certButtonText: configured
+          ? (config.certButtonText || config.secondaryText || '')
+          : (typeof record.targetValue === 'string' ? record.targetValue : '')
+      });
+    },
+    fromForm(payload) {
+      return Object.assign({}, payload, {
+        targetValue: JSON.stringify({
+          profileButtonText: String(payload.profileButtonText || '').trim(),
+          certButtonText: String(payload.certButtonText || '').trim()
+        })
+      });
+    }
+  },
+  'company-services/service-page/customer/ayi-list': {
+    toForm(record) {
+      const config = parseJsonValue(record.targetValue, {});
+      const configured = Object.keys(config).length > 0;
+      const selected = AYI_LIST_SHOW_FIELDS.filter((key) => {
+        const flag = `show${key.slice(0, 1).toUpperCase()}${key.slice(1)}`;
+        return !configured || config[flag] !== false;
+      });
+      return Object.assign({}, record, {
+        title: configured ? (config.emptyTitle || record.title || '') : (record.title || ''),
+        iconText: selected.join(','),
+        summary: configured ? (config.emptyDescription || record.summary || '') : (record.summary || '')
+      });
+    },
+    fromForm(payload) {
+      const fields = splitServiceModuleList(payload.iconText);
+      const selected = new Set(fields);
+      const flags = {};
+      AYI_LIST_SHOW_FIELDS.forEach((key) => {
+        const flag = `show${key.slice(0, 1).toUpperCase()}${key.slice(1)}`;
+        flags[flag] = fields.length ? selected.has(key) : true;
+      });
+      return Object.assign({}, payload, {
+        iconText: fields.join(','),
+        targetValue: JSON.stringify(Object.assign(flags, {
+          emptyTitle: String(payload.title || '').trim(),
+          emptyDescription: String(payload.summary || '').trim()
+        }))
+      });
+    }
+  },
+  'company-services/stores-page/page-filter': {
+    toForm(record) {
+      const config = parseJsonValue(record.targetValue, {});
+      const configured = Object.keys(config).length > 0;
+      const districts = configured
+        ? (Array.isArray(config.districts || config.areas) ? (config.districts || config.areas) : splitServiceModuleList(config.districts || config.areas || ''))
+        : [];
+      return Object.assign({}, record, {
+        title: configured ? (config.searchPlaceholder || config.placeholder || record.title || '') : (record.title || ''),
+        iconText: configured ? districts.join(',') : (record.iconText || ''),
+        summary: configured ? (config.emptyText || record.summary || '') : (record.summary || ''),
+        showCanStayFilter: configured ? (config.showCanStayFilter !== false && config.showStayFilter !== false) : true
+      });
+    },
+    fromForm(payload) {
+      const districts = splitServiceModuleList(payload.iconText);
+      const title = String(payload.title || '').trim();
+      const emptyText = String(payload.summary || '').trim();
+      return Object.assign({}, payload, {
+        title,
+        iconText: districts.join(','),
+        summary: emptyText,
+        targetValue: JSON.stringify({
+          searchPlaceholder: title,
+          districts,
+          showCanStayFilter: String(payload.showCanStayFilter) === 'true',
+          emptyText
+        })
+      });
+    }
+  },
+  'company-services/stores-page/actions': {
+    toForm(record) {
+      const config = parseJsonValue(record.targetValue, {});
+      const configured = Object.keys(config).length > 0;
+      return Object.assign({}, record, {
+        title: configured ? (config.navigationButtonText || config.navText || record.title || '') : (record.title || ''),
+        iconText: configured ? (config.phoneButtonText || config.callText || record.iconText || '') : (record.iconText || ''),
+        summary: configured ? (config.detailHint || record.summary || '') : (record.summary || ''),
+        targetValue: configured ? (config.navigationUnavailableText || config.noLocationText || '') : (typeof record.targetValue === 'string' ? record.targetValue : ''),
+        showNavigationButton: configured ? (config.showNavigationButton !== false && config.showNavButton !== false) : true,
+        showPhoneButton: configured ? (config.showPhoneButton !== false && config.showCallButton !== false) : true
+      });
+    },
+    fromForm(payload) {
+      return Object.assign({}, payload, {
+        targetValue: JSON.stringify({
+          navigationButtonText: String(payload.title || '').trim(),
+          phoneButtonText: String(payload.iconText || '').trim(),
+          detailHint: String(payload.summary || '').trim(),
+          navigationUnavailableText: String(payload.targetValue || '').trim(),
+          showNavigationButton: String(payload.showNavigationButton) === 'true',
+          showPhoneButton: String(payload.showPhoneButton) === 'true'
+        })
+      });
+    }
+  },
+  'company-services/mine-page/ayi/review-status': {
+    toForm(record) {
+      const config = parseJsonValue(record.targetValue, {});
+      return Object.assign({}, record, {
+        incompleteText: config.incompleteText || record.summary || '',
+        pendingText: config.pendingText || '',
+        approvedText: config.approvedText || '',
+        rejectedText: config.rejectedText || '',
+        buttonText: config.buttonText || record.iconText || ''
+      });
+    },
+    fromForm(payload) {
+      return Object.assign({}, payload, {
+        targetValue: JSON.stringify({
+          incompleteText: String(payload.incompleteText || '').trim(),
+          pendingText: String(payload.pendingText || '').trim(),
+          approvedText: String(payload.approvedText || '').trim(),
+          rejectedText: String(payload.rejectedText || '').trim(),
+          buttonText: String(payload.buttonText || '').trim()
+        })
+      });
+    }
+  }
+};
+
+function getServiceModuleFieldCodec(section) {
+  return section ? (serviceModuleFieldCodecs[section.route] || null) : null;
+}
 
 function displayRoleName(role) {
   return roleDisplayMap[role] || role || '-';
@@ -952,7 +1138,7 @@ const imageTips = {
 // 值来自 frontend/pages/home/home.js 的 DEFAULT_CUSTOMER_HERO；保存后会在 service_modules 新增一条覆盖记录。
 const customerHomeHeroDefaults = {
   mainTitle: '找靠谱阿姨，先看档案再预约',
-  subtitle: '保洁、月嫂、育儿嫂、小时工，一站式匹配',
+  subtitle: '保姆、月嫂、育儿嫂、小时工，一站式匹配',
   primaryButtonText: '发布需求',
   primaryButtonTarget: 'demand',
   secondaryButtonText: '找阿姨',
@@ -1039,6 +1225,9 @@ function displaySelectOption(key, option) {
     ayi_orders: '我的接单',
     ayi_applications: '我的申请',
     ayi_certificates: '我的证件',
+    applications: '我的接单',
+    certs: '实名认证',
+    work: '找工作',
     switch_role: '切换身份'
   };
   if (key === 'targetType') return targetMap[option] || option;
@@ -3515,7 +3704,9 @@ function renderForm(record = null) {
   pendingImages = {};
   const meta = resources[currentResource];
   const serviceSection = currentResource === 'serviceModules' ? getServiceModuleSectionByRoute(currentRoute) : null;
-  const recordName = record ? (record.name || record.customerName || record.title || `记录 ${record.id}`) : '';
+  const serviceCodec = getServiceModuleFieldCodec(serviceSection);
+  const formRecord = record && serviceCodec ? serviceCodec.toForm(record) : record;
+  const recordName = formRecord ? (formRecord.name || formRecord.customerName || formRecord.title || `记录 ${formRecord.id}`) : '';
   const title = serviceSection ? serviceSection.title : meta.title;
   formTitle.textContent = record ? `编辑${title}：${recordName}` : `新增${title}`;
   const fieldDefinitions = getCurrentFields();
@@ -3523,7 +3714,7 @@ function renderForm(record = null) {
     const displayLabel = currentResource === 'stores' && storeFieldLabelOverrides[key]
       ? storeFieldLabelOverrides[key]
       : label;
-    const raw = record ? (key === 'role' ? displayRoleName(record[key]) : record[key]) : '';
+    const raw = formRecord ? (key === 'role' ? displayRoleName(formRecord[key]) : formRecord[key]) : '';
     const value = Array.isArray(raw) ? raw.join(', ') : raw ?? '';
     if (type === 'textarea') {
       return `<div class="field"><label>${displayLabel}</label><textarea name="${key}">${escapeHtml(value)}</textarea></div>`;
@@ -4325,6 +4516,8 @@ form.addEventListener('submit', async (event) => {
       submitButton.disabled = true;
       submitButton.textContent = '保存中...';
     }
+    const primaryButtonTarget = formData.get('primaryButtonTarget');
+    const secondaryButtonTarget = formData.get('secondaryButtonTarget');
     const payload = {
       moduleType: 'highlight',
       title: formData.get('mainTitle'),
@@ -4334,9 +4527,12 @@ form.addEventListener('submit', async (event) => {
       targetType: 'customer_home_hero',
       targetValue: JSON.stringify({
         primaryButtonText: formData.get('primaryButtonText'),
-        primaryButtonTarget: formData.get('primaryButtonTarget'),
+        primaryButtonTarget,
+        // 小程序 buildCustomerHero 读取 primaryTargetType/secondaryTargetType；同时保留旧字段兼容已保存配置。
+        primaryTargetType: primaryButtonTarget,
         secondaryButtonText: formData.get('secondaryButtonText'),
-        secondaryButtonTarget: formData.get('secondaryButtonTarget')
+        secondaryButtonTarget,
+        secondaryTargetType: secondaryButtonTarget
       }),
       sort: 0,
       visible: true
@@ -4455,6 +4651,12 @@ form.addEventListener('submit', async (event) => {
     }
     if (activeServiceSection.filterTargetValue) {
       payload.targetValue = activeServiceSection.filterTargetValue;
+    }
+    // 复杂配置先由表单字段合成小程序读取的 JSON/目标列，再统一补必填标题（部分分区不编辑标题）。
+    const serviceCodec = getServiceModuleFieldCodec(activeServiceSection);
+    if (serviceCodec) Object.assign(payload, serviceCodec.fromForm(payload));
+    if (!String(payload.title || '').trim()) {
+      payload.title = (currentRecord && currentRecord.title) || activeServiceSection.title;
     }
   }
 

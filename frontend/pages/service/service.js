@@ -122,13 +122,19 @@ function buildCustomerAyiListConfig(module) {
 }
 
 function buildAyiJobTop(module) {
+  const config = module ? parseConfig(module.targetValue) : {};
+  const hasConfig = Object.keys(config).length > 0;
   return Object.assign({}, DEFAULT_AYI_JOB_TOP, {
     visible: module ? visible(module.visible) : DEFAULT_AYI_JOB_TOP.visible,
     eyebrow: (module && module.iconText) || DEFAULT_AYI_JOB_TOP.eyebrow,
     title: (module && module.title) || DEFAULT_AYI_JOB_TOP.title,
     description: (module && module.description) || DEFAULT_AYI_JOB_TOP.description,
-    profileButtonText: (module && module.targetType) || DEFAULT_AYI_JOB_TOP.profileButtonText,
-    certButtonText: (module && module.targetValue) || DEFAULT_AYI_JOB_TOP.certButtonText
+    profileButtonText: config.profileButtonText || config.primaryText
+      || (module && module.targetType && module.targetType !== 'ayi_service_job_top' ? module.targetType : '')
+      || DEFAULT_AYI_JOB_TOP.profileButtonText,
+    certButtonText: config.certButtonText || config.secondaryText
+      || (module && !hasConfig && module.targetValue ? module.targetValue : '')
+      || DEFAULT_AYI_JOB_TOP.certButtonText
   });
 }
 
@@ -351,7 +357,9 @@ Page({
   useFeature(event) {
     const item = event.currentTarget.dataset.item || {};
     const targetType = String(item.targetType || event.currentTarget.dataset.targetType || '').toLowerCase();
-    const targetValue = item.targetValue === CUSTOMER_SERVICE_ACTION_GROUP ? '' : (item.targetValue || event.currentTarget.dataset.type || item.type || '');
+    const groupSafeValue = item.targetValue === CUSTOMER_SERVICE_ACTION_GROUP ? '' : (item.targetValue || '');
+    // 后台保存的“筛选参数”放在 iconText；旧数据/默认值仍兼容 targetValue 和标题兜底。
+    const targetValue = String(item.iconText || '').trim() || groupSafeValue || event.currentTarget.dataset.type || item.type || '';
     if (targetType === 'demand' || targetValue === 'demand') {
       this.goDemand();
       return;

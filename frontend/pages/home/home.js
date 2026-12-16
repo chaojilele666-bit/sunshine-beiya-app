@@ -364,8 +364,9 @@ Page({
         }));
       const groupedShortcuts = items.filter((item) => item.moduleType === 'shortcut'
         && item.targetValue === CUSTOMER_HOME_GROUPS.shortcuts);
+      // 只有旧版没有分组值的快捷入口才走兜底，避免其他页面的分组串到客户首页。
       const legacyShortcuts = items.filter((item) => item.moduleType === 'shortcut'
-        && item.targetValue !== CUSTOMER_HOME_GROUPS.shortcuts);
+        && !item.targetValue);
       const customerShortcuts = groupedShortcuts.length ? groupedShortcuts : legacyShortcuts;
       const groupedServices = items.filter((item) => item.moduleType === 'service'
         && item.targetValue === CUSTOMER_HOME_GROUPS.services);
