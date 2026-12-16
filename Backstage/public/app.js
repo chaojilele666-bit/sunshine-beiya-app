@@ -955,6 +955,7 @@ function normalizeValue(key, value) {
   if (['canStay', 'visible', 'featured'].includes(key)) {
     return value === true || value === 'true';
   }
+  if (key === 'storeId' && String(value ?? '').trim() === '') return null;
   if (['age', 'experience', 'sort', 'demandId', 'orderId', 'storeId', 'staffCount', 'consultantCount', 'ayiCount', 'latitude', 'longitude'].includes(key)) {
     return Number(value) || 0;
   }
@@ -1797,6 +1798,7 @@ function closeEditor() {
   currentRecord = null;
   pendingImages = {};
   form.dataset.mode = '';
+  delete form.dataset.ayiId;
   form.dataset.demandId = '';
   editor.classList.remove('is-open');
   layout.classList.remove('editor-open');
@@ -3241,17 +3243,21 @@ async function openDemandDetailPanel(record) {
 
 async function openAyiAvailabilityPanel(record) {
   currentRecord = record;
+  pendingImages = {};
   form.dataset.mode = 'ayi-availability';
   form.dataset.ayiId = record.id;
   editor.classList.add('is-open');
   layout.classList.add('editor-open');
   formTitle.textContent = `阿姨档期/偏好：${record.name || `阿姨 ${record.id}`}`;
+  form.innerHTML = '<p class="muted">正在加载阿姨档期和偏好…</p>';
+  const loading = form.firstElementChild;
 
   const [profileResult, serviceModulesResult, historyResult] = await Promise.all([
     api(`ayis/${record.id}/availability`),
     api('serviceModules'),
     api(`ayis/${record.id}/status-history`)
   ]);
+  if (form.firstElementChild !== loading) return;
   const profile = profileResult.profile || {};
   const availability = profile.availability || {};
   const preferences = profile.preferences || {};
@@ -3367,6 +3373,8 @@ async function refreshCurrentDemandViews(demandId) {
 }
 
 function renderForm(record = null) {
+  delete form.dataset.mode;
+  delete form.dataset.ayiId;
   currentRecord = record;
   pendingImages = {};
   const meta = resources[currentResource];
@@ -3376,7 +3384,7 @@ function renderForm(record = null) {
   formTitle.textContent = record ? `编辑${title}：${recordName}` : `新增${title}`;
   const fields = getCurrentFields().map(([key, label, type = 'text', options = []]) => {
     const raw = record ? (key === 'role' ? displayRoleName(record[key]) : record[key]) : '';
-    const value = Array.isArray(raw) ? raw.join(', ') : raw || '';
+    const value = Array.isArray(raw) ? raw.join(', ') : raw ?? '';
     if (type === 'textarea') {
       return `<div class="field"><label>${label}</label><textarea name="${key}">${escapeHtml(value)}</textarea></div>`;
     }
@@ -4079,8 +4087,10 @@ form.addEventListener('change', (event) => {
   if (!input || !input.files || !input.files[0]) return;
 
   const key = input.dataset.imageField;
+  const file = input.files[0];
   const reader = new FileReader();
   reader.onload = () => {
+    if (!form.contains(input) || input.files[0] !== file) return;
     pendingImages[key] = reader.result;
     const hidden = form.querySelector(`input[type="hidden"][name="${key}"]`);
     const preview = form.querySelector(`[data-preview="${key}"]`);
@@ -4089,7 +4099,7 @@ form.addEventListener('change', (event) => {
       preview.innerHTML = `<img class="image-preview" src="${reader.result}" alt="图片预览" />`;
     }
   };
-  reader.readAsDataURL(input.files[0]);
+  reader.readAsDataURL(file);
 });
 
 form.addEventListener('submit', async (event) => {
@@ -4197,6 +4207,7 @@ form.addEventListener('submit', async (event) => {
       submitButton.textContent = '保存中...';
     }
     const ayiId = form.dataset.ayiId;
+    let failure = '保存阿姨档期失败';
     try {
       await api(`ayis/${ayiId}/availability`, {
         method: 'PUT',
@@ -4210,6 +4221,7 @@ form.addEventListener('submit', async (event) => {
           scheduleNote: formData.get('scheduleNote')
         })
       });
+      failure = '档期已保存，保存阿姨接单偏好失败';
       await api(`ayis/${ayiId}/preferences`, {
         method: 'PUT',
         body: JSON.stringify({
@@ -4227,11 +4239,13 @@ form.addEventListener('submit', async (event) => {
         })
       });
       alert('阿姨档期和接单偏好已保存。');
+      if (!form.contains(submitButton)) return;
+      failure = '档期和偏好已保存，刷新失败';
       await loadResource('ayis');
       const record = cache.find((item) => Number(item.id) === Number(ayiId)) || currentRecord;
       if (record) await openAyiAvailabilityPanel(record);
     } catch (error) {
-      alert(error.message || '保存阿姨档期失败');
+      alert(`${failure}：${error.message || '请重试'}`);
       if (submitButton) {
         submitButton.disabled = false;
         submitButton.textContent = '保存档期和偏好';
@@ -4258,20 +4272,27 @@ form.addEventListener('submit', async (event) => {
     }
   }
 
-  if (currentRecord) {
-    const updatePath = currentResource === 'serviceModules' ? getServiceModuleApiPath(currentRecord.id) : `${currentResource}/${currentRecord.id}`;
-    await api(updatePath, {
-      method: 'PUT',
-      body: JSON.stringify(payload)
-    });
-    alert('已保存修改。');
-  } else {
-    const createPath = currentResource === 'serviceModules' ? getServiceModuleApiPath() : currentResource;
-    await api(createPath, {
-      method: 'POST',
-      body: JSON.stringify(payload)
-    });
-    alert('已保存新增。');
+  const savingAyi = currentResource === 'ayis';
+  try {
+    if (currentRecord) {
+      const updatePath = currentResource === 'serviceModules' ? getServiceModuleApiPath(currentRecord.id) : `${currentResource}/${currentRecord.id}`;
+      await api(updatePath, {
+        method: 'PUT',
+        body: JSON.stringify(payload)
+      });
+      alert('已保存修改。');
+    } else {
+      const createPath = currentResource === 'serviceModules' ? getServiceModuleApiPath() : currentResource;
+      await api(createPath, {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+      alert('已保存新增。');
+    }
+  } catch (error) {
+    if (!savingAyi) throw error;
+    alert(`保存阿姨资料失败：${error.message || '请重试'}`);
+    return;
   }
   if (currentResource === 'serviceModules') {
     const section = getServiceModuleSectionByRoute(currentRoute);
@@ -4437,7 +4458,12 @@ boot();
         document.body.classList.add('must-change-password');
         if (getRouteFromHash() !== 'change-password') setRoute('change-password');
       }
-      throw new Error(friendlyErrorV6(response.status, payload));
+      const isAuthApi = path.startsWith('auth/');
+      const fallback = isAuthApi ? undefined : '请求失败，请检查输入后重试';
+      const message = !isAuthApi && response.status === 403 && payload?.code !== 'PASSWORD_CHANGE_REQUIRED'
+        ? '没有权限执行此操作'
+        : friendlyErrorV6(response.status, payload, fallback);
+      throw new Error(message);
     }
     return payload;
   };
