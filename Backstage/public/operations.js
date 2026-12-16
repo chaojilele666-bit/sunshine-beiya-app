@@ -47,29 +47,64 @@ const workbench = (() => {
   const person=id=>h(data.staff.find(x=>x.id===id)?.name||'账号 '+id);
   const btn=(label,action,id='',cls='')=>`<button type="button" class="${cls}" data-do="${action}" data-id="${id}">${label}</button>`;
   const empty=text=>`<div class="op-empty">${text}</div>`;
-  const table=(head,rows)=>rows.length?`<div class="op-scroll"><table><thead><tr>${head.split('|').map(x=>'<th>'+x+'</th>').join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`:empty('暂无符合条件的记录');
+  // 视觉第一轮：支持给表格加列对齐类，金额类列可统一右对齐。
+  const table=(head,rows,cls='')=>rows.length?`<div class="op-scroll"><table class="${cls}"><thead><tr>${head.split('|').map(x=>'<th>'+x+'</th>').join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`:empty('暂无符合条件的记录');
   const tr=(...cells)=>'<tr>'+cells.map(v=>'<td>'+v+'</td>').join('')+'</tr>';
   const card=(title,action,body)=>`<section class="op-card"><header><h3>${title}</h3>${action}</header>${body}</section>`;
   const active=r=>!data.closed.includes(r.status);
   const overdue=r=>active(r)&&r.due&&new Date(r.due)<=new Date();
+  const eventTone={签单:'success',收款:'success',分配:'info',转派:'info',领取:'info',跟进:'warn',跨店调用:'violet',退回:'muted'};
   const client=r=>`<b>${h(r.customer_name)}</b><small>#${r.id} · ${h(r.service_type||'待确认服务')}</small>`;
   const openRows=()=>data.rows.filter(active);
-  function actions(r,compact=false){
-    let out='';
+  // 视觉第一轮：每行只保留一个主操作，其余收进“更多”。
+  function actionPlan(r,compact=false){
+    let primary=null;
+    const more=[];
+    const owns=Boolean(r.owner)&&r.owner===data.uid;
     if(active(r)){
-      if(data.team)out+=btn(r.owner?'转派':'分配','assign',r.id,'solid');
-      if(!r.owner)out+=btn('领取','claim',r.id,data.team?'':'solid');
+      if(r.editable&&owns)primary={label:'跟进',action:'follow'};
+      else if(!r.owner&&!data.team)primary={label:'领取',action:'claim'};
+      else if(data.team)primary={label:r.owner?'转派':'分配',action:'assign'};
+      else if(!r.owner&&r.editable)primary={label:'领取',action:'claim'};
       if(!compact&&r.editable){
-        if(r.owner===data.uid)out+=btn('跟进','follow',r.id);
-        if(data.cross&&r.store_id)out+=btn('调用','call',r.id);
-        if(data.finance)out+=btn('签单','sign',r.id);
+        if(r.owner){
+          if(data.team&&owns)more.push(['转派','assign']);
+          if(data.cross&&r.store_id)more.push(['调用','call']);
+          if(data.finance)more.push(['签单','sign']);
+        }else{
+          more.push(['领取','claim']);
+          if(data.cross&&r.store_id)more.push(['调用','call']);
+          if(data.finance)more.push(['签单','sign']);
+        }
       }
     }
-    if(r.editable)out+=btn('记录','history',r.id,'link');
+    const link=r.editable?{label:'记录',action:'history'}:null;
+    return {primary,more,link};
+  }
+  function actions(r,compact=false){
+    const plan=actionPlan(r,compact);
+    let out='';
+    if(plan.primary)out+=btn(plan.primary.label,plan.primary.action,r.id,'solid');
+    if(plan.link)out+=btn(plan.link.label,plan.link.action,r.id,'link');
+    if(plan.more.length)out+=btn('更多','more',r.id,'more');
     return out||'—';
   }
+  function moreActions(id){
+    const r=data.rows.find(x=>x.id===id);
+    if(!r)return;
+    const plan=actionPlan(r,false);
+    if(!plan.more.length)return;
+    if(dialog?.open)dialog.close();
+    const node=document.createElement('dialog');
+    node.className='op op-actions';
+    node.innerHTML=`<form><header><h3>更多操作 · #${id}</h3>${btn('关闭','close')}</header><p>${h(r.customer_name)}</p><div class="op-action-list">${plan.more.map(([label,action])=>btn(label,action,id)).join('')}</div></form>`;
+    document.body.append(node);
+    node.onclose=()=>{node.remove();if(dialog===node)dialog=null;};
+    dialog=node;
+    node.showModal();
+  }
   function timeline(events){
-    return events.length?events.map(e=>`<div class="op-line"><b>${h(e.actor)} · ${e.kind}</b>　需求 #${e.demand_id}
+    return events.length?events.map(e=>`<div class="op-line op-tone-${eventTone[e.kind]||'muted'}"><b>${h(e.actor)} · ${e.kind}</b>　需求 #${e.demand_id}
       <small>${e.kind==='跨店调用'?'阿姨 #'+e.ayi_id+' · '+store(e.source_id)+' → '+store(e.store_id):((e.previous&&['转派','退回'].includes(e.kind)?h(e.previous)+' → ':'')+h(e.target||'')+' '+store(e.store_id))} · ${date(e.happened_at)}</small></div>`).join(''):empty('暂无操作记录');
   }
   function home(){
@@ -87,9 +122,9 @@ const workbench = (() => {
     return `<div class="op-welcome"><div><h2>${h(currentUser.name||currentUser.username)}，你好</h2>
       <span>${today()}　·　${data.scope===null?'全部授权门店':data.scope.map(store).join('、')||'未分配门店'}</span></div>
       <div>${btn('业绩考核','go','scores')} ${btn('进入客户公池 →','go','pool','solid')}</div></div>
-      <div class="op-metrics">${metrics.map(([label,value,url,detail,i])=>btn(`<span>${icon(groups[i][1])}${label}</span><strong>${value}</strong><small>${detail}　↗</small>`,'go',url)).join('')}</div>
+      <div class="op-metrics">${metrics.map(([label,value,url,detail,i])=>btn(`<span class="op-metric-head"><span class="op-metric-icon">${icon(groups[i][1])}</span><span>${label}</span></span><strong>${value}</strong><small>${detail}</small>`,'go',url,'op-metric')).join('')}</div>
       <div class="op-columns">${card('优先处理',btn('查看全部 →','go','pool','link'),
-        queue.length?table('客户 / 服务|当前进度|所属门店|操作',queue.map(r=>tr(client(r),`<em class="${r.owner?'urgent':''}">${r.owner?'到期跟进':'待领取'}</em>`,store(r.store_id),r.owner&&r.owner===data.uid?btn('跟进','follow',r.id,'solid'):actions(r,true)))):empty('当前没有待领取或到期的客户'))}
+        queue.length?table('客户 / 服务|当前进度|所属门店|操作',queue.map(r=>tr(client(r),`<em class="${r.owner?'urgent':''}">${r.owner?'到期跟进':'待领取'}</em>`,store(r.store_id),actions(r,true)))):empty('当前没有待领取或到期的客户'))}
         ${card('最近动态',btn('全部记录','go','scores?all=1','link'),timeline(data.events.slice(0,5)))}</div>
         ${card('常用入口','',`<div class="op-short">${[...document.querySelectorAll('.tabs .tab:not([hidden])')].filter(b=>['demands','ayis','appointments','deals','calls','applications'].includes(b.dataset.route)).map(b=>btn(h(b.textContent)+'　↗','go',b.dataset.route)).join('')}</div>`)}`;
   }
@@ -108,7 +143,8 @@ const workbench = (() => {
       paged(rows,rs=>table('客户 / 服务|联系电话|门店 / 负责人|状态|下次跟进|操作',rs.map(r=>tr(client(r),h(r.phone),store(r.store_id)+'<small>'+h(r.owner_name||'待领取')+'</small>',r.status==='已成交'?'已签单':h(r.status),date(r.due),actions(r))))));
   }
   function switches(){
-    return ['今日','本月','累计'].map(k=>btn(k,'period',k,k===period?'solid':'')).join('');
+    // 视觉第一轮：周期按钮放进同一组，避免卡片头部把按钮均摊到整行。
+    return `<div class="op-switches">${['今日','本月','累计'].map(k=>btn(k,'period',k,k===period?'solid':'')).join('')}</div>`;
   }
   const inside=t=>period==='累计'||date(t).startsWith(today().slice(0,period==='本月'?7:10));
   function ledger(){
@@ -118,7 +154,7 @@ const workbench = (() => {
         const r=data.rows.find(r=>r.id===x.demand_id);
         const due=Number((x.amount-sum(x.payments)).toFixed(2));
         return tr(h(x.contract_no)+'<small>订单 #'+x.order_id+' · '+date(x.signed_at)+'</small>',h(r?.customer_name||'#'+x.demand_id)+'<small>'+h(x.service)+'</small>',h(x.closer)+'<small>'+store(x.store_id)+'</small>',cash(x.amount),cash(sum(x.payments)),cash(due),(due>0?btn('收款','pay',x.demand_id,'solid'):'已结清')+btn('明细','payments',x.demand_id));
-      }))))+card('待签客户',btn('去客户公池','go','pool','link'),table('客户|负责人|操作',openRows().filter(x=>x.editable).slice(0,6).map(r=>tr(client(r),h(r.owner_name||'未分配'),btn('登记签单','sign',r.id)))));
+      }),'op-num-4-6')))+card('待签客户',btn('去客户公池','go','pool','link'),table('客户|负责人|操作',openRows().filter(x=>x.editable).slice(0,6).map(r=>tr(client(r),h(r.owner_name||'未分配'),btn('登记签单','sign',r.id)))));
   }
   function calls(){
     return card('阿姨归属 · 当前档案','',table('归属门店|阿姨人数',data.inventory.map(x=>tr(x.store_id?store(x.store_id):'待补全归属',x.total))))+card('跨店调用记录',switches(),paged(data.events.filter(e=>e.kind==='跨店调用'&&inside(e.happened_at)),rs=>table('调用时间|阿姨|归属门店|调用门店|需求|操作人',rs.map(e=>tr(date(e.happened_at),h(data.ayis.find(a=>a.id===e.ayi_id)?.name||'#'+e.ayi_id),store(e.source_id),store(e.store_id),'#'+e.demand_id,h(e.actor))))))+
@@ -126,16 +162,42 @@ const workbench = (() => {
   }
   function scores(){
     const events=data.events.filter(e=>inside(e.happened_at));
-    const by=mode=>{
-      const fields=['开发','分配','转派','获派','领取','跟进','面试','跨店调用'];
-      return table((mode==='staff'?'老师':'门店')+'|开发|初派|转派|获派|领取|跟进|面试|调用'+(data.finance?'|签单|成交额|实收额':''),
-        data.stats[period][mode].map(row=>tr(mode==='staff'?person(row.id):store(row.id),
-          ...fields.map(k=>row[k]||0),...(data.finance?[row.签单||0,cash((row.成交额||0)/100),cash((row.实收额||0)/100)]:[]))));
-    };
+    const processFields=['开发','分配','转派','获派','领取','跟进','面试','跨店调用'];
+    const processHeaders=['开发','分配','转派','获派','领取','跟进','面试','调用'];
+    const moneyFields=['签单','成交额','实收额'];
+    const coreFields=data.finance?['跟进','签单','成交额','实收额']:['开发','领取','跟进','面试'];
+    const rowsOf=mode=>data.stats[period][mode]||[];
+    const cell=(row,key)=>['成交额','实收额'].includes(key)?cash((row[key]||0)/100):(row[key]||0);
+    // 视觉第一轮：业绩页默认只展示核心列，完整过程指标折叠到详情。
+    const coreTable=mode=>table(
+      (mode==='staff'?(data.team?'#|老师':'老师'):'门店')+'|'+coreFields.join('|'),
+      rowsOf(mode).map((row,index)=>tr(
+        ...(mode==='staff'?(data.team?[`<span class="op-rank">${index+1}</span>`,person(row.id)]:[person(row.id)]):[store(row.id)]),
+        ...coreFields.map(key=>cell(row,key)))),
+      mode==='staff'&&data.team?'op-num-3':'op-num-2');
+    const fullTable=mode=>table(
+      (mode==='staff'?'老师':'门店')+'|'+processHeaders.join('|')+(data.finance?'|'+moneyFields.join('|'):''),
+      rowsOf(mode).map(row=>tr(
+        mode==='staff'?person(row.id):store(row.id),
+        ...processFields.map(key=>row[key]||0),
+        ...(data.finance?moneyFields.map(key=>cell(row,key)):[]))),
+      'op-num-2');
+    const expanded=(mode,label)=>`<details class="op-details"><summary>展开${label}全部过程指标</summary>${fullTable(mode)}</details>`;
+    const staffRows=rowsOf('staff');
+    const storeRows=rowsOf('stores');
+    const leader=card(data.team?'员工考核':'我的业绩',switches(),
+      staffRows.length?coreTable('staff')+expanded('staff','员工'):empty('本周期暂无员工业绩数据'));
     const signed=data.deals.filter(x=>inside(x.signed_at));
     const paid=data.deals.flatMap(x=>x.payments).filter(x=>inside(x.paid_at));
-    const totals=data.finance?card('经营汇总',btn('签单台账','go','deals','link'),table('签单数|签单额|收款笔数|实收额',[tr(signed.length,cash(sum(signed)),paid.length,cash(sum(paid)))])):'';
-    return card(data.team?'员工考核':'我的业绩',switches(),by('staff'))+totals+(data.team?card('门店汇总','',by('stores')):'')+
+    const totals=data.finance?card('经营汇总',btn('签单台账','go','deals','link'),
+      `<div class="op-kpis">
+        <div class="op-kpi"><span>签单数</span><strong>${signed.length}</strong></div>
+        <div class="op-kpi"><span>签单额</span><strong>${cash(sum(signed))}</strong></div>
+        <div class="op-kpi"><span>收款笔数</span><strong>${paid.length}</strong></div>
+        <div class="op-kpi"><span>实收额</span><strong>${cash(sum(paid))}</strong></div>
+      </div>`):'';
+    return leader+totals+(data.team?card('门店汇总','',
+      storeRows.length?coreTable('stores')+expanded('stores','门店'):empty('本周期暂无门店数据')):'')+
       card('操作明细','按操作时间倒序',paged(events,timeline));
   }
   function paint(){
@@ -175,6 +237,7 @@ const workbench = (() => {
     }catch(e){if(version===epoch)list.innerHTML=empty(h(e.message));}
   }
   function popup(action,id){
+    if(dialog?.open)dialog.close();
     const r=data.rows.find(x=>x.id===id);
     const x=data.deals.find(x=>x.demand_id===id);
     const title={claim:'确认领取',assign:'分配客户',sign:'登记签单',pay:'登记收款',payments:'收款明细',history:'操作记录',call:'跨店调用',follow:'添加跟进'}[action];
@@ -202,7 +265,7 @@ const workbench = (() => {
     dialog.innerHTML=`<form><header><h3>${title} · #${id}</h3>${btn('关闭','close')}</header><p>${h(r?.customer_name)} ${x?h(x.contract_no)+' · 待收 '+cash(x.amount-sum(x.payments)):''}</p>${content}<div role="alert"></div>${['history','payments'].includes(action)?'':'<button class="solid">确认'+title.replace('确认','')+'</button>'}</form>`;
     document.body.append(dialog);
     const node=dialog;
-    node.onclose=()=>node.remove();
+    node.onclose=()=>{node.remove();if(dialog===node)dialog=null;};
     node.showModal();
     const key=action==='pay'?crypto.randomUUID():null;
     node.querySelector('form').onsubmit=async e=>{
@@ -237,6 +300,7 @@ const workbench = (() => {
     const {do:a,id}=b.dataset;
     if(a==='go')return setRoute(id);
     if(a==='close')return dialog.close();
+    if(a==='more')return moreActions(Number(id));
     if(a==='proof'){
       const node=dialog;
       try{
