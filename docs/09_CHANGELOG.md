@@ -2,6 +2,14 @@
 
 每次改动在顶部追加日期、分支、影响范围、验证结果和待办。提交号可在后续核对时补录。目录调整同步 [DOCUMENT_INTRODUCTION.md](DOCUMENT_INTRODUCTION.md)，验证状态同步 [01_CURRENT_PROJECT_STATUS.md](01_CURRENT_PROJECT_STATUS.md)。
 
+## 2026-12-16 · 独立目录联调新版后台（integration/v12-frontend-local）
+
+- 从 `V12-frontend` 最新 `eac4dff` 建独立联调目录；合并 `home.js`、`service.js`、`mine.js` 的用户配置兼容改动，保留登录、双身份、北京时间、日期时间选择、轮播缓存和业务页面。
+- 联调目录的 `LOCAL_ORIGIN` 指向 `http://localhost:5188`；`frontend/app.js` 登录后回跳 tab 使用 `reLaunch`（失败回退 `switchTab`），修复本机登录后停留登录页。
+- 开发者工具已完成真实微信登录、客户/阿姨双身份切换、需求发布、预约、阿姨申请、我的接单/资料/证件页、配置实时修改、轮播与门店图片加载验证；临时业务数据和配置已清理恢复。详见 [16 本地联调](16_LOCAL_INTEGRATION.md)。
+- 自动测试从 13 项增至 14 项通过。
+- 发现：门店 1、9 图片缺失，门店 10 图片文件是无关 Logo；需业务侧补图。V12 新默认文案已通过 V024 同步到 5188 验收副本。
+
 ## 2026-12-16 · 需求与预约表单
 
 - 客户选择日期，可选北京时间。上户需求支持尽快上户或时间可协商。提交时校验过期日期、时间和空白联系人及地址。

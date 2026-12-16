@@ -426,7 +426,9 @@ App({
     wx.removeStorageSync(LOGIN_REDIRECT_KEY);
     const path = target.split('?')[0];
     if (['/pages/home/home', '/pages/service/service', '/pages/stores/stores', '/pages/mine/mine'].includes(path)) {
-      wx.switchTab({ url: path });
+      // 登录后从非 tab 的登录页回到目标 tab；开发工具/部分基础库会保留登录页。
+      // reLaunch 可可靠清掉登录页栈，失败时再回退到原来的 switchTab。
+      wx.reLaunch({ url: path, fail: () => wx.switchTab({ url: path }) });
       return;
     }
     const stack = getCurrentPages();

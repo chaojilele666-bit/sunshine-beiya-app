@@ -1,5 +1,6 @@
 // Local HTTP is reserved for the development simulator. Previews use HTTPS too.
-const LOCAL_ORIGIN = 'http://localhost:5177';
+// 独立联调目录：本地仅连接 5188 验收副本，不指向原 5177 后端，也不改线上 HTTPS。
+const LOCAL_ORIGIN = 'http://localhost:5188';
 const HTTPS_ORIGIN = 'https://api.ygbyservice.com';
 const ORIGINS = { develop: HTTPS_ORIGIN, trial: HTTPS_ORIGIN, release: HTTPS_ORIGIN };
 
