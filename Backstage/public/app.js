@@ -1712,6 +1712,15 @@ async function renderRoute() {
   if (!currentUser || !roleAccess[currentUser.role]) return;
   const parsed = parseHashRoute();
   const route = parsed.route;
+  // 冗余收敛：旧客户需求中转页和重复的预约记录页跳到保留页面。
+  if (route === 'demands') {
+    setRoute('demands-list');
+    return;
+  }
+  if (route === 'appointments') {
+    setRoute('demands-interviews');
+    return;
+  }
   if (route === 'company') {
     setRoute('company-services/common-info');
     return;
@@ -2903,17 +2912,15 @@ function renderList() {
   const interviewToolbar = renderAppointmentStatusToolbar();
   const demandSubHeader = currentResource === 'demands' && currentRoute === 'demands-list' ? `
     <div class="category-list-header">
-      <button class="secondary" data-action="route-card" data-route="demands">\u8fd4\u56de\u5ba2\u6237\u9700\u6c42</button>
-      <button class="secondary" data-action="route-card" data-route="demands-interviews">\u9762\u8bd5\u5b89\u6392</button>
+      <button class="secondary" data-action="route-card" data-route="demands-interviews">面试安排</button>
       <div><strong>\u9700\u6c42\u5217\u8868</strong><span>\u5ba2\u6237\u57fa\u672c\u8d44\u6599\u548c\u9700\u6c42\u4e3b\u8bb0\u5f55\u5728\u6b64\u7ef4\u62a4</span></div>
     </div>
   ` : '';
   const interviewSubHeader = currentResource === 'appointments' && currentRoute === 'demands-interviews' ? `
     <div class="category-list-header">
-      <button class="secondary" data-action="route-card" data-route="demands">\u8fd4\u56de\u5ba2\u6237\u9700\u6c42</button>
-      <button class="secondary" data-action="route-card" data-route="demands-list">\u9700\u6c42\u5217\u8868</button>
+      <button class="secondary" data-action="route-card" data-route="demands-list">需求列表</button>
       ${appointmentDemandFilter ? `<button class="secondary" data-action="clear-appointment-demand-filter">\u67e5\u770b\u5168\u90e8\u9762\u8bd5</button>` : ''}
-      <div><strong>\u9762\u8bd5\u5b89\u6392</strong><span>\u53ea\u7ef4\u62a4\u9762\u8bd5\u4fe1\u606f\uff0c\u5ba2\u6237\u9700\u6c42\u6458\u8981\u53ea\u8bfb\u5c55\u793a</span></div>
+      <div><strong>面试安排</strong><span>只维护面试信息，客户需求摘要只读展示</span></div>
     </div>
   ` : '';
   const categoryHeader = currentModuleCategory ? `
@@ -4575,7 +4582,7 @@ boot();
       todos: '跟进待办',
       ayis: '阿姨管理',
       demands: '客户需求',
-      'demands-list': '客户列表',
+      'demands-list': '需求列表',
       'demands-interviews': '面试安排',
       appointments: '预约记录',
       exports: '导出信息',

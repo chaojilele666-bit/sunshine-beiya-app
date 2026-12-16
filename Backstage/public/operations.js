@@ -1,12 +1,12 @@
 const workbench = (() => {
-  const titles={home:'工作台',pool:'客户公池',mine:'我的客户',calls:'跨店调用',deals:'签单收款',scores:'业绩考核'};
+  const titles={home:'工作台',pool:'客户公池',mine:'我的客户',calls:'跨店调用',deals:'签单收款',scores:'业绩考核',logs:'业务操作记录'};
   const groups=[
     ['工作台','M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z','home','todos'],
-    ['客户管理','M16 21v-2a6 6 0 0 0-12 0v2 M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M18 4q5 3 0 6 M18 14q4 1 4 6','pool','mine','demands','demands-list'],
+    ['客户管理','M16 21v-2a6 6 0 0 0-12 0v2 M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M18 4q5 3 0 6 M18 14q4 1 4 6','pool','mine','demands-list'],
     ['阿姨管理','M4 21V6h16v15z M9 6V3h6v3 M8 16q4-5 8 0 M14 11a2 2 0 1 1-4 0 2 2 0 0 1 4 0','ayis','calls'],
-    ['业务办理','M5 3h14v18H5z M9 8h6 M9 12h6 M9 16h3','demands-interviews','appointments','applications','orders','dispatches','deals'],
+    ['业务办理','M5 3h14v18H5z M9 8h6 M9 12h6 M9 16h3','demands-interviews','applications','orders','dispatches','deals'],
     ['经营分析','M3 3v18h18 M8 16v-4 M13 16V6 M18 16V9','dashboard','scores','exports'],
-    ['系统管理','M3 6h6m4 0h8 M3 17h11m4 0h3 M13 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0','stores','accounts','company-services','audit-logs']
+    ['系统管理','M3 6h6m4 0h8 M3 17h11m4 0h3 M13 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0','stores','accounts','company-services','logs','audit-logs']
   ];
   const icon=path=>`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${path}"/></svg>`;
   function menu(allowed){
@@ -26,6 +26,9 @@ const workbench = (() => {
         nav.append(group);
       }
     }
+    // 冗余收敛：不在分组里的旧入口（客户需求中转页、重复预约记录页）直接隐藏。
+    const groupedRoutes=new Set(groups.flatMap(([, , ...routes])=>routes));
+    for(const btn of nav.querySelectorAll('.tab'))if(!groupedRoutes.has(btn.dataset.route))btn.hidden=true;
     for(const btn of nav.querySelectorAll('.tab')){
       const r=btn.dataset.route;
       if(titles[r]) btn.hidden=r!=='home'&&(!allowed.has('demands')||(r==='calls'&&!allowed.has('ayis'))||(r==='deals'&&!allowed.has('orders')));
@@ -125,8 +128,8 @@ const workbench = (() => {
       <div class="op-metrics">${metrics.map(([label,value,url,detail,i])=>btn(`<span class="op-metric-head"><span class="op-metric-icon">${icon(groups[i][1])}</span><span>${label}</span></span><strong>${value}</strong><small>${detail}</small>`,'go',url,'op-metric')).join('')}</div>
       <div class="op-columns">${card('优先处理',btn('查看全部 →','go','pool','link'),
         queue.length?table('客户 / 服务|当前进度|所属门店|操作',queue.map(r=>tr(client(r),`<em class="${r.owner?'urgent':''}">${r.owner?'到期跟进':'待领取'}</em>`,store(r.store_id),actions(r,true)))):empty('当前没有待领取或到期的客户'))}
-        ${card('最近动态',btn('全部记录','go','scores?all=1','link'),timeline(data.events.slice(0,5)))}</div>
-        ${card('常用入口','',`<div class="op-short">${[...document.querySelectorAll('.tabs .tab:not([hidden])')].filter(b=>['demands','ayis','appointments','deals','calls','applications'].includes(b.dataset.route)).map(b=>btn(h(b.textContent)+'　↗','go',b.dataset.route)).join('')}</div>`)}`;
+        ${card('最近动态',btn('全部记录','go','logs','link'),timeline(data.events.slice(0,5)))}</div>
+        ${card('常用入口','',`<div class="op-short">${[...document.querySelectorAll('.tabs .tab:not([hidden])')].filter(b=>['demands-list','ayis','demands-interviews','deals','calls','applications'].includes(b.dataset.route)).map(b=>btn(h(b.textContent)+'　↗','go',b.dataset.route)).join('')}</div>`)}`;
   }
   function paged(rows,render){
     const count=Math.max(1,Math.ceil(rows.length/15));
@@ -157,11 +160,10 @@ const workbench = (() => {
       }),'op-num-4-6')))+card('待签客户',btn('去客户公池','go','pool','link'),table('客户|负责人|操作',openRows().filter(x=>x.editable).slice(0,6).map(r=>tr(client(r),h(r.owner_name||'未分配'),btn('登记签单','sign',r.id)))));
   }
   function calls(){
-    return card('阿姨归属 · 当前档案','',table('归属门店|阿姨人数',data.inventory.map(x=>tr(x.store_id?store(x.store_id):'待补全归属',x.total))))+card('跨店调用记录',switches(),paged(data.events.filter(e=>e.kind==='跨店调用'&&inside(e.happened_at)),rs=>table('调用时间|阿姨|归属门店|调用门店|需求|操作人',rs.map(e=>tr(date(e.happened_at),h(data.ayis.find(a=>a.id===e.ayi_id)?.name||'#'+e.ayi_id),store(e.source_id),store(e.store_id),'#'+e.demand_id,h(e.actor))))))+
-      card('选择客户需求发起调用',btn('客户公池','go','pool','link'),table('客户|调用门店|操作',openRows().filter(r=>r.store_id&&r.editable).slice(0,10).map(r=>tr(client(r),store(r.store_id),btn('选择阿姨','call',r.id)))));
+    // 冗余收敛：调用页只保留档案和记录，发起入口统一为客户公池行内“更多→调用”。
+    return card('阿姨归属 · 当前档案','',table('归属门店|阿姨人数',data.inventory.map(x=>tr(x.store_id?store(x.store_id):'待补全归属',x.total))))+card('跨店调用记录',`<div class="op-head-tools">${btn('发起调用','go','pool','link')}${switches()}</div>`,paged(data.events.filter(e=>e.kind==='跨店调用'&&inside(e.happened_at)),rs=>table('调用时间|阿姨|归属门店|调用门店|需求|操作人',rs.map(e=>tr(date(e.happened_at),h(data.ayis.find(a=>a.id===e.ayi_id)?.name||'#'+e.ayi_id),store(e.source_id),store(e.store_id),'#'+e.demand_id,h(e.actor))))));
   }
   function scores(){
-    const events=data.events.filter(e=>inside(e.happened_at));
     const processFields=['开发','分配','转派','获派','领取','跟进','面试','跨店调用'];
     const processHeaders=['开发','分配','转派','获派','领取','跟进','面试','调用'];
     const moneyFields=['签单','成交额','实收额'];
@@ -197,12 +199,15 @@ const workbench = (() => {
         <div class="op-kpi"><span>实收额</span><strong>${cash(sum(paid))}</strong></div>
       </div>`):'';
     return leader+totals+(data.team?card('门店汇总','',
-      storeRows.length?coreTable('stores')+expanded('stores','门店'):empty('本周期暂无门店数据')):'')+
-      card('操作明细','按操作时间倒序',paged(events,timeline));
+      storeRows.length?coreTable('stores')+expanded('stores','门店'):empty('本周期暂无门店数据')):'');
+  }
+  function logs(){
+    // 冗余收敛：完整业务操作从业绩考核迁到这里，首页和单客户记录仍保留入口。
+    return card('业务操作记录',switches(),paged(data.events.filter(e=>inside(e.happened_at)),timeline));
   }
   function paint(){
     // Mirror headers as labels for narrow screens.
-    list.innerHTML='<div class="op">'+({home,pool:customers,mine:customers,calls,deals:ledger,scores})[route]()+'</div>';
+    list.innerHTML='<div class="op">'+({home,pool:customers,mine:customers,calls,deals:ledger,scores,logs})[route]()+'</div>';
     for(const t of list.querySelectorAll("table"))for(const row of t.tBodies[0].rows)Array.from(row.cells).forEach((c,i)=>c.dataset.label=t.tHead.rows[0].cells[i].textContent);
   }
   function leave(){

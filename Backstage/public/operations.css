@@ -92,6 +92,7 @@ body.ops-mode .layout .panel,body.ops-mode #list{display:block;background:transp
 .op #op-search input{width:210px}
 .op-switches{display:inline-flex;gap:6px;flex-wrap:wrap}
 .op-switches button{padding:7px 11px}
+.op-head-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 
 /* 表单控件 */
 .op input,.op select{min-width:0;border:1px solid var(--yg-line-strong);background:var(--yg-surface);padding:8px 10px;border-radius:var(--yg-radius-sm);color:var(--yg-text);font:inherit;font-size:13px}
