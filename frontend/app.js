@@ -707,14 +707,13 @@ App({
   },
 
   loadCatalog(options) {
+    // Share only concurrent public reads. Never cache completed requests here.
+    if (this.catalogRequest) return this.catalogRequest;
     const path = options && options.force
       ? `miniprogram?_=${Date.now()}`
       : 'miniprogram';
-    const sequence = (this.catalogSequence || 0) + 1;
-    this.catalogSequence = sequence;
-    return this.requestBackend(path)
+    const request = this.requestBackend(path)
       .then((data) => {
-        if (sequence !== this.catalogSequence) return null;
         if (!data || data.source !== 'postgres' || data.databaseUnavailable ||
             !['ayis', 'demands', 'stores', 'serviceModules', 'banners'].every((key) => Array.isArray(data[key]))) {
           throw new Error('服务数据不可用');
@@ -737,7 +736,6 @@ App({
         return data;
       })
       .catch((error) => {
-        if (sequence !== this.catalogSequence) return null;
         this.globalData.backendReady = false;
         this.globalData.backendSource = 'backend-error';
         this.globalData.backendError = '服务暂时不可用，请稍后重试';
@@ -751,7 +749,12 @@ App({
         console.warn(`[stores] source=backend-error error=${error && error.message ? error.message : 'unknown'}`);
         logStoreSource('backend-error', this.globalData.backendStores);
         return null;
+      })
+      .finally(() => {
+        if (this.catalogRequest === request) this.catalogRequest = null;
       });
+    this.catalogRequest = request;
+    return request;
   },
 
   setRole(role) {

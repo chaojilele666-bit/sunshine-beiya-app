@@ -1,3 +1,5 @@
+const { displayRecord } = require('../../utils/time');
+
 Page({
   data: {
     demandId: '',
@@ -45,7 +47,7 @@ Page({
         })
       }));
       this.setData({
-        demand,
+        demand: displayRecord(demand),
         matches: formattedMatches,
         noMatches: formattedMatches.length === 0,
         loading: false

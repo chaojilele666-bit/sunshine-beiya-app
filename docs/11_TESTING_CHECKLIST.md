@@ -78,3 +78,9 @@ node --test tests/frontend-v12.test.js tests/home-banners.test.js
 - 文档和日志不包含真实密码、原始 token、私钥、API Key 或 session。
 - 需求 accessToken 使用 `X-Demand-Access-Token` 请求头，不进入 URL。
 - `password_hash` 不返回前端。
+
+
+## 时间显示与公开请求
+
+- 对照同一条记录的列表与详情时间，验证 UTC 16:05 显示为北京时间次日 00:05。
+- 开发者工具 Network 筛选 `/api/miniprogram`，验证启动重叠读取只发一次，完成后重新进入可刷新，失败后可重试。单独核对 `/me` 权限。

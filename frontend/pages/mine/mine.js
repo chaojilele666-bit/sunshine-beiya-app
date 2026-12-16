@@ -1,3 +1,5 @@
+const { displayRecord } = require('../../utils/time');
+
 const DEFAULT_COMPANY_PROFILE = {
   companyLogo: '',
   customerServicePhone: ''
@@ -269,12 +271,12 @@ Page({
       ayiReviewConfig,
       ayiApplicationSection: buildSection(findHighlight(modules, 'ayi_mine_orders_applications'), DEFAULT_SECTION.applications),
       ayiTip: buildTip(findHighlight(modules, 'ayi_mine_tip_banner'), DEFAULT_AYI_TIP),
-      applications,
+      applications: applications.map(displayRecord),
       companyProfile,
       noApplications: applications.length === 0,
-      appointments,
+      appointments: appointments.map(displayRecord),
       noAppointments: appointments.length === 0,
-      demands: localDemands,
+      demands: localDemands.map(displayRecord),
       noDemands: localDemands.length === 0,
       isLoggedIn: app.isLoggedIn(),
       accountError: app.globalData.accountError,

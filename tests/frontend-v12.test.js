@@ -122,3 +122,28 @@ test('WeChat and phone login never silently replace a selected identity', async 
     }
   }
 });
+
+test('public catalog shares overlapping reads and retries after failure', async () => {
+  const { app, requests } = boot();
+  const first = app.loadCatalog();
+  assert.equal(app.loadCatalog({ force: true }), first);
+  assert.equal(requests.length, 1);
+  requests[0].fail({ errMsg: 'request:fail timeout' });
+  assert.equal(await first, null);
+  const retry = app.loadCatalog({ force: true });
+  assert.match(requests[1].url, /miniprogram\?_=/);
+  const data = { source: 'postgres', ayis: [], demands: [], stores: [], serviceModules: [], banners: [] };
+  requests[1].success({ statusCode: 200, data });
+  await retry;
+  assert.equal(app.globalData.backendReady, true);
+  assert.equal(app.catalogRequest, null);
+});
+
+test('Beijing display handles offsets and midnight without editing the API record', () => {
+  const { displayRecord, formatTime } = require('../frontend/utils/time');
+  const row = Object.freeze({ id: 1, createdAt: '2026-12-15T16:05:00.000Z' });
+  assert.deepEqual(displayRecord(row), { id: 1, createdAt: '2026-12-16 00:05' });
+  assert.equal(formatTime('2026-12-16T09:05:00+08:00'), '2026-12-16 09:05');
+  assert.equal(formatTime('2026-12-16 09:05'), '2026-12-16 09:05');
+  assert.equal(formatTime(null), '');
+});
