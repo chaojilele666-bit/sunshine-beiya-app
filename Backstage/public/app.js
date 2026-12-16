@@ -1207,6 +1207,7 @@ async function api(path, options) {
 function clearAuth(message = '') {
   currentUser = null;
   authToken = null;
+  workbench.leave();
   allowedResources = [];
   localStorage.removeItem('ygby_auth_token');
   document.body.classList.remove('is-authed');
@@ -4369,7 +4370,11 @@ boot();
     ['effectiveOperations', '有效操作']
   ];
   const MODULES_V6 = [
-    ['dashboard', '首页经营数据'],
+    ['dashboard', '每日数据'],
+    ['orders', '订单跟进与签单收款'],
+    ['orderDispatches', '人工派单'],
+    ['applications', '接单申请'],
+    ['banners', '轮播管理'],
     ['customers', '客户管理'],
     ['ayis', '阿姨管理'],
     ['demands', '客户需求'],
@@ -4458,6 +4463,7 @@ boot();
         document.body.classList.add('must-change-password');
         if (getRouteFromHash() !== 'change-password') setRoute('change-password');
       }
+      if (path.startsWith('operations') && payload?.error) throw new Error(payload.error);
       const isAuthApi = path.startsWith('auth/');
       const fallback = isAuthApi ? undefined : '请求失败，请检查输入后重试';
       const message = !isAuthApi && response.status === 403 && payload?.code !== 'PASSWORD_CHANGE_REQUIRED'
@@ -4751,13 +4757,14 @@ boot();
     document.querySelectorAll('.tab').forEach((tab) => {
       tab.hidden = tab.dataset.route !== 'home' && !allowed.has(tab.dataset.resource);
     });
+    workbench.menu(allowed);
   }
 
   applyAuthShell = applyAuthShellV6;
 
   function getAllowedResourcesV6() {
     if (!currentUser) return [];
-    const base = allowedResources.length ? allowedResources.filter((item) => resources[item]) : (roleAccess[currentUser.role] || []);
+    const base = allowedResources.filter((item) => resources[item]);
     return Array.from(new Set(base.concat('profile', 'changePassword')));
   }
 
@@ -4893,8 +4900,18 @@ boot();
       setRoute('change-password');
       return;
     }
-    if (getRouteFromHash() === 'home') {
-      await renderHomeDashboardV7();
+    const route = getRouteFromHash();
+    workbench.leave();
+    if (workbench.titles[route] && Object.hasOwn(workbench.titles,route)) {
+      currentResource = 'dashboard';
+      currentRoute = route;
+      currentRecord = null;
+      closeEditor();
+      markActiveRoute(route);
+      sectionTitle.textContent = workbench.titles[route];
+      sectionDesc.textContent = '';
+      document.querySelector('#addBtn').hidden = true;
+      await workbench.render(route);
       return;
     }
     return legacyRenderRoute();
@@ -5098,13 +5115,20 @@ boot();
     form.innerHTML = `
       <div class="field"><label>姓名</label><input name="name" required value="${escapeHtml(record?.name || '')}"></div>
       <div class="field"><label>手机号</label><input name="phone" ${record ? 'disabled' : 'required'} value="${escapeHtml(record?.phone || '')}"></div>
-      <div class="field"><label>角色</label><select name="role">${['operator', 'store_manager', 'store_staff'].map((role) => `<option value="${role}" ${record?.role === role ? 'selected' : ''}>${labelRoleV6(role)}</option>`).join('')}</select></div>
+      <div class="field"><label>角色</label><select name="role">${(currentUser.role==='store_manager'?['store_staff']:['operator', 'store_manager', 'store_staff']).map((role) => `<option value="${role}" ${record?.role === role ? 'selected' : ''}>${labelRoleV6(role)}</option>`).join('')}</select></div>
       <div class="field"><label>所属组织</label><select name="organization_type"><option value="backstage">后台</option><option value="headquarters" ${record?.organization_type === 'headquarters' ? 'selected' : ''}>总部/运营中心</option><option value="store" ${record?.organization_type === 'store' ? 'selected' : ''}>门店</option></select></div>
       <div class="field"><label>所属门店</label><select name="store_id"><option value="">待完善归属</option>${v6Stores.map((store) => `<option value="${store.id}" ${Number(record?.store_id) === Number(store.id) ? 'selected' : ''}>${escapeHtml(store.name)}</option>`).join('')}</select></div>
       <div class="field"><label>账号状态</label><select name="account_status"><option value="active">启用</option><option value="disabled" ${record?.account_status === 'disabled' ? 'selected' : ''}>停用</option><option value="locked" ${record?.account_status === 'locked' ? 'selected' : ''}>锁定</option></select></div>
-      <div class="field"><label>模块权限</label><div class="permission-checkboxes">${MODULES_V6.map(([key, label]) => `<label><input type="checkbox" name="permissions" value="${key}" ${permissions.has(key) ? 'checked' : ''}> ${label}</label>`).join('')}</div></div>
+      <div class="field"><label>模块权限</label><div class="permission-checkboxes">${MODULES_V6.filter(([key]) => currentUser.role !== "store_manager" || (allowedResources.includes(key) && key !== "accounts")).map(([key, label]) => `<label><input type="checkbox" name="permissions" value="${key}" ${permissions.has(key) ? 'checked' : ''}> ${label}</label>`).join('')}</div></div>
       <button type="submit">${record ? '保存账号' : '创建账号'}</button>
     `;
+    if (currentUser.role === 'store_manager') {
+      form.elements.organization_type.value = 'store';
+      form.elements.store_id.value = String(currentUser.storeId);
+      for (const name of ['organization_type','store_id']) {
+        for (const option of form.elements[name].options) option.disabled = !option.selected;
+      }
+    }
   }
 
   const legacyOpenEditor = openEditor;
@@ -5367,7 +5391,8 @@ boot();
     document.body.classList.toggle('nav-open');
   });
 
-  document.querySelector('.tabs')?.addEventListener('click', () => {
+  document.querySelector('.tabs')?.addEventListener('click', (event) => {
+    if (!event.target.closest('.tab')) return;
     document.body.classList.remove('nav-open');
   }, true);
 

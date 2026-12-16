@@ -479,6 +479,9 @@ function operationActionType(action, resource) {
 function attributionPayload(resource, payload = {}, actor = {}) {
   if (!['ayis', 'demands', 'appointments'].includes(resource)) return payload;
   const next = Object.assign({}, payload);
+  if (resource === 'demands') {
+    for (const key of ['assignedOperatorId','assignedAt','assignedBy','currentOwnerAccountId','currentStoreId']) delete next[key];
+  }
   const accountId = actor.id ? Number(actor.id) : null;
   const storeId = actorStoreId(actor);
   if (accountId) {
@@ -497,6 +500,9 @@ function attributionPayload(resource, payload = {}, actor = {}) {
 function updateAttributionPayload(resource, payload = {}, actor = {}) {
   if (!['ayis', 'demands', 'appointments'].includes(resource)) return payload;
   const next = Object.assign({}, payload);
+  if (resource === 'demands') {
+    for (const key of ['assignedOperatorId','assignedAt','assignedBy','currentOwnerAccountId','currentStoreId']) delete next[key];
+  }
   if (actor.id) next.updatedByAccountId = Number(actor.id);
   delete next.createdByAccountId;
   delete next.sourceStoreId;

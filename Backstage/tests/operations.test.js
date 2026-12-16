@@ -1,0 +1,96 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {randomUUID}=require('node:crypto');
+const {Client}=require('pg');
+const fs=require('fs');
+const path=require('path');
+
+async function exercise(){
+  const db=require('../db');
+  const {overview,change,receipt}=require('../repositories/operations');
+  const one=async(sql,...p)=>(await db.query(sql,p)).rows[0].id;
+  const east=await one("INSERT INTO stores(name) VALUES('东城店') RETURNING id");
+  const west=await one("INSERT INTO stores(name) VALUES('西城店') RETURNING id");
+  const hash=await require('bcryptjs').hash(process.env.OPS_FIXTURE_PASSWORD||randomUUID(),5);
+  let n=0;
+  async function user(role,name,storeId,permissions=['demands','orders','ayis','todos']){
+    const phone='1390000000'+(++n);
+    const profile=await one('INSERT INTO backstage_accounts(name,role,store_id,permissions,phone) VALUES($1,$2,$3,$4,$5) RETURNING id',name,role,storeId,permissions,phone);
+    const id=await one("INSERT INTO user_accounts(username,role,phone,password_hash,related_profile_type,related_profile_id) VALUES($1,$2,$3,$4,'backstage_accounts',$5) RETURNING id",name,role,phone,hash,String(profile));
+    return {id,role,username:name,storeId,permissions,hasBackstageProfile:true};
+  }
+  const admin=await user('boss','总部管理',null), manager=await user('store_manager','李店长',east,[]),
+    a=await user('store_staff','林老师',east), b=await user('store_staff','周老师',east),
+    c=await user('store_staff','张老师',west), tech=await user('operator','技术支持',null,['serviceModules']);
+  const demand=(name,service,store)=>one("INSERT INTO demands(customer_name,phone,service_type,current_store_id) VALUES($1,'00000000000',$2,$3) RETURNING id",name,service,store);
+  const id=await demand('刘女士','育儿嫂',null);
+  assert.ok((await overview(tech)).limited);
+  await assert.rejects(change(c,'claim',{id}),{status:403});
+  await change(admin,'assign',{id,target:manager.id});
+  await assert.rejects(change(manager,'assign',{id,target:c.id}),{status:403});
+  await change(manager,'assign',{id,target:a.id});
+  const ayi=await one("INSERT INTO ayis(name,phone,store_id,status) VALUES('陈阿姨','00000000000',$1,'已认证') RETURNING id",west);
+  await change(a,'call',{id,ayi});
+  assert.equal((await db.query('SELECT store_id FROM ayis WHERE id=$1',[ayi])).rows[0].store_id,west);
+  const time=new Date().toISOString();
+  const sign={id,time,amount:'8600.50',contract:'YG-2026-001',service:'育儿嫂',target:b.id};
+  await assert.rejects(change(a,'sign',sign),{status:403});
+  await change(manager,'sign',sign);
+  await assert.rejects(change(admin,'sign',sign),{status:409});
+  const pay={id,time,amount:'2600',key:randomUUID(),image:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aKYAAAAASUVORK5CYII='};
+  await change(b,'pay',pay);
+  await assert.rejects(change(b,'pay',pay),{code:'23505'});
+  await assert.rejects(change(b,'pay',{...pay,key:randomUUID(),amount:'6000.51'}),{status:409});
+  const summary=await overview(b);
+  const deal=summary.deals[0];
+  assert.equal(summary.stats['累计'].staff[0].实收额,260000);
+  assert.equal((await db.query('SELECT pay_status FROM orders WHERE id=$1',[deal.order_id])).rows[0].pay_status,'部分收款');
+  const other=(await overview(a)).rows.find(r=>r.id===id);
+  assert.equal(other.status,'已成交');
+  assert.ok(!(await overview(b)).rows.find(r=>r.id===id).editable);
+  assert.equal(deal.closer_id,b.id);
+  assert.equal(deal.actor_id,manager.id);
+  assert.equal((await overview(c)).deals.length,0);
+  const pid=deal.payments[0].id;
+  await assert.rejects(receipt(a,pid),{status:403});
+  await assert.rejects(receipt(c,pid),{status:403});
+  assert.equal((await receipt(b,pid)).image,pay.image);
+  const second=await demand('杨女士','住家保姆',east);
+  const claims=await Promise.allSettled([a,b].map(u=>change(u,'claim',{id:second})));
+  assert.equal(claims.filter(r=>r.status==='fulfilled').length,1);
+  await db.query("UPDATE demands SET next_follow_up_at=now()-interval '1 hour' WHERE id=$1",[second]);
+  for(const [name,service] of [['许先生','老人陪护'],['孙女士','家庭保洁'],['王女士','月嫂'],['李女士','小时工']])await demand(name,service,east);
+  await change(admin,'assign',{id:await demand('何先生','小时工',null),target:c.id});
+  assert.ok((await overview(manager)).events.length>=5);
+}
+const endpoint=process.env.MINI_TEST_DATABASE_URL;
+test('V021 scoped operations in disposable database',{skip:!endpoint},async()=>{
+  const url=new URL(endpoint);
+  assert.ok(['localhost','127.0.0.1','[::1]'].includes(url.hostname)&&!url.search);
+  assert.notEqual(process.env.NODE_ENV,'production');
+  const root=new Client({connectionString:url.href});
+  const name='ops_test_'+randomUUID().replaceAll('-','');
+  await root.connect();
+  try {
+    await root.query('CREATE DATABASE '+name);
+    url.pathname='/'+name;
+    process.env.DATABASE_URL=url.href;
+    const db=require('../db');
+    try{
+      const dir=path.resolve(__dirname,'../../database/init');
+      for(const file of fs.readdirSync(dir).filter(f=>/^V.*\.sql$/.test(f)).sort())await db.query(fs.readFileSync(path.join(dir,file),'utf8'));
+      await exercise();
+    }finally{await db.closePool();}
+  }finally{await root.query('DROP DATABASE IF EXISTS '+name);await root.end();}
+});
+test('payments and contracts use separate months in Beijing',()=>{
+  const {summarize}=require('../repositories/operations');
+  const stats=summarize({team:true,events:[],follows:[],activities:[],deals:[{
+    signed_at:'2026-11-30T15:59:00Z',closer_id:3,store_id:7,amount:'25.15',
+    payments:[{amount:'10.12',paid_at:'2026-11-30T16:01:00Z'},{amount:'15.03',paid_at:'2026-11-30T16:02:00Z'}]
+  }]},'2026-12-01T01:00:00Z');
+  assert.equal(stats['本月'].staff[0].实收额,2515);
+  assert.equal(stats['本月'].staff[0].成交额,undefined);
+  assert.equal(stats['累计'].stores[0].签单,1);
+});
+module.exports=exercise;

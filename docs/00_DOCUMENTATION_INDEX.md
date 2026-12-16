@@ -23,3 +23,10 @@
 - `AUTH_AND_PERMISSIONS.md` -> `08_AUTH_AND_PERMISSIONS.md`
 - `DATA_JSON_MIGRATION.md` -> `07_DATABASE_AND_MIGRATIONS.md`
 - `PROJECT_LOG.md` -> `09_CHANGELOG.md`
+
+
+## 2026-12-16 · V12 管理工作台（独立分支）
+
+[使用、接口、权限、迁移与验收说明](15_OPERATIONS.md)。新增客户公池、分配留痕、跨店调用、签单收款及员工考核。先在副本执行 V021。
+
+Backstage/public/operations.js、operations.css 负责工作台和导航，repositories/operations.js 负责事务及汇总，tests/operations.test.js 验证权限和金额。database/init/V021__operations.sql 保存操作、签单、私有收款凭证。

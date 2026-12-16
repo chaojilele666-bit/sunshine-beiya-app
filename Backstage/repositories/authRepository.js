@@ -675,7 +675,7 @@ async function updateStaffAccount(targetUserId, payload = {}, actor = {}) {
     accessControl.scopePayloadForUpdate(actor, 'accounts', {
       role: nextRole,
       storeId: nextStoreId,
-      permissions: nextPermissions
+      permissions: nextPermissions, storeScopeIds
     }, account);
 
     if (account.related_profile_type !== 'backstage_accounts' || !account.related_profile_id) {

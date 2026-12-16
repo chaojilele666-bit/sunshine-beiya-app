@@ -70,3 +70,8 @@ git diff --check
 - 文档和日志不包含真实密码、原始 token、私钥、API Key 或 session。
 - 需求 accessToken 使用 `X-Demand-Access-Token` 请求头，不进入 URL。
 - `password_hash` 不返回前端。
+
+
+## 2026-12-16 · V12 管理工作台（独立分支）
+
+[使用、接口、权限、迁移与验收说明](15_OPERATIONS.md)。新增客户公池、分配留痕、跨店调用、签单收款及员工考核。先在副本执行 V021。

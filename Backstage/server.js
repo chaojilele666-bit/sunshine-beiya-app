@@ -876,6 +876,22 @@ async function handleApi(req, res) {
     return;
   }
 
+  if (resource === 'operations') {
+    if (!currentUser) return send(res,401,{error:'请先登录'});
+    const ops = require('./repositories/operations');
+    try {
+      if (req.method === 'GET' && parts.length === 2) return send(res,200,await ops.overview(currentUser));
+      if (req.method === 'GET' && parts[2] === 'receipt') return send(res,200,await ops.receipt(currentUser,Number(parts[3])));
+      if (req.method === 'POST') return send(res,200,await ops.change(currentUser,parts[2],await readBody(req,4500000)));
+      return send(res,404,{error:'无此操作'});
+    } catch (err) {
+      if (err.safe) return send(res,err.status,{error:err.message});
+      if (err.code==='23505') return send(res,409,{error:'合同号或收款请求重复，请刷新核对'});
+      if (err.code==='42P01') return send(res,503,{error:'请先在后台数据库执行 V021 迁移'});
+      return send(res,500,{error:'操作未完成，请刷新核对后再试'});
+    }
+  }
+
   if (resource === 'health' && parts[2] === 'database' && req.method === 'GET') {
     try {
       const result = await db.checkDatabase();
@@ -1002,6 +1018,8 @@ async function handleApi(req, res) {
     try {
       const query = new URL(req.url, `http://${req.headers.host || `localhost:${PORT}`}`).searchParams;
       const view = parts[2] || 'overview';
+      if (view !== 'my' && !accessControl.canAccessModule(currentUser,'dashboard').ok)
+        return send(res,403,{error:'没有经营报表权限'});
       const result = await backstageRepository.getAnalytics(currentUser, Object.fromEntries(query.entries()), view);
       send(res, 200, Object.assign({ ok: true, view }, result));
     } catch (error) {
@@ -1253,7 +1271,7 @@ async function handleApi(req, res) {
     try {
       send(res, 200, {
         ok: true,
-        operators: await demandFollowUpRepository.listAssignableOperators()
+        operators: await demandFollowUpRepository.listAssignableOperators(currentUser)
       });
     } catch (error) {
       sendError(res, error.status || 400, 'Load assignable operators failed', error.message);

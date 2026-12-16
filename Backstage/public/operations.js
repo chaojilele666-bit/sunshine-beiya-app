@@ -1,0 +1,254 @@
+const workbench = (() => {
+  const titles={home:'工作台',pool:'客户公池',mine:'我的客户',calls:'跨店调用',deals:'签单收款',scores:'业绩考核'};
+  const groups=[
+    ['工作台','M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z','home','todos'],
+    ['客户管理','M16 21v-2a6 6 0 0 0-12 0v2 M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M18 4q5 3 0 6 M18 14q4 1 4 6','pool','mine','demands','demands-list'],
+    ['阿姨管理','M4 21V6h16v15z M9 6V3h6v3 M8 16q4-5 8 0 M14 11a2 2 0 1 1-4 0 2 2 0 0 1 4 0','ayis','calls'],
+    ['业务办理','M5 3h14v18H5z M9 8h6 M9 12h6 M9 16h3','demands-interviews','appointments','applications','orders','dispatches','deals'],
+    ['经营分析','M3 3v18h18 M8 16v-4 M13 16V6 M18 16V9','dashboard','scores','exports'],
+    ['系统管理','M3 6h6m4 0h8 M3 17h11m4 0h3 M13 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0','stores','accounts','company-services','audit-logs']
+  ];
+  const icon=path=>`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${path}"/></svg>`;
+  function menu(allowed){
+    const nav=document.querySelector('.tabs');
+    if(!nav.querySelector('details')){
+      for(const [name,path,...routes] of groups){
+        const group=document.createElement('details');
+        group.open=['工作台','客户管理','业务办理'].includes(name);
+        group.innerHTML=`<summary>${icon(path)}${name}</summary>`;
+        for(const route of routes){
+          const btn=nav.querySelector('[data-route="'+route+'"]')||document.createElement('button');
+          btn.className='tab';
+          btn.dataset.route=route;
+          if(titles[route]) btn.textContent=route==='home'?'工作概览':titles[route];
+          group.append(btn);
+        }
+        nav.append(group);
+      }
+    }
+    for(const btn of nav.querySelectorAll('.tab')){
+      const r=btn.dataset.route;
+      if(titles[r]) btn.hidden=r!=='home'&&(!allowed.has('demands')||(r==='calls'&&!allowed.has('ayis'))||(r==='deals'&&!allowed.has('orders')));
+      if(r==='profile') btn.hidden=true;
+    }
+    for(const group of nav.querySelectorAll('details')){
+      group.hidden=!group.querySelector('.tab:not([hidden])');
+      if(group.querySelector('.active'))group.open=true;
+    }
+  }
+  let data,route,dialog,epoch=0,period,filter,page,keyword;
+  const h=x=>escapeHtml(String(x??''));
+  const date=x=>x?new Date(new Date(x).getTime()+28800000).toISOString().slice(0,16).replace('T',' '):'—';
+  const today=()=>date(Date.now()).slice(0,10);
+  const cash=x=>'¥'+Number(x).toLocaleString('zh-CN',{maximumFractionDigits:2});
+  const sum=a=>a.reduce((n,x)=>n+Math.round(Number(x.amount)*100),0)/100;
+  const store=id=>h(data.stores.find(x=>x.id===id)?.name||'未分店');
+  const person=id=>h(data.staff.find(x=>x.id===id)?.name||'账号 '+id);
+  const btn=(label,action,id='',cls='')=>`<button type="button" class="${cls}" data-do="${action}" data-id="${id}">${label}</button>`;
+  const empty=text=>`<div class="op-empty">${text}</div>`;
+  const table=(head,rows)=>rows.length?`<div class="op-scroll"><table><thead><tr>${head.split('|').map(x=>'<th>'+x+'</th>').join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`:empty('暂无符合条件的记录');
+  const tr=(...cells)=>'<tr>'+cells.map(v=>'<td>'+v+'</td>').join('')+'</tr>';
+  const card=(title,action,body)=>`<section class="op-card"><header><h3>${title}</h3>${action}</header>${body}</section>`;
+  const active=r=>!data.closed.includes(r.status);
+  const overdue=r=>active(r)&&r.due&&new Date(r.due)<=new Date();
+  const client=r=>`<b>${h(r.customer_name)}</b><small>#${r.id} · ${h(r.service_type||'待确认服务')}</small>`;
+  const openRows=()=>data.rows.filter(active);
+  function actions(r,compact=false){
+    let out='';
+    if(active(r)){
+      if(data.team)out+=btn(r.owner?'转派':'分配','assign',r.id,'solid');
+      if(!r.owner)out+=btn('领取','claim',r.id,data.team?'':'solid');
+      if(!compact&&r.editable){
+        if(r.owner===data.uid)out+=btn('跟进','follow',r.id);
+        if(data.cross&&r.store_id)out+=btn('调用','call',r.id);
+        if(data.finance)out+=btn('签单','sign',r.id);
+      }
+    }
+    if(r.editable)out+=btn('记录','history',r.id,'link');
+    return out||'—';
+  }
+  function timeline(events){
+    return events.length?events.map(e=>`<div class="op-line"><b>${h(e.actor)} · ${e.kind}</b>　需求 #${e.demand_id}
+      <small>${e.kind==='跨店调用'?'阿姨 #'+e.ayi_id+' · '+store(e.source_id)+' → '+store(e.store_id):((e.previous&&['转派','退回'].includes(e.kind)?h(e.previous)+' → ':'')+h(e.target||'')+' '+store(e.store_id))} · ${date(e.happened_at)}</small></div>`).join(''):empty('暂无操作记录');
+  }
+  function home(){
+    const pending=openRows().filter(r=>!r.owner);
+    const due=data.rows.filter(overdue);
+    const mine=openRows().filter(r=>r.owner===data.uid);
+    const metrics=[
+      ['待领取',pending.length,'pool?filter=free','可领取线索',1],
+      ['到期跟进',due.length,'pool?filter=due','含逾期客户',3],
+      ['我在跟进',mine.length,'mine','进行中的需求',0],
+      data.finance?['本月签单',cash(sum(data.deals.filter(x=>date(x.signed_at).startsWith(today().slice(0,7))))),'deals?month=1','按成交人归属',4]:
+        ['累计跟进',data.follows.length,'scores?all=1','跟进记录',4]
+    ];
+    const queue=[...due.sort((a,b)=>new Date(a.due)-new Date(b.due)),...pending.reverse()].slice(0,6);
+    return `<div class="op-welcome"><div><h2>${h(currentUser.name||currentUser.username)}，你好</h2>
+      <span>${today()}　·　${data.scope===null?'全部授权门店':data.scope.map(store).join('、')||'未分配门店'}</span></div>
+      <div>${btn('业绩考核','go','scores')} ${btn('进入客户公池 →','go','pool','solid')}</div></div>
+      <div class="op-metrics">${metrics.map(([label,value,url,detail,i])=>btn(`<span>${icon(groups[i][1])}${label}</span><strong>${value}</strong><small>${detail}　↗</small>`,'go',url)).join('')}</div>
+      <div class="op-columns">${card('优先处理',btn('查看全部 →','go','pool','link'),
+        queue.length?table('客户 / 服务|当前进度|所属门店|操作',queue.map(r=>tr(client(r),`<em class="${r.owner?'urgent':''}">${r.owner?'到期跟进':'待领取'}</em>`,store(r.store_id),r.owner&&r.owner===data.uid?btn('跟进','follow',r.id,'solid'):actions(r,true)))):empty('当前没有待领取或到期的客户'))}
+        ${card('最近动态',btn('全部记录','go','scores?all=1','link'),timeline(data.events.slice(0,5)))}</div>
+        ${card('常用入口','',`<div class="op-short">${[...document.querySelectorAll('.tabs .tab:not([hidden])')].filter(b=>['demands','ayis','appointments','deals','calls','applications'].includes(b.dataset.route)).map(b=>btn(h(b.textContent)+'　↗','go',b.dataset.route)).join('')}</div>`)}`;
+  }
+  function paged(rows,render){
+    const count=Math.max(1,Math.ceil(rows.length/15));
+    page=Math.min(count,Math.max(1,page));
+    return render(rows.slice((page-1)*15,page*15))+`<footer>共 ${rows.length} 条　${page} / ${count}　${page>1?btn('上一页','page',page-1):''} ${page<count?btn('下一页','page',page+1):''}</footer>`;
+  }
+  function customers(){
+    const rows=data.rows.filter(r=>(route!=='mine'||r.owner===data.uid)&&
+      ({free:!r.owner&&active(r),due:overdue(r),work:active(r)&&!!r.owner,signed:r.status==='已成交',all:true})[filter]&&
+      [r.customer_name,r.id,r.phone,r.service_type,r.owner_name].join(' ').includes(keyword));
+    const tabs=Object.entries({all:'全部',free:'待领取',work:'跟进中',due:'到期',signed:'已签单'}).filter(([k])=>route!=='mine'||k!=='free')
+      .map(([k,v])=>btn(v,'filter',k,k===filter?'solid':'')).join('');
+    return card(tabs,`<form id="op-search"><input name="q" placeholder="客户、编号、服务或老师" value="${h(keyword)}"><button>搜索</button></form>`,
+      paged(rows,rs=>table('客户 / 服务|联系电话|门店 / 负责人|状态|下次跟进|操作',rs.map(r=>tr(client(r),h(r.phone),store(r.store_id)+'<small>'+h(r.owner_name||'待领取')+'</small>',r.status==='已成交'?'已签单':h(r.status),date(r.due),actions(r))))));
+  }
+  function switches(){
+    return ['今日','本月','累计'].map(k=>btn(k,'period',k,k===period?'solid':'')).join('');
+  }
+  const inside=t=>period==='累计'||date(t).startsWith(today().slice(0,period==='本月'?7:10));
+  function ledger(){
+    const rows=data.deals.filter(x=>inside(x.signed_at));
+    return card('签单 '+rows.length+' 笔 · '+cash(sum(rows)),switches(),
+      paged(rows,rs=>table('合同 / 签约时间|客户 / 服务|成交人 / 门店|签单额|实收|待收|操作',rs.map(x=>{
+        const r=data.rows.find(r=>r.id===x.demand_id);
+        const due=Number((x.amount-sum(x.payments)).toFixed(2));
+        return tr(h(x.contract_no)+'<small>订单 #'+x.order_id+' · '+date(x.signed_at)+'</small>',h(r?.customer_name||'#'+x.demand_id)+'<small>'+h(x.service)+'</small>',h(x.closer)+'<small>'+store(x.store_id)+'</small>',cash(x.amount),cash(sum(x.payments)),cash(due),(due>0?btn('收款','pay',x.demand_id,'solid'):'已结清')+btn('明细','payments',x.demand_id));
+      }))))+card('待签客户',btn('去客户公池','go','pool','link'),table('客户|负责人|操作',openRows().filter(x=>x.editable).slice(0,6).map(r=>tr(client(r),h(r.owner_name||'未分配'),btn('登记签单','sign',r.id)))));
+  }
+  function calls(){
+    return card('阿姨归属 · 当前档案','',table('归属门店|阿姨人数',data.inventory.map(x=>tr(x.store_id?store(x.store_id):'待补全归属',x.total))))+card('跨店调用记录',switches(),paged(data.events.filter(e=>e.kind==='跨店调用'&&inside(e.happened_at)),rs=>table('调用时间|阿姨|归属门店|调用门店|需求|操作人',rs.map(e=>tr(date(e.happened_at),h(data.ayis.find(a=>a.id===e.ayi_id)?.name||'#'+e.ayi_id),store(e.source_id),store(e.store_id),'#'+e.demand_id,h(e.actor))))))+
+      card('选择客户需求发起调用',btn('客户公池','go','pool','link'),table('客户|调用门店|操作',openRows().filter(r=>r.store_id&&r.editable).slice(0,10).map(r=>tr(client(r),store(r.store_id),btn('选择阿姨','call',r.id)))));
+  }
+  function scores(){
+    const events=data.events.filter(e=>inside(e.happened_at));
+    const by=mode=>{
+      const fields=['开发','分配','转派','获派','领取','跟进','面试','跨店调用'];
+      return table((mode==='staff'?'老师':'门店')+'|开发|初派|转派|获派|领取|跟进|面试|调用'+(data.finance?'|签单|成交额|实收额':''),
+        data.stats[period][mode].map(row=>tr(mode==='staff'?person(row.id):store(row.id),
+          ...fields.map(k=>row[k]||0),...(data.finance?[row.签单||0,cash((row.成交额||0)/100),cash((row.实收额||0)/100)]:[]))));
+    };
+    const signed=data.deals.filter(x=>inside(x.signed_at));
+    const paid=data.deals.flatMap(x=>x.payments).filter(x=>inside(x.paid_at));
+    const totals=data.finance?card('经营汇总',btn('签单台账','go','deals','link'),table('签单数|签单额|收款笔数|实收额',[tr(signed.length,cash(sum(signed)),paid.length,cash(sum(paid)))])):'';
+    return card(data.team?'员工考核':'我的业绩',switches(),by('staff'))+totals+(data.team?card('门店汇总','',by('stores')):'')+
+      card('操作明细','按操作时间倒序',paged(events,timeline));
+  }
+  function paint(){
+    // Mirror headers as labels for narrow screens.
+    list.innerHTML='<div class="op">'+({home,pool:customers,mine:customers,calls,deals:ledger,scores})[route]()+'</div>';
+    for(const t of list.querySelectorAll("table"))for(const row of t.tBodies[0].rows)Array.from(row.cells).forEach((c,i)=>c.dataset.label=t.tHead.rows[0].cells[i].textContent);
+  }
+  function leave(){
+    epoch++;
+    dialog?.remove();
+    document.body.classList.remove('ops-mode');
+    if(list.querySelector('.op'))list.replaceChildren();
+    data=null;
+  }
+  async function render(r,refresh=false){
+    const version=++epoch;
+    route=r;
+    document.body.classList.add('ops-mode');
+    const params=parseHashRoute().params||{};
+    if(!refresh){
+      page=1;keyword='';
+      filter=params.filter||(r==='mine'?'work':'all');
+      period=params.all||r!=='scores'&&!params.month?'累计':'本月';
+    }
+    document.querySelector('.tabs .active')?.closest('details')?.setAttribute('open','');
+    list.innerHTML=empty('加载中…');
+    try{
+      const result=await api('operations');
+      if(version!==epoch)return;
+      data=result;
+      if(data.limited){
+        list.innerHTML='<div class="op">'+card('我的功能','',[...document.querySelectorAll('.tabs .tab:not([hidden])')].filter(b=>b.dataset.route!=='home').map(b=>btn(h(b.textContent),'go',b.dataset.route)).join('')||empty('暂无已授权的业务模块'))+'</div>';
+        return;
+      }
+      if((r==='deals'&&!data.finance)||(r==='calls'&&!data.cross))return setRoute('home');
+      paint();
+    }catch(e){if(version===epoch)list.innerHTML=empty(h(e.message));}
+  }
+  function popup(action,id){
+    const r=data.rows.find(x=>x.id===id);
+    const x=data.deals.find(x=>x.demand_id===id);
+    const title={claim:'确认领取',assign:'分配客户',sign:'登记签单',pay:'登记收款',payments:'收款明细',history:'操作记录',call:'跨店调用',follow:'添加跟进'}[action];
+    const field=(name,label,type='text',value='',extra='')=>`<label>${label}<input required type="${type}" name="${name}" value="${h(value)}" ${extra}></label>`;
+    const pick=(label,name,items)=>`<label>${label}<select required name="${name}"><option value="">请选择</option>${items.map(([v,t])=>`<option value="${v}">${t}</option>`).join('')}</select></label>`;
+    const people=data.staff.map(s=>[s.id,h(s.name)+' · '+store(s.store_id)+' · '+({store_manager:'店长',store_staff:'老师',operator:'运营'}[s.role]||'管理')]);
+    const time=date(Date.now()).replace(' ','T');
+    let content='';
+    if(action==='claim')content='领取后将由你负责跟进这条需求。';
+    if(action==='assign')content=pick('分配给','target',people.filter(([v])=>v!==r.owner));
+    if(action==='history'){
+      const items=data.events.filter(e=>e.demand_id===id);
+      for(const f of data.follows.filter(f=>f.demand_id===id))items.push({...f,actor:'账号 '+f.operator_id,kind:'跟进',happened_at:f.contacted_at,target:f.result});
+      content=timeline(items.sort((a,b)=>new Date(b.happened_at)-new Date(a.happened_at)));
+    }
+    if(action==='call')content=pick('阿姨 · 原门店 · 工种','ayi',data.ayis.filter(a=>a.store_id!==r.store_id).map(a=>[a.id,h(a.name)+' · '+store(a.store_id)+' · '+h(a.service_type)]));
+    if(action==='follow')content=pick('跟进方式','method',[['phone','电话'],['wechat','微信'],['visit','到店'],['other','其他']])+field('result','跟进结果')+field('nextFollowUpAt','下次跟进（北京时间）','datetime-local');
+    if(action==='sign')content=field('contract','新合同编号（同步创建订单）')+field('service','服务项目','text',r.service_type)+pick('实际成交人（业绩归属）','target',people);
+    if(['sign','pay'].includes(action))content+=field('time',action==='sign'?'签约时间（北京时间）':'到账时间（北京时间）','datetime-local',time)+field('amount',action==='sign'?'签单金额（元）':'实收金额（元）','number','','min="0.01" step="0.01"');
+    if(action==='pay')content+=`<label>收款截图（选填，PNG / JPG，最大 3 MB）<input type="file" accept="image/png,image/jpeg"></label>`;
+    if(action==='payments')content=x.payments.map(p=>`<p>${date(p.paid_at)} · ${cash(p.amount)} · ${h(p.actor)} ${p.proof?btn('查看凭证','proof',p.id):''}</p>`).join('')||empty('暂无收款');
+    dialog=document.createElement('dialog');
+    dialog.className='op';
+    dialog.innerHTML=`<form><header><h3>${title} · #${id}</h3>${btn('关闭','close')}</header><p>${h(r?.customer_name)} ${x?h(x.contract_no)+' · 待收 '+cash(x.amount-sum(x.payments)):''}</p>${content}<div role="alert"></div>${['history','payments'].includes(action)?'':'<button class="solid">确认'+title.replace('确认','')+'</button>'}</form>`;
+    document.body.append(dialog);
+    const node=dialog;
+    node.onclose=()=>node.remove();
+    node.showModal();
+    const key=action==='pay'?crypto.randomUUID():null;
+    node.querySelector('form').onsubmit=async e=>{
+      e.preventDefault();
+      const submit=e.submitter;
+      if(submit)submit.disabled=true;
+      const p={id,key,expected:r?.owner,...Object.fromEntries(new FormData(e.target))};
+      try{
+        const file=node.querySelector('[type=file]')?.files[0];
+        if(file){
+          if(file.size>3145728)throw Error('截图不能超过 3 MB');
+          p.image=await new Promise((resolve,reject)=>{
+            const reader=new FileReader();
+            reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('图片读取失败'));reader.readAsDataURL(file);
+          });
+        }
+        if(!node.open)return;
+        for(const k of ['time','nextFollowUpAt'])if(p[k])p[k]+=':00+08:00';
+        await api(action==='follow'?'demands/'+id+'/follow-ups':'operations/'+action,{method:'POST',body:JSON.stringify(p)});
+        if(node.isConnected){node.close();await render(route,true);}
+      }catch(err){node.querySelector('[role=alert]').textContent=err.message;}
+      finally{if(submit)submit.disabled=false;}
+    };
+  }
+  document.addEventListener('submit',e=>{
+    if(e.target.id!=='op-search')return;
+    e.preventDefault();keyword=e.target.q.value.trim();page=1;paint();
+  });
+  document.addEventListener('click',async e=>{
+    const b=e.target.closest('.op [data-do]');
+    if(!b)return;
+    const {do:a,id}=b.dataset;
+    if(a==='go')return setRoute(id);
+    if(a==='close')return dialog.close();
+    if(a==='proof'){
+      const node=dialog;
+      try{
+        const {image}=await api('operations/receipt/'+id);
+        const img=document.createElement('img');img.src=image;img.alt='收款凭证';
+        node.querySelector('img')?.remove();node.append(img);
+      }catch(err){node.querySelector('[role=alert]').textContent=err.message;}
+      return;
+    }
+    if(a==='page')page=Number(id);
+    else if(a==='filter'){filter=id;page=1;}
+    else if(a==='period'){period=id;page=1;}
+    else return popup(a,Number(id));
+    paint();
+  });
+  return {titles,menu,render,leave};
+})();

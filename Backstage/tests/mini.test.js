@@ -162,7 +162,7 @@ test('local PostgreSQL and HTTP mini program acceptance', {
     const closed = await api(post + 'applications', 409, worker, body);
     assert.match(closed.error, /停止接单/);
   });
-  await t.test('simulated WeChat code exchange creates a stable identity without trusting a client role change', async (ctx) => {
+  await t.test('simulated WeChat code exchange keeps distinct stable accounts for both V020 roles', async (ctx) => {
     const { Readable } = require('node:stream');
     const { EventEmitter } = require('node:events');
     process.env.WECHAT_MINIPROGRAM_APPID = randomUUID();
@@ -176,10 +176,13 @@ test('local PostgreSQL and HTTP mini program acceptance', {
     });
     const first = await api('auth/wechat-login', 200, null, { code: randomUUID(), role: 'customer' });
     const second = await api('auth/wechat-login', 200, null, { code: randomUUID(), role: 'ayi' });
-    assert.equal(second.user.id, first.user.id);
-    assert.equal(second.user.role, 'customer');
+    assert.notEqual(second.user.id, first.user.id);
+    assert.equal(first.user.role, 'customer');
+    assert.equal(second.user.role, 'ayi');
+    const again = await api('auth/wechat-login', 200, null, { code: randomUUID(), role: 'customer' });
+    assert.equal(again.user.id, first.user.id);
     assert.ok(!JSON.stringify(first).includes(openid));
-    assert.equal((await api(post + 'me', 200, second)).demands.length, 0);
+    assert.equal((await api(post + 'me', 200, second)).applications.length, 0);
     process.env.WECHAT_MINIPROGRAM_APPID = '';
     process.env.WECHAT_MINIPROGRAM_SECRET = '';
   });
