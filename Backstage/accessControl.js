@@ -249,7 +249,13 @@ function canAccessResource(user, resource, method) {
   if (!BACKSTAGE_RESOURCES.has(resource) && !['customers', 'appointmentRecords'].includes(resource)) {
     return { ok: false, status: 404, message: 'Unknown resource' };
   }
-  return canAccessModule(user, resource);
+  const access = canAccessModule(user, resource);
+  if (!access.ok) return access;
+  // 门店范围账号（店长/门店员工等）可以维护所属门店资料，但不能新建或删除门店，避免数据脱离范围。
+  if (resource === 'stores' && ['POST', 'DELETE'].includes(method) && dataScope(user).type === 'stores') {
+    return { ok: false, status: 403, message: 'Store creation and deletion require company-wide store access' };
+  }
+  return access;
 }
 
 function normalizePhone(value) {
@@ -301,6 +307,8 @@ function canAccessRecord(user, resource, record) {
   const role = canonicalRole(user && user.role);
   if (role === 'boss') return true;
   if (resource === 'accounts') return canManageAccountRecord(user, record);
+  // 门店记录的主键就是门店 ID；此前误按 storeId 字段判断，导致店长能看列表却无法读取/保存本店。
+  if (resource === 'stores') return canAccessModule(user, resource).ok && canAccessStore(user, record && record.id);
   if (!STORE_SCOPED_RESOURCES.has(resource)) return canAccessModule(user, resource).ok;
 
   if (resource==='demands' && role==='store_staff' && Number(record.assignedOperatorId)!==Number(user.id)) return false;

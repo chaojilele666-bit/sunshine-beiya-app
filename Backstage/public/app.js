@@ -474,12 +474,12 @@ const companyServicePages = [
     key: 'home',
     route: 'company-services/home',
     title: '首页配置',
-    desc: '按首页实际页面继续下钻到客户首页配置，避免直接混合显示所有首页数据。',
+    desc: '按首页实际页面继续下钻到客户首页、阿姨首页配置，避免混合显示所有首页数据。',
     cards: [
       {
         key: 'customer-home',
         title: '客户首页',
-        desc: '只维护客户身份首页的主视觉、轮播、快捷入口、服务概览和服务流程；服务类型与推荐阿姨读取唯一数据源。',
+        desc: '维护客户身份首页的展示内容和入口；轮播由有权限的账号维护，服务类型与推荐阿姨读取唯一数据源。',
         route: 'company-services/home/customer',
         kind: 'page',
         source: 'customer-home',
@@ -551,7 +551,7 @@ const companyServicePages = [
     key: 'service-page',
     route: 'company-services/service-page',
     title: '服务页配置',
-    desc: '按服务页实际页面继续下钻到客户服务页配置，避免混合显示客户端和阿姨端数据。',
+    desc: '按服务页实际页面继续下钻到客户服务页、阿姨工作页配置，避免混合显示两端数据。',
     cards: [
       {
         key: 'customer-service-page',
@@ -944,7 +944,7 @@ const imageTips = {
   idCardImage: '用于后台身份核验，正式版会上传到云存储并限制权限查看。',
   healthCertImage: '用于健康证审核，正式版会记录有效期和审核状态。',
   skillCertImage: '可上传月嫂证、育婴师证、护工证等技能证书。',
-  managerImage: '用于门店详情页店长卡片展示，当前本地 MVP 可保存为 base64 图片。',
+  managerImage: '用于门店详情页店长卡片展示，建议上传清晰正面照。',
   default: '建议上传横图，后续小程序可用于卡片展示。'
 };
 
@@ -981,7 +981,7 @@ const storeFormGroups = [
     title: '团队展示',
     badge: '选填',
     open: false,
-    note: '员工、顾问、阿姨储备数量只用于门店详情页的“团队实力”展示，不会自动统计系统账号或阿姨数据；请按对外展示口径填写。',
+    note: '店长资料用于门店详情的店长介绍；员工、顾问、阿姨储备数量只用于“团队实力”展示，不会自动统计系统账号或阿姨数据，请按对外展示口径填写。',
     keys: ['managerName', 'managerTitle', 'managerImage', 'managerIntro', 'staffCount', 'consultantCount', 'ayiCount', 'teamIntro']
   },
   {
@@ -989,7 +989,7 @@ const storeFormGroups = [
     title: '地图导航',
     badge: '选填',
     open: false,
-    note: '填写经纬度后，小程序门店详情的“导航”按钮可直接打开地图；不填时仍展示地址，但无法一键导航。',
+    note: '填写经纬度后，小程序门店列表和详情页的“导航”按钮可直接打开地图；不填时仍展示地址，但无法一键导航。',
     keys: ['latitude', 'longitude']
   }
 ];
@@ -1274,6 +1274,17 @@ function getAllowedResources() {
   return roleAccess[currentUser.role] || [];
 }
 
+function isStoreScopedUser() {
+  if (!currentUser) return false;
+  if (['store_manager', 'store_staff'].includes(currentUser.role)) return true;
+  // 与后端 dataScope 保持一致：非总部/运营中心且配置了 storeScopeIds 的运营，也只能管理范围内门店。
+  if (currentUser.role === 'operator') {
+    const companyWide = ['headquarters', 'operations_center'].includes(currentUser.organizationType);
+    return !companyWide && Array.isArray(currentUser.storeScopeIds) && currentUser.storeScopeIds.length > 0;
+  }
+  return false;
+}
+
 function getRouteFromHash() {
   return parseHashRoute().route;
 }
@@ -1298,7 +1309,6 @@ function renderCompanyServiceBackLinks(pageRoute = 'company-services') {
   return `
     <div class="category-list-header">
       <button class="secondary" data-action="route-card" data-route="${escapeHtml(pageRoute)}">返回上一级</button>
-      <button class="secondary" data-action="route-card" data-route="company-services">返回公司服务</button>
     </div>
   `;
 }
@@ -1377,7 +1387,8 @@ async function loadResource(resource = currentResource, options = {}) {
   sectionTitle.textContent = companyFeature ? companyFeature.title : (serviceSection ? serviceSection.title : meta.title);
   sectionDesc.textContent = companyFeature ? companyFeature.desc : (serviceSection ? serviceSection.desc : meta.desc);
   formTitle.textContent = `新增${companyFeature ? companyFeature.title : (serviceSection ? serviceSection.title : meta.title)}`;
-  document.querySelector('#addBtn').hidden = Boolean(meta.custom);
+  // 门店范围账号（店长/门店员工）可维护所属门店，但不能新增/删除门店；新增按钮只对有建店权限的身份显示。
+  document.querySelector('#addBtn').hidden = Boolean(meta.custom) || (resource === 'stores' && isStoreScopedUser());
   closeEditor();
   markActiveRoute(currentRoute);
   if (meta.custom === 'dashboard') {
@@ -1441,6 +1452,19 @@ async function loadResource(resource = currentResource, options = {}) {
   renderList();
 }
 
+function getAllowedCompanyServiceCards(cards = []) {
+  const allowed = getAllowedResources();
+  return cards.reduce((result, card) => {
+    if (Array.isArray(card.cards)) {
+      const children = getAllowedCompanyServiceCards(card.cards);
+      if (children.length) result.push(Object.assign({}, card, { cards: children }));
+      return result;
+    }
+    if (allowed.includes(card.resource || 'serviceModules')) result.push(card);
+    return result;
+  }, []);
+}
+
 function renderServiceModulesHome() {
   currentResource = 'serviceModules';
   currentRoute = 'company-services';
@@ -1448,15 +1472,21 @@ function renderServiceModulesHome() {
   cache = [];
   closeEditor();
   markActiveRoute('company-services');
-  sectionTitle.textContent = '公司服务';
-  sectionDesc.textContent = '按小程序前端页面组织配置入口。页面配置只做分区导航，真实数据继续复用轮播、服务、门店、公司信息和阿姨管理。';
+  sectionTitle.textContent = '公司服务配置';
+  sectionDesc.textContent = '按小程序页面整理配置入口；这里只覆盖展示文案和入口，真实业务数据继续读取各业务模块。';
   document.querySelector('#addBtn').hidden = true;
   formTitle.textContent = '配置原则';
-  form.innerHTML = '<p class="muted">每一级均为“页面入口 → 功能卡片 → 具体列表或编辑页”。服务类型、门店、公司电话和阿姨资料只保留一套数据源，不在页面配置中重复保存。</p>';
+  form.innerHTML = '<p class="muted">这里只配置小程序展示文案和入口，不保存公司信息、门店资料、阿姨或客户等真实业务数据。</p>';
   const allowed = getAllowedResources();
-  const visiblePages = companyServicePages.filter((page) => allowed.includes(page.resource || 'serviceModules'));
+  const visiblePages = companyServicePages
+    .filter((page) => allowed.includes(page.resource || 'serviceModules'))
+    .filter((page) => !Array.isArray(page.cards) || getAllowedCompanyServiceCards(page.cards).length > 0);
   const basePages = visiblePages.filter((page) => page.resource || page.kind === 'serviceModules');
   const pageConfigs = visiblePages.filter((page) => !basePages.includes(page));
+  const scopeNotes = [];
+  if (!allowed.includes('companyProfile')) scopeNotes.push('当前账号未授权公共信息配置，公司名称、Logo、客服电话等公共资料由有权限的账号维护。');
+  if (!allowed.includes('stores')) scopeNotes.push('当前账号未授权门店信息，门店资料由有权限的账号维护。');
+  if (!allowed.includes('banners')) scopeNotes.push('当前账号未授权首页轮播，首页轮播入口已隐藏。');
   const renderPageCards = (pages) => pages.map((page) => `
     <button class="module-card" data-action="route-card" data-route="${escapeHtml(page.route)}">
       <span>${escapeHtml(page.title)}</span>
@@ -1465,19 +1495,20 @@ function renderServiceModulesHome() {
   `).join('');
   list.innerHTML = `
     <div class="config-root-note">
-      <strong>配置说明：</strong>基础资料只维护一份，页面配置不会重复保存；页面分区未配置时使用小程序内置默认内容或不显示。需要自定义时，进入对应分区新增一条配置即可编辑。
+      <strong>配置说明：</strong>基础资料只维护一份。页面分区未配置时，小程序会使用内置默认内容或不显示；需要自定义时，进入对应分区新增一条配置即可。
+      ${scopeNotes.length ? `<div class="config-scope-note">${scopeNotes.map((note) => `<div>${escapeHtml(note)}</div>`).join('')}</div>` : ''}
     </div>
     <section class="config-group">
       <div class="config-group-head">
         <h3>基础资料</h3>
-        <span>公司信息、服务类型等唯一数据源</span>
+        <span>只维护一次，页面配置直接读取</span>
       </div>
       <div class="home-grid">${renderPageCards(basePages)}</div>
     </section>
     <section class="config-group">
       <div class="config-group-head">
         <h3>小程序页面配置</h3>
-        <span>按页面覆盖展示内容；真实业务数据仍从各业务模块读取</span>
+        <span>按页面覆盖展示内容，真实业务数据不重复保存</span>
       </div>
       <div class="home-grid">${renderPageCards(pageConfigs)}</div>
     </section>
@@ -1495,24 +1526,25 @@ function renderCompanyServicePage(page) {
   sectionDesc.textContent = page.desc;
   document.querySelector('#addBtn').hidden = true;
   formTitle.textContent = '页面分区';
-  form.innerHTML = `<p class="muted">${escapeHtml(page.title)} 只展示本页面相关功能卡片。点击卡片后进入对应的真实数据列表或编辑页。</p>`;
+  form.innerHTML = `<p class="muted">本页只展示当前页面可配置的分区；点击分区进入配置列表或对应数据页。</p>`;
   const parentRoute = page.page ? page.page.route : 'company-services';
-  const backLabel = page.page ? `返回${page.page.title}` : '返回公司服务';
+  const backLabel = page.page ? `返回${page.page.title}` : '返回公司服务配置';
+  const allowedCards = getAllowedCompanyServiceCards(page.cards || []);
   list.innerHTML = `
     <div class="category-list-header">
       <button class="secondary" data-action="route-card" data-route="${escapeHtml(parentRoute)}">${escapeHtml(backLabel)}</button>
       <div>
         <strong>${escapeHtml(page.title)}</strong>
-        <span>${page.cards.length} 个功能卡片</span>
+        <span>${allowedCards.length} 个功能卡片</span>
       </div>
     </div>
     <div class="home-grid">
-      ${page.cards.map((card) => `
+      ${allowedCards.length ? allowedCards.map((card) => `
         <button class="module-card" data-action="route-card" data-route="${escapeHtml(card.route)}">
           <span>${escapeHtml(card.title)}</span>
           <small>${escapeHtml(card.desc)}</small>
         </button>
-      `).join('')}
+      `).join('') : '<p class="muted">当前账号暂无可配置的页面分区。</p>'}
     </div>
   `;
 }
@@ -1666,7 +1698,7 @@ async function renderServiceModuleSectionHome(section) {
   formTitle.textContent = canInlineManage ? '页面说明' : '本区说明';
   form.innerHTML = canInlineManage
     ? '<p class="muted">可以在这里新增、编辑或删除当前服务类型。首页、服务页、需求表单和阿姨资料会读取同一套服务类型数据。</p>'
-    : `<p class="muted">这里只维护「${escapeHtml(section.title)}」。当前有 ${cache.length} 条配置；没有配置时会使用小程序内置默认内容或不显示这个区域。点击列表里的配置即可修改，保存后生效。</p>`;
+    : `<p class="muted">这里维护「${escapeHtml(section.title)}」，当前 ${cache.length} 条配置。点击列表里的配置即可修改；未配置时，小程序使用内置默认内容或不显示这个区域。</p>`;
   const cards = cache.map((item) => {
     const subtitle = item.moduleType === 'shortcut'
       ? displaySelectOption('targetType', item.targetType || 'none')
@@ -1696,7 +1728,7 @@ async function renderServiceModuleSectionHome(section) {
   const emptyState = `
     <div class="config-empty">
       <strong>这个分区还没有自定义配置</strong>
-      <p>小程序当前使用内置默认内容（如果该分区有默认内容），或者不显示这个区域。新增一条配置后，就会以这里的设置为准。</p>
+      <p>未配置时，小程序会使用内置默认内容或不显示这个区域。新增一条配置后即可在这里维护。</p>
       <button type="button" data-action="open-add-config">新增第一条配置</button>
     </div>
   `;
@@ -1704,7 +1736,6 @@ async function renderServiceModuleSectionHome(section) {
   list.innerHTML = `
     <div class="category-list-header">
       <button class="secondary" data-action="route-card" data-route="${escapeHtml(section.pageRoute || 'company-services')}">返回上一级</button>
-      <button class="secondary" data-action="route-card" data-route="company-services">返回公司服务</button>
       <div>
         <strong>${escapeHtml(section.title)}</strong>
         <span>${cache.length} 条配置</span>
@@ -2986,6 +3017,16 @@ function renderList() {
   }
 
   const meta = resources[currentResource];
+  const storeScopedView = currentResource === 'stores' && isStoreScopedUser();
+  const storeScopeName = currentUser && currentUser.role === 'store_staff'
+    ? '门店员工'
+    : currentUser && currentUser.role === 'store_manager'
+      ? '店长'
+      : '门店范围账号';
+  const storeScopeNote = storeScopedView
+    ? `<div class="config-root-note"><strong>权限说明：</strong>当前账号为${storeScopeName}，只能查看和维护所属门店的资料；新增或删除门店需由管理端或运营账号处理。</div>`
+    : '';
+  const hideRecordDelete = storeScopedView;
   const baseRecords = getFilteredCache();
   const canSearch = currentModuleCategory && isSearchableCategoryResource(currentResource);
   const searchQuery = canSearch ? currentModuleSearchQuery.trim().toLowerCase() : '';
@@ -3037,7 +3078,6 @@ function renderList() {
   const serviceHeader = serviceSection ? `
     <div class="category-list-header">
       <button class="secondary" data-action="route-card" data-route="${escapeHtml(serviceSection.pageRoute || 'company-services')}">返回上一级</button>
-      <button class="secondary" data-action="route-card" data-route="company-services">返回公司服务</button>
       <div>
         <strong>${escapeHtml(serviceSection.title)}</strong>
         <span>${records.length} 条记录</span>
@@ -3048,7 +3088,6 @@ function renderList() {
   const companyFeatureHeader = companyFeature && !serviceSection ? `
     <div class="category-list-header">
       <button class="secondary" data-action="route-card" data-route="${escapeHtml(companyFeature.page.route)}">返回上一级</button>
-      <button class="secondary" data-action="route-card" data-route="company-services">返回公司服务</button>
       <div>
         <strong>${escapeHtml(companyFeature.title)}</strong>
         <span>数据来源：${escapeHtml(companyFeature.source || currentResource)}</span>
@@ -3116,13 +3155,13 @@ function renderList() {
           ${appointmentStatusButton}
           ${ayiAvailabilityButton}
           <button data-action="edit" data-id="${item.id}">${editLabel}</button>
-          <button class="delete" data-action="delete" data-id="${item.id}">删除</button>
+          ${hideRecordDelete ? '' : `<button class="delete" data-action="delete" data-id="${item.id}">删除</button>`}
         </div>
       </article>
     `;
-  }).join('') || `<p class="muted">${searchQuery ? '当前检索条件下暂无数据。' : (currentModuleCategory ? '当前分类暂无数据。' : '暂无数据，点击新增开始录入。')}</p>`;
+  }).join('') || `<p class="muted">${searchQuery ? '当前检索条件下暂无数据。' : (currentModuleCategory ? '当前分类暂无数据。' : (storeScopedView ? '当前账号暂无归属门店，请联系管理端。' : '暂无数据，点击新增开始录入。'))}</p>`;
 
-  list.innerHTML = companyFeatureHeader + serviceHeader + demandSubHeader + interviewSubHeader + dateToolbar + interviewToolbar + categoryHeader + rows;
+  list.innerHTML = storeScopeNote + companyFeatureHeader + serviceHeader + demandSubHeader + interviewSubHeader + dateToolbar + interviewToolbar + categoryHeader + rows;
 }
 
 function openDemandAppointmentEditor(demand) {

@@ -23,6 +23,21 @@ async function exercise(){
   const admin=await user('boss','总部管理',null), manager=await user('store_manager','李店长',east,[]),
     a=await user('store_staff','林老师',east), b=await user('store_staff','周老师',east),
     c=await user('store_staff','张老师',west), tech=await user('operator','技术支持',null,['serviceModules']);
+  // 角色边界：店长可读改本店，但不能新建/删除门店；无 stores 权限的运营不能读门店。
+  const accessControl=require('../accessControl');
+  assert.equal(accessControl.canAccessRecord(manager,'stores',{id:east}),true);
+  assert.equal(accessControl.canAccessRecord(manager,'stores',{id:west}),false);
+  assert.equal(accessControl.canAccessRecord(tech,'stores',{id:east}),false);
+  assert.equal(accessControl.canAccessResource(manager,'stores','GET').ok,true);
+  assert.equal(accessControl.canAccessResource(manager,'stores','PUT').ok,true);
+  assert.equal(accessControl.canAccessResource(manager,'stores','POST').ok,false);
+  assert.equal(accessControl.canAccessResource(manager,'stores','DELETE').ok,false);
+  assert.equal(accessControl.canAccessResource(manager,'serviceModules','GET').ok,false);
+  const scopedOperator={id:9999,role:'operator',permissions:['stores'],organizationType:'backstage',storeId:null,storeScopeIds:[east],hasBackstageProfile:true};
+  assert.equal(accessControl.canAccessRecord(scopedOperator,'stores',{id:east}),true);
+  assert.equal(accessControl.canAccessRecord(scopedOperator,'stores',{id:west}),false);
+  assert.equal(accessControl.canAccessResource(scopedOperator,'stores','POST').ok,false);
+  assert.equal(accessControl.canAccessResource(scopedOperator,'stores','DELETE').ok,false);
   const demand=(name,service,store)=>one("INSERT INTO demands(customer_name,phone,service_type,current_store_id) VALUES($1,'00000000000',$2,$3) RETURNING id",name,service,store);
   const id=await demand('刘女士','育儿嫂',null);
   assert.ok((await overview(tech)).limited);
