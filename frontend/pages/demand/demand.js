@@ -1,5 +1,9 @@
+const { scheduleData, chooseSchedule, scheduleText } = require('../../utils/schedule');
+
 Page({
+  chooseSchedule,
   data: {
+    ...scheduleData(),
     serviceTypes: [],
     serviceIndex: 0,
     serviceText: '请选择服务类型',
@@ -8,7 +12,6 @@ Page({
       phone: '',
       city: '北京',
       address: '',
-      startTime: '',
       familyInfo: '',
       budget: '',
       note: ''
@@ -56,8 +59,16 @@ Page({
       app.requireLogin().catch(() => {});
       return;
     }
-    const { form, serviceTypes, serviceIndex } = this.data;
+    const { serviceTypes, serviceIndex } = this.data;
     const serviceType = serviceTypes[serviceIndex];
+    const form = Object.assign({}, this.data.form);
+    for (const field of ['name', 'address', 'phone']) form[field] = form[field].trim();
+    form.startTime = scheduleText(this.data, true);
+    if (!form.startTime) {
+      this.setData({ today: scheduleData().today });
+      wx.showToast({ title: '请选择未过期的日期或时间', icon: 'none' });
+      return;
+    }
     if (!form.name || !form.phone || !form.address || !form.startTime || !serviceType) {
       wx.showToast({
         title: '请完善必填信息',

@@ -49,6 +49,7 @@
 
 页面清单以 `frontend/app.json` 为准。每个页面目录内的 JS 处理逻辑，WXML 定义结构，WXSS 管理样式，JSON 负责页面配置。
 
+- `frontend/utils/schedule.js` 和 `schedule.wxss` 管理需求、预约日期与时间交互。`tests/schedule.test.js` 验证表单提交和时间边界。
 - `frontend/utils/time.js`：把带时区的提交、申请和消息时间转换为北京时间，仅修改展示副本。
 - `frontend/config/network.js`：选择本地或 HTTPS 地址并解析图片 URL。
 - `frontend/sitemap.json`：小程序页面索引规则。

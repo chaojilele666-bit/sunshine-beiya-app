@@ -24,7 +24,7 @@ git diff --check
 在仓库根目录执行前端回归（Node.js 22）：
 
 ```powershell
-node --test tests/frontend-v12.test.js tests/home-banners.test.js
+node --test tests/frontend-v12.test.js tests/home-banners.test.js tests/schedule.test.js
 ```
 
 后台测试先安装依赖，通过环境变量 `MINI_TEST_DATABASE_URL` 指向有建库权限的隔离本地测试实例，再运行 `npm --prefix Backstage test`。未设置时集成测试会跳过，不能记为通过。
@@ -84,3 +84,5 @@ node --test tests/frontend-v12.test.js tests/home-banners.test.js
 
 - 对照同一条记录的列表与详情时间，验证 UTC 16:05 显示为北京时间次日 00:05。
 - 开发者工具 Network 筛选 `/api/miniprogram`，验证启动重叠读取只发一次，完成后重新进入可刷新，失败后可重试。单独核对 `/me` 权限。
+
+- 发布需求选尽快上户后再改选日期，确认旧时刻清空。预约检查日期、可选时刻、空白联系人、空白地址和重复点击。

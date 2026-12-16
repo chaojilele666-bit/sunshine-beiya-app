@@ -1,12 +1,15 @@
+const { scheduleData, chooseSchedule, scheduleText } = require('../../utils/schedule');
+
 Page({
+  chooseSchedule,
   data: {
+    ...scheduleData(),
     ayi: null,
     notFound: false,
     backendError: '',
     form: {
       name: '',
       phone: '',
-      date: '',
       address: '',
       note: ''
     }
@@ -38,7 +41,15 @@ Page({
       app.requireLogin().catch(() => {});
       return;
     }
-    const { form, ayi } = this.data;
+    const { ayi } = this.data;
+    const form = Object.assign({}, this.data.form);
+    for (const field of ['name', 'address', 'phone']) form[field] = form[field].trim();
+    form.date = scheduleText(this.data, false);
+    if (!form.date) {
+      this.setData({ today: scheduleData().today });
+      wx.showToast({ title: '请选择未过期的日期或时间', icon: 'none' });
+      return;
+    }
     if (!form.name || !form.phone || !form.date || !form.address) {
       wx.showToast({
         title: '请完善预约信息',
