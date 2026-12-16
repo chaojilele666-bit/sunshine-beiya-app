@@ -66,6 +66,7 @@ async function overview(user) {
   const ayis = can(user,'ayis') ? await query(`SELECT id,name,store_id,service_type FROM ayis
     WHERE visible AND status IN ('已认证','approved') AND store_id IS NOT NULL ORDER BY name`,[]) : [];
   const stores = await query('SELECT id,name FROM stores ORDER BY id',[]);
+  // 验收修复：跟进记录附带操作人姓名，避免前端只显示账号 ID。
   const follows = await query(`SELECT f.demand_id,f.operator_id,f.contacted_at,f.method,f.result,
       coalesce(f.actor_store_id_snapshot,f.source_store_id) store_id,
       coalesce(fb.name,fu.username,'账号 '||fu.id) operator_name

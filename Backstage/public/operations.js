@@ -40,6 +40,7 @@ const workbench = (() => {
   const h=x=>escapeHtml(String(x??''));
   const date=x=>x?new Date(new Date(x).getTime()+28800000).toISOString().slice(0,16).replace('T',' '):'—';
   const today=()=>date(Date.now()).slice(0,10);
+  // 验收修复：金额统一保留两位小数，避免出现 8600.5 这类展示。
   const cash=x=>'¥'+Number(x).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
   const sum=a=>a.reduce((n,x)=>n+Math.round(Number(x.amount)*100),0)/100;
   const store=id=>h(data.stores.find(x=>x.id===id)?.name||'未分店');
@@ -186,6 +187,7 @@ const workbench = (() => {
     if(action==='assign')content=pick('分配给','target',people.filter(([v])=>v!==r.owner));
     if(action==='history'){
       const items=data.events.filter(e=>e.demand_id===id);
+      // 验收修复：跟进记录优先显示接口返回的员工姓名。
       for(const f of data.follows.filter(f=>f.demand_id===id))items.push({...f,actor:f.operator_name||('账号 '+f.operator_id),kind:'跟进',happened_at:f.contacted_at,target:f.result});
       content=timeline(items.sort((a,b)=>new Date(b.happened_at)-new Date(a.happened_at)));
     }

@@ -121,6 +121,7 @@ body.is-authed .login-view {
   font-weight: 700;
 }
 
+/* 验收修复：账号表列较多，保持单行并由容器横向滚动。 */
 .v6-table.staff-accounts-table table {
   min-width: 1440px;
 }

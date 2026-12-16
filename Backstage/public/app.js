@@ -5071,6 +5071,7 @@ boot();
           <button type="button" class="secondary" data-action="close-temp-password">关闭</button>
         </section>
       ` : ''}
+      <!-- 验收修复：账号表使用独立的横向滚动布局 -->
       <section class="dashboard-table v6-table staff-accounts-table">
         <h3>后台员工账号</h3>
         <table>

@@ -118,6 +118,7 @@ function assertDemandPermission(user, demand, action = 'access') {
     throw error;
   }
   if (isBoss(user)) return;
+  // 验收修复：店长可查看并跟进本店客户；运营端和老师仍限本人负责的客户。
   const withinStore = require('../accessControl').canAccessStore(user,demand.current_store_id);
   if (withinStore && user.role === 'store_manager') return;
   if (['operator','store_staff'].includes(user.role)
@@ -129,6 +130,7 @@ function assertDemandPermission(user, demand, action = 'access') {
 
 async function getDemandForUpdate(client, demandId) {
   const result = await client.query(
+    // 验收修复：负责人名称优先取后台员工姓名，缺失时回退账号名。
     `SELECT d.*, coalesce(ba.name, u.username) AS assigned_operator_name, u.role AS assigned_operator_role
      FROM demands d
      LEFT JOIN user_accounts u ON u.id = d.assigned_operator_id
@@ -144,6 +146,7 @@ async function getDemandForUpdate(client, demandId) {
 
 async function getDemand(demandId) {
   const result = await db.query(
+    // 验收修复：负责人名称优先取后台员工姓名，缺失时回退账号名。
     `SELECT d.*, coalesce(ba.name, u.username) AS assigned_operator_name, u.role AS assigned_operator_role
      FROM demands d
      LEFT JOIN user_accounts u ON u.id = d.assigned_operator_id
@@ -347,6 +350,7 @@ async function listTodos(user, filters = {}) {
     todoStats(user, filters),
     db.query(`SELECT count(*)::integer AS total FROM demands d WHERE ${whereSql}`, params),
     db.query(
+      // 验收修复：负责人名称优先取后台员工姓名，缺失时回退账号名。
       `SELECT d.*, coalesce(ba.name, u.username) AS assigned_operator_name, u.role AS assigned_operator_role
        FROM demands d
        LEFT JOIN user_accounts u ON u.id = d.assigned_operator_id

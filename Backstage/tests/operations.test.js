@@ -30,6 +30,7 @@ async function exercise(){
   await change(admin,'assign',{id,target:manager.id});
   await assert.rejects(change(manager,'assign',{id,target:c.id}),{status:403});
   await change(manager,'assign',{id,target:a.id});
+  // 验收修复：店长可查看本店跟进，同店其他老师仍不可越权。
   await demandFollowUps.createFollowUp(id,{method:'phone',result:'经理确认需求'},manager);
   assert.equal((await demandFollowUps.listFollowUps(id,manager)).items.length,1);
   await assert.rejects(demandFollowUps.createFollowUp(id,{method:'phone',result:'越权'},b),{status:403});
