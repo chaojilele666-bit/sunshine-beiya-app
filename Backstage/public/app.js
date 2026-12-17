@@ -3734,6 +3734,10 @@ async function refreshCurrentDemandViews(demandId) {
   }
 }
 
+function isSignedOrder(record) {
+  return currentResource === 'orders' && ['已签单','已签约','已签合同'].includes(record?.contractStatus);
+}
+
 function renderForm(record = null) {
   delete form.dataset.dispatchRequestKey;
   delete form.dataset.mode;
@@ -3754,6 +3758,10 @@ function renderForm(record = null) {
       : label;
     const raw = formRecord ? (key === 'role' ? displayRoleName(formRecord[key]) : formRecord[key]) : '';
     const value = Array.isArray(raw) ? raw.join(', ') : raw ?? '';
+    if (isSignedOrder(record) && ['price','contractStatus','payStatus','orderNo'].includes(key)) {
+      return `<div class="field"><label>${displayLabel}</label><input value="${escapeHtml(value)}" readonly>
+        <small class="muted">已签单，财务字段由业务台账维护</small></div>`;
+    }
     if (type === 'textarea') {
       return `<div class="field"><label>${displayLabel}</label><textarea name="${key}">${escapeHtml(value)}</textarea></div>`;
     }
@@ -3799,7 +3807,9 @@ function renderForm(record = null) {
         </div>
       `;
     }
-    return `<div class="field"><label>${displayLabel}</label><input type="${type}" name="${key}" value="${escapeHtml(value)}" /></div>`;
+    const phoneCheck = key === 'phone' && ['demands','ayis'].includes(currentResource)
+      ? '<button type="button" class="secondary" data-action="phone-duplicate-check">手机号查重</button>' : '';
+    return `<div class="field"><label>${displayLabel}</label><input type="${type}" name="${key}" value="${escapeHtml(value)}" />${phoneCheck}</div>`;
   };
   let fields = '';
   if (currentResource === 'stores') {
@@ -4361,6 +4371,15 @@ list.addEventListener('click', async (event) => {
 });
 
 form.addEventListener('click', async (event) => {
+  if (event.target.closest('[data-action="phone-duplicate-check"]')) {
+    const phone = form.elements.phone?.value?.trim();
+    if (!phone) return alert('请先填写手机号');
+    try {
+      const result = await api('operations/phone-check', {method:'POST',body:JSON.stringify({resource:currentResource,phone})});
+      alert(result.exists ? '手机号已存在，请联系负责人核对' : '未查到相同手机号');
+    } catch (error) { alert(error.message || '查重失败'); }
+    return;
+  }
   if (event.target.id === 'company-profile-reset') {
     renderCompanyProfileForm(currentRecord || {});
     return;
@@ -4676,6 +4695,7 @@ form.addEventListener('submit', async (event) => {
   const formData = new FormData(form);
   const payload = {};
   getCurrentFields().forEach(([key]) => {
+    if (isSignedOrder(currentRecord) && ['price','contractStatus','payStatus','orderNo'].includes(key)) return;
     payload[key] = normalizeValue(key, pendingImages[key] || formData.get(key));
   });
   if (currentResource === 'orderDispatches' && !currentRecord) {
@@ -4895,6 +4915,12 @@ boot();
       }
       if (path.startsWith('operations') && payload?.error) throw new Error(payload.error);
       const isAuthApi = path.startsWith('auth/');
+      if (response.status === 409 && ['orders','ayis','demands'].includes(path.split('/')[0]) && payload?.error) {
+        throw new Error(payload.error);
+      }
+      if (path.startsWith('operations/') && [400,403,409].includes(response.status) && payload?.error) {
+        throw new Error(payload.error);
+      }
       const fallback = isAuthApi ? undefined : '请求失败，请检查输入后重试';
       const message = !isAuthApi && response.status === 403 && payload?.code !== 'PASSWORD_CHANGE_REQUIRED'
         ? '没有权限执行此操作'
@@ -5539,6 +5565,8 @@ boot();
                   <button type="button" data-action="staff-edit" data-id="${item.account_id}">编辑</button>
                   <button type="button" data-action="staff-reset-password" data-id="${item.account_id}">重置密码</button>
                   <button type="button" data-action="staff-disable" data-id="${item.account_id}">停用</button>
+                  ${item.role === 'store_staff' && item.account_status === 'active' && ['boss','management','store_manager'].includes(currentUser.role)
+                    ? `<button type="button" data-action="staff-handoff" data-id="${item.account_id}">离职交接</button>` : ''}
                   <button type="button" data-action="staff-unlock" data-id="${item.account_id}">启用/解锁</button>
                   <button type="button" data-action="staff-force-logout" data-id="${item.account_id}">强制退出</button>
                   ` : ''}
@@ -5691,6 +5719,36 @@ boot();
     }
     const id = Number(button.dataset.id);
     const account = v6StaffAccounts.find((item) => Number(item.account_id) === id);
+    if (action === 'staff-handoff' && account) {
+      const targets = v6StaffAccounts.filter((item) => item.account_id !== id && item.store_id === account.store_id
+        && item.account_status === 'active' && ['store_manager','store_staff'].includes(item.role));
+      if (!targets.length) return alert('本店没有可选接收人，请联系总部');
+      const dialog = document.createElement('dialog');
+      dialog.className = 'op';
+      dialog.innerHTML = `<form><h3>离职交接：${escapeHtml(account.name)}</h3>
+        <p>转交在办客户、阿姨维护权和跟进待办，并停用账号。历史业绩保持原归属。</p>
+        <label>接收人<select name="to" required><option value="">请选择</option>${targets.map(item =>
+          `<option value="${Number(item.account_id)}">${escapeHtml(item.name)}</option>`).join('')}</select></label>
+        <label>交接原因<input name="reason" maxlength="500" required></label>
+        <p role="alert"></p><button type="button" class="secondary" data-cancel>取消</button><button type="submit">确认交接并停用</button></form>`;
+      document.body.append(dialog);
+      dialog.addEventListener('close', () => dialog.remove(), {once:true});
+      dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
+      const key = crypto.randomUUID();
+      dialog.querySelector('form').onsubmit = async (submitEvent) => {
+        submitEvent.preventDefault();
+        const submit = submitEvent.submitter;
+        submit.disabled = true;
+        try {
+          const input = Object.fromEntries(new FormData(submitEvent.currentTarget));
+          await api('operations/handoff',{method:'POST',body:JSON.stringify({...input,from:id,key})});
+          dialog.close(); await loadResource('accounts');
+        } catch (error) { dialog.querySelector('[role=alert]').textContent = error.message; }
+        finally { submit.disabled = false; }
+      };
+      dialog.showModal();
+      return;
+    }
     if (action === 'staff-edit') {
       openEditor(account);
       return;

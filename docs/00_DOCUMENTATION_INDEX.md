@@ -31,3 +31,5 @@
 [使用、接口、权限、迁移与验收说明](15_OPERATIONS.md)。新增客户公池、分配留痕、跨店调用、签单收款及员工考核。先在副本执行 V021。
 
 Backstage/public/operations.js、operations.css 负责工作台和导航，repositories/operations.js 负责事务及汇总，tests/operations.test.js 验证权限和金额。database/init/V021__operations.sql 保存操作、签单、私有收款凭证。
+
+第一阶段权限、离职交接、财务审批、手机号查重和提醒见 [15 运营工作台](15_OPERATIONS.md#第一阶段--交接财务和客户跟进)。结构修复由 V028 管理。

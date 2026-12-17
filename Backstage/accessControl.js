@@ -411,7 +411,10 @@ function scopePayloadForCreate(user, resource, payload = {}) {
       if (targetStoreId && !scope.storeIds.includes(Number(targetStoreId))) {
         throw Object.assign(new Error('Cannot create record outside store scope'), { status: 403 });
       }
-      if (resource === 'ayis') return Object.assign({}, payload, { storeId: Number(targetStoreId || scope.storeIds[0]) });
+      if (resource === 'ayis') return Object.assign({}, payload, {
+        storeId: Number(targetStoreId || scope.storeIds[0]),
+        ...(role === 'store_staff' ? { currentOwnerAccountId: user.id } : {})
+      });
       if (resource === 'appointments') return Object.assign({}, payload, {
         createdByAccountId: user.id, updatedByAccountId: user.id,
         currentOwnerAccountId: user.id, currentStoreId: Number(user.storeId || scope.storeIds[0])

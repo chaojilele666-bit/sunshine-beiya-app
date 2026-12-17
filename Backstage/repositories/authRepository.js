@@ -351,8 +351,11 @@ async function submitStaffApproval(client, accountId, storeId, actor) {
 async function issueSession(client, accountId, { method, source, ipAddress, userAgent }) {
   const token = newToken();
   const expiresAt = sessionExpiry();
-  const account = await findById(accountId, client);
+  const account = await lockStaffAccount(client, accountId);
   if (!account) throw new AuthError('ACCOUNT_NOT_FOUND', 'Account does not exist', 404);
+  if (account.status === 'disabled' || normalizedAccountStatus(account) === 'disabled') {
+    throw new AuthError('ACCOUNT_DISABLED', 'Account is disabled. Contact an administrator.', 403);
+  }
   await ensureApproved(client, accountId);
   if (!(await canUseQaAccount(client, account))) {
     throw new AuthError('ACCOUNT_DISABLED', 'Account is disabled. Contact an administrator.', 403);

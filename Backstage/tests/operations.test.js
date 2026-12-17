@@ -164,6 +164,40 @@ async function exercise(){
     const directlyCreated=(await direct.json()).account;
     assert.equal(directlyCreated.approval,null);
     assert.equal(directlyCreated.account_status,'active');
+    const lockedOrder=await send('orders/'+deal.order_id,head,{price:'1',payStatus:'已收齐'},'PUT');
+    assert.equal(lockedOrder.status,409);
+    await assert.rejects(db.query("UPDATE orders SET pay_status='已收齐' WHERE id=$1",[deal.order_id]),
+      {constraint:'ops_signed_order_financial_lock'});
+    const adjust=await send('operations/adjustments/request',leader,{id,kind:'refund',amount:'100',reason:'验收退款',key:randomUUID()});
+    assert.equal(adjust.status,200);
+    const {id:adjustmentId}=await adjust.json();
+    assert.equal((await send('operations/adjustments/approve',leader,{id,adjustmentId,reason:'自行审核'})).status,403);
+    const review={id,adjustmentId,reason:'审核验收',key:randomUUID()};
+    assert.equal((await send('operations/adjustments/approve',head,review)).status,200);
+    assert.equal((await send('operations/adjustments/approve',head,review)).status,200);
+    assert.equal((await db.query('SELECT sum(amount) AS amount FROM ops_financial_adjustments WHERE demand_id=$1 AND state=$2',[id,'approved'])).rows[0].amount,'100.00');
+    assert.equal((await db.query('SELECT sum(amount) AS amount FROM ops_payments WHERE demand_id=$1',[id])).rows[0].amount,'2600.00');
+    const customer=await one("INSERT INTO customers(name,phone,current_store_id,current_owner_account_id) VALUES('验收客户','13909994444',$1,$2) RETURNING id",east,a.id);
+    const duplicate=await send('operations/phone-check',teacher,{resource:'demands',phone:'+86 139-0999-4444'});
+    assert.deepEqual(await duplicate.json(),{exists:true});
+    const westTeacher=await token(c);
+    assert.equal((await send('demands',westTeacher,{customerName:'重复',phone:'0086 13909994444'})).status,409);
+    const ownedAyi=await one("INSERT INTO ayis(name,phone,store_id,current_owner_account_id) VALUES('验收阿姨','13909994445',$1,$2) RETURNING id",east,a.id);
+    const owned=await demand('需交接客户','保洁',east);
+    await db.query("UPDATE demands SET assigned_operator_id=$2,next_follow_up_at=now()-interval '1 hour' WHERE id=$1",[owned,a.id]);
+    const notifications=require('../repositories/notificationRepository');
+    await notifications.sendOverdueFollowUpReminders(0);
+    await notifications.sendOverdueFollowUpReminders(0);
+    assert.equal((await db.query("SELECT count(*)::int AS count FROM notifications WHERE message_type='follow_up_overdue' AND entity_id=$1",[String(owned)])).rows[0].count,1);
+    assert.equal((await send('operations/handoff',leader,{from:a.id,to:c.id,reason:'跨店交接'})).status,409);
+    const handoff={from:a.id,to:b.id,reason:'离职验收',key:randomUUID()};
+    assert.equal((await send('operations/handoff',leader,handoff)).status,200);
+    assert.equal((await send('operations/handoff',leader,handoff)).status,200);
+    assert.equal((await get('auth/me',teacher)).status,401);
+    assert.equal((await db.query('SELECT assigned_operator_id FROM demands WHERE id=$1',[owned])).rows[0].assigned_operator_id,b.id);
+    assert.equal((await db.query('SELECT current_owner_account_id FROM ayis WHERE id=$1',[ownedAyi])).rows[0].current_owner_account_id,b.id);
+    assert.equal((await db.query('SELECT current_owner_account_id FROM customers WHERE id=$1',[customer])).rows[0].current_owner_account_id,b.id);
+    assert.equal((await db.query('SELECT closer_id FROM ops_deals WHERE demand_id=$1',[id])).rows[0].closer_id,b.id);
   } finally {
     await new Promise(r=>server.close(r));
   }

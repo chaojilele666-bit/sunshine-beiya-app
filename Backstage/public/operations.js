@@ -203,7 +203,7 @@ const workbench = (() => {
       paged(rows,rs=>table('合同 / 签约时间|客户 / 服务|成交人 / 门店|签单额|实收|待收|操作',rs.map(x=>{
         const r=data.rows.find(r=>r.id===x.demand_id);
         const due=Number((x.amount-sum(x.payments)).toFixed(2));
-        return tr(h(x.contract_no)+'<small>订单 #'+x.order_id+' · '+date(x.signed_at)+'</small>',h(r?.customer_name||'#'+x.demand_id)+'<small>'+h(x.service)+'</small>',h(x.closer)+'<small>'+store(x.store_id)+'</small>',cash(x.amount),cash(sum(x.payments)),cash(due),(due>0?btn('收款','pay',x.demand_id,'solid'):'已结清')+btn('明细','payments',x.demand_id));
+        return tr(h(x.contract_no)+'<small>订单 #'+x.order_id+' · '+date(x.signed_at)+'</small>',h(r?.customer_name||'#'+x.demand_id)+'<small>'+h(x.service)+'</small>',h(x.closer)+'<small>'+store(x.store_id)+'</small>',cash(x.amount),cash(sum(x.payments)),cash(due),(due>0?btn('收款','pay',x.demand_id,'solid'):'已结清')+btn('明细','payments',x.demand_id)+btn('退款/冲减','adjustments',x.demand_id));
       }),'op-num-4-6')))+card('待签客户',btn('去客户公池','go','pool','link'),table('客户|负责人|操作',openRows().filter(x=>x.editable).slice(0,6).map(r=>tr(client(r),h(r.owner_name||'未分配'),btn('登记签单','sign',r.id)))));
   }
   function calls(){
@@ -349,6 +349,41 @@ const workbench = (() => {
       finally{if(submit)submit.disabled=false;}
     };
   }
+  async function openAdjustments(id){
+    const result=await api('operations/adjustments/'+id);
+    if(dialog?.open)dialog.close();
+    const node=document.createElement('dialog');
+    node.className='op';
+    const states={pending:'待总部审核',approved:'已审核入账',rejected:'已驳回'};
+    node.innerHTML=`<div><header><h3>退款和冲减记录</h3><button type="button" data-close>关闭</button></header>
+      <p>审核通过仅登记调整台账，不执行资金划转。</p>
+      ${result.items.map(item=>`<p>${item.kind==='refund'?'退款':'冲减'} · ${cash(item.amount)} · ${states[item.state]}<small>${h(item.reason)} ${h(item.decision_reason||'')}</small>
+        ${result.review&&item.state==='pending'?`<button data-decision="approve" data-adjustment="${Number(item.id)}">通过</button><button data-decision="reject" data-adjustment="${Number(item.id)}">驳回</button>`:''}</p>`).join('')}
+      <form><label>类型<select name="kind"><option value="refund">退款</option><option value="reversal">冲减</option></select></label>
+      <label>金额（元）<input required name="amount" type="number" min="0.01" step="0.01"></label>
+      <label>原因<input required name="reason" maxlength="500"></label><button type="submit">提交总部审核</button></form><p role="alert"></p></div>`;
+    dialog=node;document.body.append(node);
+    node.onclose=()=>{node.remove();if(dialog===node)dialog=null;};
+    node.querySelector('[data-close]').onclick=()=>node.close();
+    async function submit(button,action,input){
+      button.disabled=true;
+      button.dataset.key ||= crypto.randomUUID();
+      try{
+        await api('operations/adjustments/'+action,{method:'POST',body:JSON.stringify({...input,id,key:button.dataset.key})});
+        if(node.open){node.close();await openAdjustments(id);}
+      }catch(e){node.querySelector('[role=alert]').textContent=e.message;}
+      finally{button.disabled=false;}
+    }
+    node.querySelector('form').onsubmit=e=>{
+      e.preventDefault();
+      return submit(e.submitter,'request',Object.fromEntries(new FormData(e.currentTarget)));
+    };
+    for(const button of node.querySelectorAll('[data-decision]'))button.onclick=()=>{
+      const reason=window.prompt('请填写审核原因');
+      if(reason?.trim())return submit(button,button.dataset.decision,{adjustmentId:button.dataset.adjustment,reason});
+    };
+    node.showModal();
+  }
   document.addEventListener('submit',e=>{
     if(e.target.id!=='op-search')return;
     e.preventDefault();keyword=e.target.q.value.trim();page=1;paint();
@@ -360,6 +395,10 @@ const workbench = (() => {
     if(a==='go')return setRoute(id);
     if(a==='close')return dialog.close();
     if(a==='more')return moreActions(Number(id));
+    if(a==='adjustments'){
+      try{await openAdjustments(Number(id));}catch(e){alert(e.message);}
+      return;
+    }
     if(a==='proof'){
       const node=dialog;
       try{

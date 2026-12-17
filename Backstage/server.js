@@ -557,10 +557,14 @@ function requireBackstageResource(user, resource, method = 'GET') {
   }
 }
 
-async function requireScopedRecord(user, resource, id) {
+async function requireScopedRecord(user, resource, id, write = false) {
   const record = await resourceRepository.findById(resource, id);
   if (!accessControl.canAccessRecord(user, resource, record)) {
     throw Object.assign(new Error('Permission denied'), { status: 403 });
+  }
+  if (write && resource === 'ayis' && user.role === 'store_staff' &&
+      record.currentOwnerAccountId && Number(record.currentOwnerAccountId) !== Number(user.id)) {
+    throw Object.assign(new Error('阿姨档案由其他老师维护'), { status: 403, safe: true });
   }
 }
 
@@ -916,6 +920,23 @@ async function handleApi(req, res) {
     if (!currentUser) return send(res,401,{error:'请先登录'});
     const ops = require('./repositories/operations');
     try {
+      const risk = require('./repositories/operationsRisk');
+      if (req.method === 'POST' && parts[2] === 'phone-check') {
+        const body = await readBody(req, 2048);
+        const target = body.resource;
+        if (!['ayis','demands'].includes(target) || !accessControl.canAccessModule(currentUser,target).ok) {
+          return send(res,403,{error:'无权查询该资料'});
+        }
+        return send(res,200,{exists:await resourceRepository.phoneExists(target,String(body.phone || ''))});
+      }
+      if (parts[2] === 'handoff' && req.method === 'POST') return send(res,200,await risk.handoff(currentUser,await readBody(req,8192)));
+      if (parts[2] === 'adjustments') {
+        if (req.method === 'GET' && parts.length === 4) return send(res,200,await risk.listAdjustments(currentUser,parts[3]));
+        if (req.method === 'POST' && ['request','approve','reject'].includes(parts[3])) {
+          return send(res,200,await risk.adjustment(currentUser,parts[3],await readBody(req,8192)));
+        }
+        return send(res,404,{error:'无此操作'});
+      }
       if (req.method === 'GET' && parts.length === 2) return send(res,200,await ops.overview(currentUser));
       if (req.method === 'GET' && parts[2] === 'receipt') return send(res,200,await ops.receipt(currentUser,Number(parts[3])));
       if (req.method === 'POST') return send(res,200,await ops.change(currentUser,parts[2],await readBody(req,4500000)));
@@ -1240,7 +1261,7 @@ async function handleApi(req, res) {
       return;
     }
     try {
-      await requireScopedRecord(currentUser, 'ayis', id);
+      await requireScopedRecord(currentUser, 'ayis', id, req.method !== 'GET');
       if (req.method === 'GET') {
         send(res, 200, { ok: true, profile: await ayiAvailabilityRepository.getProfile(id) });
         return;
@@ -1264,7 +1285,7 @@ async function handleApi(req, res) {
       return;
     }
     try {
-      await requireScopedRecord(currentUser, 'ayis', id);
+      await requireScopedRecord(currentUser, 'ayis', id, true);
       if (req.method !== 'PUT' && req.method !== 'POST') {
         send(res, 405, { error: 'Method not allowed' });
         return;
@@ -1603,7 +1624,7 @@ async function handleApi(req, res) {
       await emitResourceNotifications(resource, record, null);
       send(res, 201, expandResourceImages(req, resource, record));
     } catch (error) {
-      sendError(res, error.status || 400, 'Create failed', error.message);
+      sendError(res, error.status || 400, error.safe ? error.message : 'Create failed');
     }
     return;
   }
@@ -1633,6 +1654,10 @@ async function handleApi(req, res) {
       if (resource === 'appointments' && payload.demandId && Number(payload.demandId) !== Number(before.demandId)) {
         await requireScopedRecord(currentUser, 'demands', payload.demandId);
       }
+      if (resource === 'ayis' && currentUser.role === 'store_staff') {
+        await requireScopedRecord(currentUser, resource, id, true);
+        delete payload.currentOwnerAccountId;
+      }
       if (resource === 'serviceModules') {
         payload.moduleType = before.moduleType;
       }
@@ -1649,7 +1674,7 @@ async function handleApi(req, res) {
       await emitResourceNotifications(resource, record, before);
       send(res, 200, expandResourceImages(req, resource, record));
     } catch (error) {
-      sendError(res, error.status || 400, 'Update failed', error.message);
+      sendError(res, error.status || 400, error.safe ? error.message : 'Update failed');
     }
     return;
   }
@@ -1674,6 +1699,7 @@ async function handleApi(req, res) {
         send(res, 403, { ok: false, error: 'Cannot delete service module across type pages' });
         return;
       }
+      if (resource === 'ayis') await requireScopedRecord(currentUser, resource, id, true);
       const deleted = await resourceRepository.remove(resource, id, getActor(req, currentUser));
       if (!deleted) {
         send(res, 404, { error: 'Record not found' });
@@ -1681,7 +1707,7 @@ async function handleApi(req, res) {
       }
       send(res, 200, { ok: true });
     } catch (error) {
-      sendError(res, 400, 'Delete failed', error.message);
+      sendError(res, error.status || 400, error.safe ? error.message : 'Delete failed');
     }
     return;
   }
@@ -1709,6 +1735,7 @@ if (require.main === module) {
   server.listen(PORT, HOST, () => {
     console.log(`北京阳光北亚家政后台已启动 ${HOST}:${PORT}`);
     notificationRepository.startScheduler();
+    notificationRepository.startFollowUpReminderScheduler();
   });
 }
 module.exports = server;
