@@ -312,8 +312,13 @@ App({
             resolve(res.data);
             return;
           }
-          if (res.statusCode === 401 && token) {
+          if (!isPublic && res.statusCode === 401 && token) {
+            const targetUrl = this.getCurrentPageUrl();
             this.clearAuth();
+            wx.showToast({ title: '登录已过期，请重新登录', icon: 'none' });
+            this.redirectToLogin(targetUrl);
+            reject(new Error('登录已过期，请重新登录'));
+            return;
           }
           const message = res.data && (res.data.error || res.data.message)
             ? (res.data.error || res.data.message)
@@ -709,8 +714,10 @@ App({
   },
 
   loadCatalog(options) {
-    // Share only concurrent public reads. Never cache completed requests here.
     if (this.catalogRequest) return this.catalogRequest;
+    if (!options?.force && this.catalogCache && Date.now() < this.catalogCache.expiresAt) {
+      return Promise.resolve(this.catalogCache.data);
+    }
     const path = options && options.force
       ? `miniprogram?_=${Date.now()}`
       : 'miniprogram';
@@ -735,9 +742,11 @@ App({
         this.globalData.companyProfile = normalizeCompanyProfile(data.companyProfile);
         this.globalData.backendError = '';
         logStoreSource(this.globalData.backendSource, backendStores);
+        this.catalogCache = { data, expiresAt: Date.now() + 60_000 };
         return data;
       })
       .catch((error) => {
+        this.catalogCache = null;
         this.globalData.backendReady = false;
         this.globalData.backendSource = 'backend-error';
         this.globalData.backendError = '服务暂时不可用，请稍后重试';

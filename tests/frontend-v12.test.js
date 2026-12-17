@@ -37,6 +37,23 @@ test('local catalog only exposes card fields and does not call private cloud rou
   assert.equal(catalog.ayis[0].name, '张阿姨');
   assert.equal(app.globalData.backendStores.length, 1);
   assert.ok(!JSON.stringify([catalog, app.globalData]).includes('private'));
+  assert.equal(await app.loadCatalog(), catalog);
+  assert.equal(requests.length, 1);
+});
+
+test('expired private session clears auth and returns to login once', async () => {
+  const { app, requests, wx } = boot();
+  const redirects = [];
+  wx.showToast = () => {};
+  app.getCurrentPageUrl = () => '/pages/mine/mine';
+  app.redirectToLogin = url => redirects.push(url);
+  const first = app.requestBackend('miniprogram/me');
+  const second = app.requestBackend('miniprogram/me');
+  const assertions = Promise.all([assert.rejects(first, /登录已过期/), assert.rejects(second, /账号状态已变化/)]);
+  for (const request of requests) request.success({ statusCode: 401, data: {} });
+  await assertions;
+  assert.deepEqual(redirects, ['/pages/mine/mine']);
+  assert.equal(app.globalData.authToken, '');
 });
 
 test('local writes use dedicated routes, reject the wrong role and reload saved records', async () => {

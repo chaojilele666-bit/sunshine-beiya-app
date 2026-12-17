@@ -259,7 +259,7 @@ Page({
       this.refreshCompanyBanners(false);
       return;
     }
-    app.loadBackendData({ force: true }).then(() => {
+    app.loadBackendData().then(() => {
       this.refreshPage();
     });
   },
