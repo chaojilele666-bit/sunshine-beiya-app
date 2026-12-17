@@ -785,8 +785,27 @@ App({
     if (!required[path] || role !== required[path]) {
       return Promise.reject(new Error('请切换到对应身份后重试'));
     }
-    return this.requestBackend(`miniprogram/${path}`, 'POST', body).then((saved) => {
+    const keyed = path === 'demands' || path === 'appointments';
+    let pending;
+    let submission;
+    if (keyed) {
+      this.pendingSubmissions ||= new Map();
+      pending = this.pendingSubmissions;
+      const fingerprint = JSON.stringify([this.globalData.authUser.id, path, body]);
+      submission = pending.get(path);
+      if (!submission || submission.fingerprint !== fingerprint) {
+        const requestKey = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
+          const digit = Math.floor(Math.random() * 16);
+          return (char === 'x' ? digit : (digit & 3) | 8).toString(16);
+        });
+        submission = { fingerprint, requestKey };
+        pending.set(path, submission);
+      }
+    }
+    const payload = keyed ? { ...body, requestKey: submission.requestKey } : body;
+    return this.requestBackend(`miniprogram/${path}`, 'POST', payload).then((saved) => {
       if (!saved.id && !saved.demandId) throw new Error('没有收到提交确认，请先核对个人记录');
+      if (keyed && pending.get(path) === submission) pending.delete(path);
       // A read begun before this write must not overwrite its result.
       this.privateRequest = null;
       return saved;
@@ -795,7 +814,7 @@ App({
 
   addAppointment(appointment) {
     return this.submitRecord('appointments', appointment).then((saved) => {
-      this.globalData.appointments = [saved, ...this.globalData.appointments];
+      this.globalData.appointments = [saved, ...this.globalData.appointments.filter((item) => Number(item.id) !== Number(saved.id))];
       return saved;
     });
   },
@@ -805,7 +824,7 @@ App({
       if (!result.demand || !result.demandId) throw new Error('请先核对需求记录');
       const saved = normalizeDemand(result.demand);
       this.saveCustomerDemandAccess(result.demandId, result.accessToken);
-      this.globalData.demands = [saved, ...this.globalData.demands];
+      this.globalData.demands = [saved, ...this.globalData.demands.filter((item) => Number(item.id) !== Number(saved.id))];
       this.requestNotificationSubscriptions(['demand_status', 'appointment']);
       return result;
     });

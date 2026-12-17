@@ -56,6 +56,23 @@ test('expired private session clears auth and returns to login once', async () =
   assert.equal(app.globalData.authToken, '');
 });
 
+test('uncertain appointment retry reuses its key and confirmed new submission gets a new key', async () => {
+  const { app, requests } = boot();
+  const data = { ayiId: 1, date: '周日' };
+  const first = app.addAppointment(data);
+  const failed = assert.rejects(first);
+  requests[0].fail({ errMsg: 'request:fail timeout' });
+  await failed;
+  const retry = app.addAppointment(data);
+  assert.equal(requests[1].data.requestKey, requests[0].data.requestKey);
+  requests[1].success({ statusCode: 201, data: { id: 1 } });
+  await retry;
+  const next = app.addAppointment(data);
+  assert.notEqual(requests[2].data.requestKey, requests[1].data.requestKey);
+  requests[2].success({ statusCode: 201, data: { id: 2 } });
+  await next;
+});
+
 test('local writes use dedicated routes, reject the wrong role and reload saved records', async () => {
   for (const [role, method, route, field] of [
     ['customer', 'addAppointment', 'appointments', 'appointments'],
