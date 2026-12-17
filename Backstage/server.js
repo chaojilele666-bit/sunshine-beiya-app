@@ -775,6 +775,16 @@ async function handleAuth(req, res, parts, currentUser) {
         return;
       }
 
+      if (parts.length === 5 && ['approve', 'reject', 'resubmit'].includes(operation)) {
+        const body = await readBody(req, 8192);
+        if (!body || typeof body !== 'object' || Array.isArray(body)) return sendError(res, 400, '审批表单格式有误');
+        const account = operation === 'resubmit'
+          ? await authRepository.updateStaffAccount(targetUserId, body, currentUser, true)
+          : await authRepository.decideStaffApproval(targetUserId, operation === 'approve' ? 'approved' : 'rejected', body.reason, currentUser);
+        send(res, 200, { ok: true, account });
+        return;
+      }
+
       if (operation === 'reset-password') {
         const account = await authRepository.resetStaffPassword(targetUserId, currentUser);
         send(res, 200, { ok: true, account });
@@ -804,6 +814,10 @@ async function handleAuth(req, res, parts, currentUser) {
   } catch (error) {
     if (error instanceof authRepository.AuthError) {
       sendAuthError(res, error);
+      return;
+    }
+    if (action === 'staff-accounts' && [400, 403].includes(error.status)) {
+      sendError(res, error.status, error.status === 403 ? '无权管理该账号' : '员工资料不完整');
       return;
     }
     sendError(res, 500, '登录服务暂时不可用');
@@ -1490,6 +1504,17 @@ async function handleApi(req, res) {
     return;
   }
 
+  if (resource === 'accounts' && req.method !== 'GET') {
+    if (!requireAccountsAccess(res, currentUser)) return;
+    if (currentUser?.role === 'store_manager') return sendError(res, 403, '请通过员工账号管理提交审批');
+    if (id) {
+      const { rowCount } = await db.query(
+        `SELECT 1 FROM user_accounts u WHERE u.related_profile_type='backstage_accounts' AND u.related_profile_id=$1
+         AND COALESCE((SELECT ap.state FROM staff_account_approvals ap WHERE ap.account_id=u.id ORDER BY ap.id DESC LIMIT 1),'approved')<>'approved'`,
+        [String(id)]);
+      if (rowCount) return sendError(res, 403, '请通过员工账号管理完成审批');
+    }
+  }
   if (!allowed.includes(resource)) {
     send(res, 404, { error: 'Unknown resource' });
     return;

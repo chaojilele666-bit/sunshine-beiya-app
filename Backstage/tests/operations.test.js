@@ -117,6 +117,53 @@ async function exercise(){
     assert.equal(booked.currentStoreId,east);
     assert.equal(booked.currentOwnerAccountId,a.id);
     assert((await (await get('appointments',teacher)).json()).some(row=>row.id===booked.id));
+    const send=(route,session,body,method='POST')=>fetch(base+route,{method,
+      headers:{authorization:'Bearer '+session,'content-type':'application/json'},body:JSON.stringify(body)});
+    const root='auth/staff-accounts';
+    const input={name:'待审批老师',phone:'13909990001',role:'store_staff',store_id:east,
+      account_status:'active',permissions:['demands','ayis']};
+    assert.equal((await send(root,teacher,input)).status,403);
+    assert.equal((await send(root,leader,{...input,store_id:west})).status,403);
+    assert.equal((await send(root,leader,{...input,role:'store_manager'})).status,403);
+    const created=await send(root,leader,input);
+    assert.equal(created.status,201);
+    const {account}=await created.json();
+    assert.equal(account.approval.state,'pending');
+    assert.equal(account.account_status,'disabled');
+    const item=root+'/'+account.id;
+    const loginAs=phone=>send('auth/login','',{identifier:phone,password:account.temporary_password});
+    assert.equal((await loginAs(input.phone)).status,403);
+    assert.equal((await send(item+'/approve',leader,{})).status,403);
+    assert.equal((await send(item+'/unlock',leader,{})).status,403);
+    assert.equal((await send(item+'/reset-password',head,{})).status,403);
+    assert.equal((await send(item,leader,{account_status:'active'},'PUT')).status,403);
+    assert.equal((await send('accounts/'+account.backstage_profile_id,leader,{status:'active'},'PUT')).status,403);
+    assert.equal((await send(item+'/reject',head,{reason:' '})).status,400);
+    const rejected=await send(item+'/reject',head,{reason:'请更正手机号'});
+    assert.equal(rejected.status,200);
+    assert.equal((await rejected.json()).account.approval.reason,'请更正手机号');
+    assert.equal((await loginAs(input.phone)).status,403);
+    const corrected='13909990002';
+    const resubmitted=await send(item+'/resubmit',leader,{...input,name:'已更正老师',phone:corrected});
+    assert.equal(resubmitted.status,200);
+    assert.equal((await resubmitted.json()).account.approval.state,'pending');
+    assert.equal((await loginAs(corrected)).status,403);
+    const decisions=await Promise.all([send(item+'/approve',head,{}),send(item+'/approve',head,{})]);
+    assert.deepEqual(decisions.map(x=>x.status).sort(),[200,409]);
+    assert.equal((await loginAs(corrected)).status,200);
+    const history=await db.query('SELECT state,requested_by,decided_by,reason FROM staff_account_approvals WHERE account_id=$1 ORDER BY id',[account.id]);
+    assert.deepEqual(history.rows.map(r=>r.state),['rejected','approved']);
+    assert(history.rows.every(r=>r.requested_by===manager.id && r.decided_by===admin.id));
+    for(const session of [leader,head]) {
+      const messages=await (await get('notifications',session)).json();
+      assert(messages.items.some(n=>n.title==='员工账号审批通过'));
+      assert(messages.items.some(n=>n.title==='员工账号申请已驳回'));
+    }
+    const direct=await send(root,head,{...input,name:'总部直接创建',phone:'13909990003'});
+    assert.equal(direct.status,201);
+    const directlyCreated=(await direct.json()).account;
+    assert.equal(directlyCreated.approval,null);
+    assert.equal(directlyCreated.account_status,'active');
   } finally {
     await new Promise(r=>server.close(r));
   }

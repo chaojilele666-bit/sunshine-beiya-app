@@ -4833,6 +4833,7 @@ boot();
   function friendlyErrorV6(status, payload, fallback = '账号数据加载失败，请刷新后重试') {
     const code = payload && payload.code;
     const text = payload && (payload.error || payload.message);
+    if (['STAFF_APPROVAL_REQUIRED','APPROVAL_REASON_REQUIRED','INVALID_APPROVAL_STATE'].includes(code)) return text || fallback;
     if (status === 401 && code === 'INVALID_CREDENTIALS') return '当前密码错误';
     if (status === 401) return '登录状态已失效，请重新登录';
     if (status === 403) return code === 'PASSWORD_CHANGE_REQUIRED' ? '首次登录需要先设置新密码' : '您没有账号管理权限';
@@ -5521,17 +5522,26 @@ boot();
                 <td>${escapeHtml(labelOrgV6(item.organization_type))}</td>
                 <td>${escapeHtml(item.store?.name || storeNameV6(item.store_id))}</td>
                 <td><div class="permission-list compact">${permissionTagsV6(item.permissions)}</div></td>
-                <td><span class="status-badge ${getStatusClass(labelStatusV6(item.account_status))}">${escapeHtml(labelStatusV6(item.account_status))}</span></td>
+                <td><span class="status-badge ${getStatusClass(labelStatusV6(item.account_status))}">${escapeHtml(
+                  ({ pending: '待总部审批', rejected: '已驳回' })[item.approval?.state] || labelStatusV6(item.account_status)
+                )}</span>${item.approval?.reason ? `<small>原因：${escapeHtml(item.approval.reason)}</small>` : ''}</td>
                 <td>${escapeHtml(fmtV6(item.last_login_at))}</td>
                 <td>${escapeHtml(fmtV6(item.password_changed_at))}</td>
                 <td>${escapeHtml(item.created_by_name || '-')}</td>
                 <td>${escapeHtml(fmtV6(item.created_at))}</td>
                 <td class="record-actions">
+                  ${item.approval?.state === 'pending' && ['boss','management'].includes(currentUser.role)
+                    ? `<button type="button" data-action="staff-approve" data-id="${item.account_id}">通过</button>
+                       <button type="button" data-action="staff-reject" data-id="${item.account_id}">驳回</button>` : ''}
+                  ${item.approval?.state === 'rejected' && Number(item.approval.requested_by) === Number(currentUser.id)
+                    ? `<button type="button" data-action="staff-edit" data-id="${item.account_id}">修改并重提</button>` : ''}
+                  ${!['pending','rejected'].includes(item.approval?.state) ? `
                   <button type="button" data-action="staff-edit" data-id="${item.account_id}">编辑</button>
                   <button type="button" data-action="staff-reset-password" data-id="${item.account_id}">重置密码</button>
                   <button type="button" data-action="staff-disable" data-id="${item.account_id}">停用</button>
                   <button type="button" data-action="staff-unlock" data-id="${item.account_id}">启用/解锁</button>
                   <button type="button" data-action="staff-force-logout" data-id="${item.account_id}">强制退出</button>
+                  ` : ''}
                 </td>
               </tr>
             `).join('') : '<tr><td colspan="12">暂无可管理账号</td></tr>'}
@@ -5545,17 +5555,19 @@ boot();
   function renderStaffAccountFormV6(record = null) {
     currentRecord = record;
     form.dataset.mode = 'staff-account';
-    formTitle.textContent = record ? '编辑账号' : '新增账号';
+    const resubmit = currentUser.role === 'store_manager' && record?.approval?.state === 'rejected';
+    const needsApproval = currentUser.role === 'store_manager' && (!record || resubmit);
+    formTitle.textContent = resubmit ? '修改并重提账号申请' : record ? '编辑账号' : '新增账号';
     const permissions = new Set(record?.permissions || []);
     form.innerHTML = `
       <div class="field"><label>姓名</label><input name="name" required value="${escapeHtml(record?.name || '')}"></div>
-      <div class="field"><label>手机号</label><input name="phone" ${record ? 'disabled' : 'required'} value="${escapeHtml(record?.phone || '')}"></div>
+      <div class="field"><label>手机号</label><input name="phone" ${record && !resubmit ? 'disabled' : 'required'} value="${escapeHtml(record?.phone || '')}"></div>
       <div class="field"><label>角色</label><select name="role">${(currentUser.role==='store_manager'?['store_staff']:['operator', 'store_manager', 'store_staff']).map((role) => `<option value="${role}" ${record?.role === role ? 'selected' : ''}>${labelRoleV6(role)}</option>`).join('')}</select></div>
       <div class="field"><label>所属组织</label><select name="organization_type"><option value="backstage">后台</option><option value="headquarters" ${record?.organization_type === 'headquarters' ? 'selected' : ''}>总部/运营中心</option><option value="store" ${record?.organization_type === 'store' ? 'selected' : ''}>门店</option></select></div>
       <div class="field"><label>所属门店</label><select name="store_id"><option value="">待完善归属</option>${v6Stores.map((store) => `<option value="${store.id}" ${Number(record?.store_id) === Number(store.id) ? 'selected' : ''}>${escapeHtml(store.name)}</option>`).join('')}</select></div>
-      <div class="field"><label>账号状态</label><select name="account_status"><option value="active">启用</option><option value="disabled" ${record?.account_status === 'disabled' ? 'selected' : ''}>停用</option><option value="locked" ${record?.account_status === 'locked' ? 'selected' : ''}>锁定</option></select></div>
+      ${needsApproval ? '<p class="muted">提交后由总部审批，通过前账号无法登录。</p>' : `<div class="field"><label>账号状态</label><select name="account_status"><option value="active">启用</option><option value="disabled" ${record?.account_status === 'disabled' ? 'selected' : ''}>停用</option><option value="locked" ${record?.account_status === 'locked' ? 'selected' : ''}>锁定</option></select></div>`}
       <div class="field"><label>模块权限</label><div class="permission-checkboxes">${MODULES_V6.filter(([key]) => currentUser.role !== "store_manager" || (allowedResources.includes(key) && key !== "accounts")).map(([key, label]) => `<label><input type="checkbox" name="permissions" value="${key}" ${permissions.has(key) ? 'checked' : ''}> ${label}</label>`).join('')}</div></div>
-      <button type="submit">${record ? '保存账号' : '创建账号'}</button>
+      <button type="submit">${needsApproval ? '提交审批' : record ? '保存账号' : '创建账号'}</button>
     `;
     if (currentUser.role === 'store_manager') {
       form.elements.organization_type.value = 'store';
@@ -5684,15 +5696,31 @@ boot();
       return;
     }
     const operationMap = {
+      'staff-approve': 'approve',
+      'staff-reject': 'reject',
       'staff-reset-password': 'reset-password',
       'staff-disable': 'disable',
       'staff-unlock': 'unlock',
       'staff-force-logout': 'force-logout'
     };
     if (!operationMap[action]) return;
-    const result = await api(`auth/staff-accounts/${id}/${operationMap[action]}`, { method: 'POST' });
-    if (result.account?.temporary_password) v6OneTimePassword = result.account;
-    await loadResource('accounts');
+    let options = { method: 'POST' };
+    if (action === 'staff-reject') {
+      const reason = window.prompt('请填写驳回原因（1–500 字）');
+      if (reason === null) return;
+      if (!reason.trim() || reason.trim().length > 500) return alert('请填写 1–500 字驳回原因');
+      options = { ...options, body: JSON.stringify({ reason }) };
+    } else if (action === 'staff-approve' && !window.confirm('通过后，该老师账号可登录。确认通过？')) return;
+    button.disabled = true;
+    try {
+      const result = await api(`auth/staff-accounts/${id}/${operationMap[action]}`, options);
+      if (result.account?.temporary_password) v6OneTimePassword = result.account;
+      await loadResource('accounts');
+    } catch (error) {
+      alert(error.message || '账号操作失败');
+    } finally {
+      button.disabled = false;
+    }
   }, true);
 
   form.addEventListener('click', async (event) => {
@@ -5753,13 +5781,18 @@ boot();
         account_status: formData.get('account_status'),
         permissions: formData.getAll('permissions')
       };
-      const path = currentRecord ? `auth/staff-accounts/${currentRecord.account_id}` : 'auth/staff-accounts';
-      const result = await api(path, {
-        method: currentRecord ? 'PUT' : 'POST',
-        body: JSON.stringify(payload)
-      });
-      if (result.account?.temporary_password) v6OneTimePassword = result.account;
-      await loadResource('accounts');
+      const resubmit = currentRecord?.approval?.state === 'rejected';
+      const path = currentRecord ? `auth/staff-accounts/${currentRecord.account_id}${resubmit ? '/resubmit' : ''}` : 'auth/staff-accounts';
+      try {
+        const result = await api(path, {
+          method: currentRecord && !resubmit ? 'PUT' : 'POST',
+          body: JSON.stringify(payload)
+        });
+        if (result.account?.temporary_password) v6OneTimePassword = result.account;
+        await loadResource('accounts');
+      } catch (error) {
+        alert(error.message || '保存账号失败');
+      }
       return;
     }
     if (form.dataset.mode === 'profile') {

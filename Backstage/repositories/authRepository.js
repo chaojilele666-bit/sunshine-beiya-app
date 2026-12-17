@@ -309,11 +309,51 @@ async function canUseQaAccount(client, account) {
   return rows[0].name === 'sunshine_beiya_ops_acceptance';
 }
 
+async function latestStaffApproval(client, accountId) {
+  const { rows: [approval] } = await client.query(
+    'SELECT * FROM staff_account_approvals WHERE account_id=$1 ORDER BY id DESC LIMIT 1', [accountId]);
+  return approval;
+}
+
+async function ensureApproved(client, accountId) {
+  const approval = await latestStaffApproval(client, accountId);
+  if (approval && approval.state !== 'approved') {
+    throw new AuthError('STAFF_APPROVAL_REQUIRED', '该员工账号尚未通过总部审批', 403);
+  }
+}
+
+async function lockStaffAccount(client, accountId) {
+  await client.query('SELECT id FROM user_accounts WHERE id=$1 FOR UPDATE', [accountId]);
+  return findById(accountId, client);
+}
+
+async function notifyStaffApproval(client, approval, recipients, title, summary) {
+  const notifications = require('./notificationRepository');
+  for (const recipient of recipients) {
+    await notifications.createNotification(client, {
+      recipientUserId: recipient.id, recipientRole: recipient.role,
+      messageType: 'staff_approval', title, summary, entityType: 'staff_account_approvals',
+      entityId: approval.id, storeId: approval.store_id, channels: ['in_app'],
+      dedupeKey: `staff-approval:${approval.id}:${approval.state}:${recipient.id}`
+    });
+  }
+}
+
+async function submitStaffApproval(client, accountId, storeId, actor) {
+  const { rows: [approval] } = await client.query(
+    'INSERT INTO staff_account_approvals(account_id,requested_by,store_id) VALUES($1,$2,$3) RETURNING *',
+    [accountId, actor.id, storeId]);
+  const reviewers = await client.query("SELECT id,role FROM user_accounts WHERE role IN ('boss','management') AND status='active'");
+  await notifyStaffApproval(client, approval, [...reviewers.rows, actor], '员工账号待审批', '店长已提交老师账号申请，请到账号管理查看。');
+  return approval;
+}
+
 async function issueSession(client, accountId, { method, source, ipAddress, userAgent }) {
   const token = newToken();
   const expiresAt = sessionExpiry();
   const account = await findById(accountId, client);
   if (!account) throw new AuthError('ACCOUNT_NOT_FOUND', 'Account does not exist', 404);
+  await ensureApproved(client, accountId);
   if (!(await canUseQaAccount(client, account))) {
     throw new AuthError('ACCOUNT_DISABLED', 'Account is disabled. Contact an administrator.', 403);
   }
@@ -474,6 +514,7 @@ async function getUserByToken(token) {
        AND s.revoked_at IS NULL
        AND s.expires_at > now()
        AND u.status = 'active'
+       AND COALESCE((SELECT ap.state FROM staff_account_approvals ap WHERE ap.account_id=u.id ORDER BY ap.id DESC LIMIT 1),'approved') = 'approved'
        AND s.session_version = u.session_version
        AND (ba.id IS NULL OR s.session_version = ba.session_version)
      LIMIT 1`,
@@ -498,7 +539,7 @@ async function logout(token, user) {
   });
 }
 
-function staffAccountResponse(row, temporaryPassword) {
+function staffAccountResponse(row, temporaryPassword, approval = row.approval) {
   return {
     account_id: row.id,
     id: row.id,
@@ -524,6 +565,10 @@ function staffAccountResponse(row, temporaryPassword) {
     created_by_name: row.created_by_name || null,
     created_at: row.created_at || null,
     updated_at: row.updated_at || null,
+    approval: approval ? {
+      state: approval.state, requested_by: approval.requested_by, requested_at: approval.requested_at,
+      decided_by: approval.decided_by, decided_at: approval.decided_at, reason: approval.reason
+    } : null,
     temporary_password: temporaryPassword
   };
 }
@@ -548,7 +593,8 @@ async function listStaffAccounts(actor = {}) {
             ba.created_by,
             creator.username AS created_by_name,
             COALESCE(ba.created_at, u.created_at) AS created_at,
-            COALESCE(ba.updated_at, u.updated_at) AS updated_at
+            COALESCE(ba.updated_at, u.updated_at) AS updated_at,
+            (SELECT to_jsonb(ap) FROM staff_account_approvals ap WHERE ap.account_id=u.id ORDER BY ap.id DESC LIMIT 1) AS approval
      FROM user_accounts u
      LEFT JOIN backstage_accounts ba
        ON u.related_profile_type = 'backstage_accounts'
@@ -591,9 +637,10 @@ async function createStaffAccount(payload = {}, actor = {}) {
   if (!name) throw new AuthError('INVALID_NAME', 'Name is required', 400);
   const phone = assertPhone(payload.phone);
   const role = normalizeRole(payload.role);
-  const accountStatus = normalizeAccountStatus(payload.accountStatus || payload.account_status || payload.status || 'active');
+  const needsApproval = accessControl.canonicalRole(actor.role) === 'store_manager';
+  const accountStatus = needsApproval ? 'disabled' : normalizeAccountStatus(payload.accountStatus || payload.account_status || payload.status || 'active');
   const scopeValue = String(payload.scope || payload.dataScope || '').trim();
-  const organizationType = scopeValue === 'all'
+  const organizationType = needsApproval ? 'store' : scopeValue === 'all'
     ? 'headquarters'
     : String(payload.organizationType || payload.organization_type || 'backstage').trim() || 'backstage';
   const storeId = payload.storeId || payload.store_id ? Number(payload.storeId || payload.store_id) : null;
@@ -654,18 +701,36 @@ async function createStaffAccount(payload = {}, actor = {}) {
       accountStatus,
       storeScopeIds
     });
-    return staffAccountResponse(await findById(created.id, client), temporaryPassword);
+    const approval = needsApproval ? await submitStaffApproval(client, created.id, storeId, actor) : null;
+    return staffAccountResponse(await findById(created.id, client), temporaryPassword, approval);
   });
 }
 
-async function updateStaffAccount(targetUserId, payload = {}, actor = {}) {
+async function updateStaffAccount(targetUserId, payload = {}, actor = {}, resubmit = false) {
   return db.transaction(async (client) => {
-    const account = await findById(targetUserId, client);
+    const account = await lockStaffAccount(client, targetUserId);
     if (!account || !accessControl.isBackstageRole(account)) {
       throw new AuthError('ACCOUNT_NOT_FOUND', 'Staff account does not exist', 404);
     }
     if (!accessControl.canManageAccountRecord(actor, account)) {
       throw new AuthError('FORBIDDEN', 'Permission denied', 403);
+    }
+    const approval = await latestStaffApproval(client, account.id);
+    let correctedPhone;
+    if (resubmit) {
+      if (actor.role !== 'store_manager' || approval?.requested_by !== actor.id ||
+          approval.store_id !== actor.storeId) {
+        throw new AuthError('FORBIDDEN', '只能重提本人发起的本店申请', 403);
+      }
+      if (approval.state !== 'rejected') throw new AuthError('INVALID_APPROVAL_STATE', '仅驳回申请可重提', 409);
+      if (payload.phone !== undefined && payload.phone !== account.phone) {
+        correctedPhone = assertPhone(payload.phone);
+        await ensureUniqueStaffPhone(client, correctedPhone);
+      }
+      payload = { name: payload.name, permissions: payload.permissions, account_status: 'disabled',
+        role: 'store_staff', organization_type: 'store', store_id: approval.store_id };
+    } else {
+      await ensureApproved(client, account.id);
     }
 
     const nextName = payload.name !== undefined ? String(payload.name || '').trim() : account.backstage_name;
@@ -692,6 +757,10 @@ async function updateStaffAccount(targetUserId, payload = {}, actor = {}) {
       throw new AuthError('LEGACY_ACCOUNT_READONLY', 'Legacy account profile is incomplete', 400);
     }
     if (!nextName) throw new AuthError('INVALID_NAME', 'Name is required', 400);
+    if (correctedPhone) {
+      await client.query('UPDATE backstage_accounts SET phone=$2 WHERE id=$1', [Number(account.related_profile_id), correctedPhone]);
+      await client.query('UPDATE user_accounts SET username=CASE WHEN username=phone THEN $2 ELSE username END,phone=$2 WHERE id=$1', [account.id, correctedPhone]);
+    }
 
     await client.query(
       `UPDATE backstage_accounts
@@ -742,7 +811,39 @@ async function updateStaffAccount(targetUserId, payload = {}, actor = {}) {
       accountStatus: normalizeAccountStatus(nextAccountStatus),
       storeScopeIds
     });
-    return staffAccountResponse(await findById(account.id, client));
+    const nextApproval = resubmit ? await submitStaffApproval(client, account.id, nextStoreId, actor) : approval;
+    return staffAccountResponse(await findById(account.id, client), undefined, nextApproval);
+  });
+}
+
+async function decideStaffApproval(accountId, state, reason, actor) {
+  if (accessControl.canonicalRole(actor.role) !== 'boss') {
+    throw new AuthError('FORBIDDEN', '仅总部管理端可审批员工账号', 403);
+  }
+  const note = typeof reason === 'string' ? reason.trim() : '';
+  if (state === 'rejected' && (!note || note.length > 500)) {
+    throw new AuthError('APPROVAL_REASON_REQUIRED', '请填写 1–500 字驳回原因', 400);
+  }
+  if (!['approved','rejected'].includes(state)) throw new AuthError('INVALID_APPROVAL_STATE', '审批操作无效', 400);
+  return db.transaction(async (client) => {
+    const account = await lockStaffAccount(client, accountId);
+    const approval = await latestStaffApproval(client, accountId);
+    if (!account || account.role !== 'store_staff' || approval?.state !== 'pending' ||
+        account.store_id !== approval.store_id || approval.requested_by === actor.id) {
+      throw new AuthError('INVALID_APPROVAL_STATE', '当前没有可审批的申请', 409);
+    }
+    const { rows: [decision] } = await client.query(
+      'UPDATE staff_account_approvals SET state=$2,decided_by=$3,decided_at=now(),reason=$4 WHERE id=$1 RETURNING *',
+      [approval.id, state, actor.id, state === 'rejected' ? note : null]);
+    const status = state === 'approved' ? 'active' : 'disabled';
+    await client.query('UPDATE user_accounts SET status=$2 WHERE id=$1', [account.id, status]);
+    await client.query('UPDATE backstage_accounts SET status=$2,account_status=$2,updated_by=$3 WHERE id=$1',
+      [Number(account.related_profile_id), status, actor.id]);
+    await writeAuthAudit(client, actor, 'staff_account_' + state, { targetUserId: account.id, approvalId: approval.id });
+    await notifyStaffApproval(client, decision, [actor, { id: approval.requested_by, role: 'store_manager' }],
+      state === 'approved' ? '员工账号审批通过' : '员工账号申请已驳回',
+      state === 'approved' ? '老师账号已启用。' : `驳回原因：${note}`);
+    return staffAccountResponse(await findById(account.id, client), undefined, decision);
   });
 }
 
@@ -779,13 +880,14 @@ async function updateOwnProfile(user, payload = {}) {
 
 async function resetStaffPassword(targetUserId, actor = {}) {
   return db.transaction(async (client) => {
-    const account = await findById(targetUserId, client);
+    const account = await lockStaffAccount(client, targetUserId);
     if (!account || !accessControl.isBackstageRole(account)) {
       throw new AuthError('ACCOUNT_NOT_FOUND', 'Staff account does not exist', 404);
     }
     if (!accessControl.canManageAccountRecord(actor, account)) {
       throw new AuthError('FORBIDDEN', 'Permission denied', 403);
     }
+    await ensureApproved(client, account.id);
     const temporaryPassword = generateTemporaryPassword(account.phone);
     const passwordHash = await bcrypt.hash(temporaryPassword, 12);
     await client.query(
@@ -873,13 +975,14 @@ async function bumpSessionVersion(client, account) {
 
 async function setStaffAccountStatus(targetUserId, status, actor = {}, action, options = {}) {
   return db.transaction(async (client) => {
-    const account = await findById(targetUserId, client);
+    const account = await lockStaffAccount(client, targetUserId);
     if (!account || !accessControl.isBackstageRole(account)) {
       throw new AuthError('ACCOUNT_NOT_FOUND', 'Staff account does not exist', 404);
     }
     if (!accessControl.canManageAccountRecord(actor, account)) {
       throw new AuthError('FORBIDDEN', 'Permission denied', 403);
     }
+    await ensureApproved(client, account.id);
     await client.query(
       `UPDATE user_accounts
        SET status = $1,
@@ -964,6 +1067,7 @@ module.exports = {
   AuthError,
   changePassword,
   createStaffAccount,
+  decideStaffApproval,
   disableStaffAccount,
   forceLogoutStaffAccount,
   generateTemporaryPassword,
