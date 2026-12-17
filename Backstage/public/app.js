@@ -1487,7 +1487,7 @@ function clearAuth(message = '') {
   workbench.leave();
   allowedResources = [];
   localStorage.removeItem('ygby_auth_token');
-  document.body.classList.remove('is-authed');
+  document.body.classList.remove('is-authed', 'role-workbench');
   loginTip.textContent = message;
 }
 
@@ -1561,6 +1561,7 @@ function setRoute(route) {
 }
 
 function markActiveRoute(route) {
+  workbench.updateCompactNav(route);
   document.body.classList.toggle('route-home', route === 'home');
   document.body.classList.toggle('route-module', route !== 'home');
   const activeRoute = route.startsWith('company-services/') ? 'company-services' : route;
@@ -4774,7 +4775,7 @@ boot();
     management: '管理',
     operator: '运营',
     store_manager: '店长',
-    store_staff: '店员'
+    store_staff: '老师'
   };
   const STATUS_LABELS_V6 = {
     active: '启用',
@@ -5074,6 +5075,7 @@ boot();
       </section>
       <section class="drawer-section">
         <h3>我的工作数据</h3>
+        ${workbench.compact() && workbench.compactRouteAllowed('scores') ? '<a class="secondary" href="#/scores">查看业绩</a>' : ''}
         <div class="drawer-metrics">
           ${DASHBOARD_METRICS_V6.map(([key, label]) => `<div><span>${escapeHtml(label)}</span><strong>${dashboardMetricValueV7({ metrics }, key)}</strong></div>`).join('')}
         </div>
@@ -5329,6 +5331,10 @@ boot();
       return;
     }
     const route = getRouteFromHash();
+    if (!workbench.compactRouteAllowed(route)) {
+      setRoute('home');
+      return;
+    }
     workbench.leave();
     if (workbench.titles[route] && Object.hasOwn(workbench.titles,route)) {
       currentResource = 'dashboard';

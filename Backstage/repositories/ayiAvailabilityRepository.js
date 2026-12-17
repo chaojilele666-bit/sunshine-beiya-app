@@ -1,5 +1,6 @@
 const db = require('../db');
 const resourceRepository = require('./resourceRepository');
+const accessControl = require('../accessControl');
 
 const SERVICE_STATUSES = new Set(['available', 'working', 'leave', 'resting', 'unreachable']);
 const FOLLOW_UP_STALE_DAYS = 7;
@@ -491,7 +492,10 @@ async function listCandidates(filters = {}, actor) {
   const page = Math.max(1, Number(filters.page || 1));
   const pageSize = Math.min(50, Math.max(1, Number(filters.pageSize || 20)));
   const offset = (page - 1) * pageSize;
+  const scope = accessControl.dataScope(actor);
+  if (scope.type === 'none') return { page, pageSize, total: 0, items: [] };
   const params = [];
+  let phoneScope = 'TRUE';
   const where = [
     `a.visible IS NOT FALSE`,
     `a.status IN ('已认证', 'approved')`,
@@ -516,8 +520,12 @@ async function listCandidates(filters = {}, actor) {
     where.push(`pref.accept_live_in = $${params.length}`);
   }
   if (filters.keyword) {
+    if (scope.type !== 'all') {
+      params.push(scope.storeIds);
+      phoneScope = `a.store_id=ANY($${params.length}::int[])`;
+    }
     params.push(String(filters.keyword));
-    where.push(`(a.name ILIKE '%' || $${params.length} || '%' OR a.phone ILIKE '%' || $${params.length} || '%' OR a.service_type ILIKE '%' || $${params.length} || '%')`);
+    where.push(`(a.name ILIKE '%' || $${params.length} || '%' OR (${phoneScope} AND a.phone ILIKE '%' || $${params.length} || '%') OR a.service_type ILIKE '%' || $${params.length} || '%')`);
   }
 
   const query = `
@@ -527,8 +535,12 @@ async function listCandidates(filters = {}, actor) {
     WHERE ${where.join(' AND ')}
   `;
   const countResult = await db.query(`SELECT count(*)::integer AS count ${query}`, params);
+  if (!filters.keyword && scope.type !== 'all') {
+    params.push(scope.storeIds);
+    phoneScope = `a.store_id=ANY($${params.length}::int[])`;
+  }
   const result = await db.query(
-    `SELECT a.id, a.name, a.phone, a.service_type, a.status, a.visible,
+    `SELECT a.id, a.name, CASE WHEN ${phoneScope} THEN a.phone END AS phone, a.service_type, a.status, a.visible,
             av.service_status, av.available_from, av.available_to, av.status_confirmed_at,
             pref.min_salary, pref.max_salary
      ${query}

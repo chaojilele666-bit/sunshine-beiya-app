@@ -557,6 +557,13 @@ function requireBackstageResource(user, resource, method = 'GET') {
   }
 }
 
+async function requireScopedRecord(user, resource, id) {
+  const record = await resourceRepository.findById(resource, id);
+  if (!accessControl.canAccessRecord(user, resource, record)) {
+    throw Object.assign(new Error('Permission denied'), { status: 403 });
+  }
+}
+
 function nextId(list) {
   return list.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) + 1;
 }
@@ -1033,6 +1040,9 @@ async function handleApi(req, res) {
     try {
       const query = new URL(req.url, `http://${req.headers.host || `localhost:${PORT}`}`).searchParams;
       const view = parts[2] || 'overview';
+      if (currentUser.role === 'store_staff' && view !== 'my') {
+        return send(res,403,{error:'老师仅可查看本人业绩'});
+      }
       if (view !== 'my' && !accessControl.canAccessModule(currentUser,'dashboard').ok)
         return send(res,403,{error:'没有经营报表权限'});
       const result = await backstageRepository.getAnalytics(currentUser, Object.fromEntries(query.entries()), view);
@@ -1048,6 +1058,9 @@ async function handleApi(req, res) {
     if (!authz.ok) {
       send(res, authz.status, { ok: false, error: authz.message });
       return;
+    }
+    if (accessControl.dataScope(currentUser).type !== 'all') {
+      return send(res,403,{error:'请查看授权范围内的工作台业绩'});
     }
     try {
       const query = new URL(req.url, `http://${req.headers.host || `localhost:${PORT}`}`).searchParams;
@@ -1213,6 +1226,7 @@ async function handleApi(req, res) {
       return;
     }
     try {
+      await requireScopedRecord(currentUser, 'ayis', id);
       if (req.method === 'GET') {
         send(res, 200, { ok: true, profile: await ayiAvailabilityRepository.getProfile(id) });
         return;
@@ -1236,6 +1250,7 @@ async function handleApi(req, res) {
       return;
     }
     try {
+      await requireScopedRecord(currentUser, 'ayis', id);
       if (req.method !== 'PUT' && req.method !== 'POST') {
         send(res, 405, { error: 'Method not allowed' });
         return;
@@ -1255,6 +1270,7 @@ async function handleApi(req, res) {
       return;
     }
     try {
+      await requireScopedRecord(currentUser, 'ayis', id);
       send(res, 200, { ok: true, history: await ayiAvailabilityRepository.listHistory(id, currentUser) });
     } catch (error) {
       sendError(res, error.status || 400, 'Load ayi history failed', error.message);
@@ -1543,6 +1559,9 @@ async function handleApi(req, res) {
         return;
       }
       const payload = accessControl.scopePayloadForCreate(currentUser, resource, body);
+      if (resource === 'appointments' && payload.demandId) {
+        await requireScopedRecord(currentUser, 'demands', payload.demandId);
+      }
       if (resource === 'serviceModules') {
         if (!serviceModuleType) {
           send(res, 400, { ok: false, error: 'moduleType query is required' });
@@ -1586,6 +1605,9 @@ async function handleApi(req, res) {
         return;
       }
       const payload = accessControl.scopePayloadForUpdate(currentUser, resource, body, before);
+      if (resource === 'appointments' && payload.demandId && Number(payload.demandId) !== Number(before.demandId)) {
+        await requireScopedRecord(currentUser, 'demands', payload.demandId);
+      }
       if (resource === 'serviceModules') {
         payload.moduleType = before.moduleType;
       }

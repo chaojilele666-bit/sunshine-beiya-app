@@ -251,6 +251,9 @@ function canAccessResource(user, resource, method) {
   }
   const access = canAccessModule(user, resource);
   if (!access.ok) return access;
+  if (canonicalRole(user.role) === 'store_staff' && resource === 'stores' && method !== 'GET') {
+    return { ok: false, status: 403, message: 'Store changes require manager access' };
+  }
   // 门店范围账号（店长/门店员工等）可以维护所属门店资料，但不能新建或删除门店，避免数据脱离范围。
   if (resource === 'stores' && ['POST', 'DELETE'].includes(method) && dataScope(user).type === 'stores') {
     return { ok: false, status: 403, message: 'Store creation and deletion require company-wide store access' };
@@ -312,7 +315,9 @@ function canAccessRecord(user, resource, record) {
   if (!STORE_SCOPED_RESOURCES.has(resource)) return canAccessModule(user, resource).ok;
 
   if (resource==='demands' && role==='store_staff' && Number(record.assignedOperatorId)!==Number(user.id)) return false;
-  const storeId = resource==='demands' ? record.currentStoreId : recordStoreId(record);
+  if (resource === 'appointments' && role === 'store_staff' &&
+      Number(record.currentOwnerAccountId ?? record.createdByAccountId) !== Number(user.id)) return false;
+  const storeId = ['demands', 'appointments'].includes(resource) ? record.currentStoreId : recordStoreId(record);
   if (storeId) return canAccessStore(user, storeId);
 
   if (role === 'operator') return dataScope(user).type === 'all';
@@ -397,6 +402,9 @@ function scopePayloadForCreate(user, resource, payload = {}) {
     if (!canAccessModule(user, resource).ok) {
       throw Object.assign(new Error('Permission denied'), { status: 403 });
     }
+    if (resource === 'appointments' && dataScope(user).type === 'none') {
+      throw Object.assign(new Error('Store assignment required'), { status: 403 });
+    }
     if (STORE_SCOPED_RESOURCES.has(resource) && dataScope(user).type === 'stores') {
       const scope = dataScope(user);
       const targetStoreId = payload.storeId || payload.store_id;
@@ -404,6 +412,10 @@ function scopePayloadForCreate(user, resource, payload = {}) {
         throw Object.assign(new Error('Cannot create record outside store scope'), { status: 403 });
       }
       if (resource === 'ayis') return Object.assign({}, payload, { storeId: Number(targetStoreId || scope.storeIds[0]) });
+      if (resource === 'appointments') return Object.assign({}, payload, {
+        createdByAccountId: user.id, updatedByAccountId: user.id,
+        currentOwnerAccountId: user.id, currentStoreId: Number(user.storeId || scope.storeIds[0])
+      });
     }
     return payload;
   }
@@ -420,6 +432,10 @@ function scopePayloadForCreate(user, resource, payload = {}) {
 }
 
 function scopePayloadForUpdate(user, resource, payload = {}, before = null) {
+  if (resource === 'appointments' && dataScope(user).type === 'stores') {
+    const { currentStoreId, sourceStoreId, currentOwnerAccountId, createdByAccountId, ...editable } = payload;
+    payload = editable;
+  }
   const role = canonicalRole(user && user.role);
   if (resource === 'accounts') {
     if (!canManageAccountRecord(user, before || payload)) throw Object.assign(new Error('Permission denied'), { status: 403 });
@@ -463,6 +479,9 @@ function listFilterForUser(user, resource) {
     if (scope.type === 'none') return { clause: '1 = 0', params: [] };
     if (resource==='demands') return role==='store_staff'
       ? {clause:'current_store_id=ANY($1::int[]) AND assigned_operator_id=$2',params:[scope.storeIds,user.id]}
+      : {clause:'current_store_id=ANY($1::int[])',params:[scope.storeIds]};
+    if (resource==='appointments') return role==='store_staff'
+      ? {clause:'current_store_id=ANY($1::int[]) AND COALESCE(current_owner_account_id,created_by_account_id)=$2',params:[scope.storeIds,user.id]}
       : {clause:'current_store_id=ANY($1::int[])',params:[scope.storeIds]};
     if (resource === 'stores') return { clause: `id = ANY($1::int[])`, params: [scope.storeIds] };
     if (resource === 'ayis') return { clause: `store_id = ANY($1::int[])`, params: [scope.storeIds] };

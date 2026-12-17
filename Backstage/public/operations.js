@@ -1,5 +1,5 @@
 const workbench = (() => {
-  const titles={home:'工作台',pool:'客户公池',mine:'我的客户',calls:'跨店调用',deals:'签单收款',scores:'业绩考核',logs:'业务操作记录'};
+  const titles={home:'工作台',pool:'客户公池',mine:'我的客户',calls:'跨店调用',deals:'签单收款',scores:'业绩考核',logs:'业务操作记录',business:'业务', 'store-management':'门店管理'};
   const groups=[
     ['工作台','M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z','home','todos'],
     ['客户管理','M16 21v-2a6 6 0 0 0-12 0v2 M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M18 4q5 3 0 6 M18 14q4 1 4 6','pool','mine','demands-list'],
@@ -9,8 +9,55 @@ const workbench = (() => {
     ['系统管理','M3 6h6m4 0h8 M3 17h11m4 0h3 M13 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0','stores','accounts','company-services','logs','audit-logs']
   ];
   const icon=path=>`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${path}"/></svg>`;
+  const compact = () => ['store_manager', 'store_staff'].includes(currentUser?.role);
+  const manager = () => currentUser?.role === 'store_manager';
+  const compactNav = [
+    ['首页','home',0,['home']],
+    ['客户','pool',1,['pool','mine','demands','demands-list','todos']],
+    ['阿姨','ayis',2,['ayis','calls']],
+    ['业务','business',3,['business','appointments','demands-interviews','deals','applications','logs']],
+    ['门店管理','store-management',5,['store-management','stores','accounts']],
+    ['我的','profile',4,['profile','scores','change-password']]
+  ];
+  const hubActions = {
+    business: [['面试安排','demands-interviews','appointments'],['签单收款','deals','orders'],['接单申请','applications','applications'],['业务记录','logs','demands']],
+    'store-management': [['本店员工','accounts','accounts'],['门店资料','stores','stores'],['本店业绩','scores','demands']]
+  };
+  function compactRouteAllowed(route) {
+    if (route === 'change-password' || route === 'home' || route === 'profile') return true;
+    if (!compact()) return !Object.hasOwn(hubActions, route);
+    const group = compactNav.find(([, , , routes]) => routes.includes(route));
+    if (!group || (group[1] === 'store-management' && !manager())) return false;
+    const allowed = getAllowedResources();
+    const resource = routeToResourceMap[route];
+    if (resource) return allowed.includes(resource);
+    if (route === 'calls') return allowed.includes('demands') && allowed.includes('ayis');
+    if (route === 'deals') return allowed.includes('demands') && allowed.includes('orders');
+    return Object.hasOwn(hubActions, route) || allowed.includes('demands');
+  }
+  function updateCompactNav(route) {
+    for (const link of document.querySelectorAll('.role-workbench-nav a')) {
+      const group = compactNav.find((entry) => entry[1] === link.dataset.destination);
+      if (group[3].includes(route)) link.setAttribute('aria-current','page');
+      else link.removeAttribute('aria-current');
+    }
+  }
   function menu(allowed){
     const nav=document.querySelector('.tabs');
+    const compactMode = compact() && !currentUser.mustChangePassword;
+    document.body.classList.toggle('role-workbench', compactMode);
+    let roleNav = nav.parentElement.querySelector('.role-workbench-nav');
+    if (compactMode) {
+      if (!roleNav) {
+        roleNav = document.createElement('nav');
+        roleNav.className = 'role-workbench-nav';
+        roleNav.setAttribute('aria-label', '工作台导航');
+        nav.after(roleNav);
+      }
+      roleNav.innerHTML = compactNav.filter(([, route]) => compactRouteAllowed(route))
+        .map(([label, route, group]) => `<a href="#/${route}" data-destination="${route}">${icon(groups[group][1])}<span>${label}</span></a>`).join('');
+      updateCompactNav(getRouteFromHash());
+    } else roleNav?.remove();
     if(!nav.querySelector('details')){
       for(const [name,path,...routes] of groups){
         const group=document.createElement('details');
@@ -191,7 +238,7 @@ const workbench = (() => {
       staffRows.length?coreTable('staff')+expanded('staff','员工'):empty('本周期暂无员工业绩数据'));
     const signed=data.deals.filter(x=>inside(x.signed_at));
     const paid=data.deals.flatMap(x=>x.payments).filter(x=>inside(x.paid_at));
-    const totals=data.finance?card('经营汇总',btn('签单台账','go','deals','link'),
+    const totals=data.finance?card(data.team?'经营汇总':'我的签单与收款',btn('签单台账','go','deals','link'),
       `<div class="op-kpis">
         <div class="op-kpi"><span>签单数</span><strong>${signed.length}</strong></div>
         <div class="op-kpi"><span>签单额</span><strong>${cash(sum(signed))}</strong></div>
@@ -221,6 +268,13 @@ const workbench = (() => {
     const version=++epoch;
     route=r;
     document.body.classList.add('ops-mode');
+    if (Object.hasOwn(hubActions, r)) {
+      const links = hubActions[r].filter(([, target]) => compactRouteAllowed(target));
+      list.innerHTML = '<div class="op">' + card(titles[r], '', links.length
+        ? `<div class="op-short role-quick-actions">${links.map(([label, target]) => btn(label,'go',target)).join('')}</div>`
+        : empty('暂无已授权的业务功能')) + '</div>';
+      return;
+    }
     const params=parseHashRoute().params||{};
     if(!refresh){
       page=1;keyword='';
@@ -321,5 +375,5 @@ const workbench = (() => {
     else return popup(a,Number(id));
     paint();
   });
-  return {titles,menu,render,leave};
+  return {titles,menu,render,leave,compact,compactRouteAllowed,updateCompactNav};
 })();

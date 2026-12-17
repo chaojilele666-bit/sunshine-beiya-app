@@ -819,11 +819,8 @@ function addActorScopeWhere(where, params, user, alias, { detail = false, storeI
     return;
   }
   if (role === 'store_manager') {
-    if (detail || storeId) {
-      const ownStore = Number(user.storeId);
-      params.push(ownStore);
-      where.push(`${alias}.actor_store_id_snapshot = $${params.length}`);
-    }
+    params.push(scope.storeIds);
+    where.push(`${alias}.actor_store_id_snapshot = ANY($${params.length}::int[])`);
     return;
   }
   if (role === 'store_staff') {

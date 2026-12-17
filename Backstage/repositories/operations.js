@@ -55,8 +55,10 @@ async function overview(user) {
     LEFT JOIN backstage_accounts p_b ON p.related_profile_type='backstage_accounts' AND p.related_profile_id=p_b.id::text
     WHERE (e.demand_id=ANY($1::int[]) OR ($5 AND e.store_id=ANY($2)))
     AND ($2::int[] IS NULL OR e.store_id=ANY($2))
-    AND ($3 OR e.kind NOT IN ('签单','收款')) AND ($4 OR e.kind<>'跨店调用') ORDER BY e.id DESC`,
-    [ids,scope(user),finance(user),can(user,'ayis'),manager(user)]);
+    AND (e.kind NOT IN ('签单','收款') OR ($3 AND ($6 OR EXISTS (
+      SELECT 1 FROM ops_deals o WHERE o.demand_id=e.demand_id AND o.closer_id=$7))))
+    AND ($4 OR e.kind<>'跨店调用') ORDER BY e.id DESC`,
+    [ids,scope(user),finance(user),can(user,'ayis'),manager(user),leads(user),user.id]);
   const deals = finance(user) ? await query(`SELECT o.*,coalesce(b.name,'账号 '||u.id) closer,
     coalesce((SELECT json_agg(json_build_object('id',p.id,'amount',p.amount,'paid_at',p.paid_at,
       'proof',p.receipt IS NOT NULL,'actor',coalesce(ab.name,'账号 '||a.id)) ORDER BY p.id DESC)

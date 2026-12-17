@@ -20,8 +20,10 @@ async function exercise(){
     const id=await one("INSERT INTO user_accounts(username,role,phone,password_hash,related_profile_type,related_profile_id) VALUES($1,$2,$3,$4,'backstage_accounts',$5) RETURNING id",name,role,phone,hash,String(profile));
     return {id,role,username:name,storeId,permissions,hasBackstageProfile:true};
   }
-  const admin=await user('boss','总部管理',null), manager=await user('store_manager','李店长',east,[]),
-    a=await user('store_staff','林老师',east), b=await user('store_staff','周老师',east),
+  const admin=await user('boss','总部管理',null),
+    manager=await user('store_manager','李店长',east,['dashboard','stores','accounts','demands','ayis','orders','appointments']),
+    a=await user('store_staff','林老师',east,['demands','orders','ayis','todos','dashboard','appointments']),
+    b=await user('store_staff','周老师',east),
     c=await user('store_staff','张老师',west), tech=await user('operator','技术支持',null,['serviceModules']);
   // 角色边界：店长可读改本店，但不能新建/删除门店；无 stores 权限的运营不能读门店。
   const accessControl=require('../accessControl');
@@ -74,6 +76,9 @@ async function exercise(){
   assert.equal(deal.closer_id,b.id);
   assert.equal(deal.actor_id,manager.id);
   assert.equal((await overview(c)).deals.length,0);
+  assert((await overview(a)).stats['累计'].staff.every(r=>r.id===a.id));
+  assert.equal((await overview(a)).stats['累计'].stores.length,0);
+  assert(!(await overview(a)).events.some(e=>e.kind==='签单'||e.kind==='收款'));
   const pid=deal.payments[0].id;
   await assert.rejects(receipt(a,pid),{status:403});
   await assert.rejects(receipt(c,pid),{status:403});
@@ -85,6 +90,36 @@ async function exercise(){
   for(const [name,service] of [['许先生','老人陪护'],['孙女士','家庭保洁'],['王女士','月嫂'],['李女士','小时工']])await demand(name,service,east);
   await change(admin,'assign',{id:await demand('何先生','小时工',null),target:c.id});
   assert.ok((await overview(manager)).events.length>=5);
+  const server=require('../server');
+  const auth=require('../repositories/authRepository');
+  await new Promise(r=>server.listen(0,'127.0.0.1',r));
+  try {
+    const base='http://127.0.0.1:'+server.address().port+'/api/';
+    const token=async u=>(await db.transaction(client=>auth.issueSession(client,u.id,{method:'test'}))).token;
+    const [teacher,leader,head,technical]=await Promise.all([a,manager,admin,tech].map(token));
+    const get=(route,session)=>fetch(base+route,{headers:{authorization:'Bearer '+session}});
+    for(const route of ['dashboard','analytics','analytics/staff','analytics/stores','auth/staff-accounts']) {
+      assert.equal((await get(route,teacher)).status,403,route);
+    }
+    assert.equal((await get('analytics/my',teacher)).status,200);
+    assert.equal((await get('ayis/'+ayi+'/availability',teacher)).status,403);
+    assert.equal((await get('dashboard',head)).status,200);
+    const report=await get('analytics/stores',leader);
+    assert.equal(report.status,200);
+    const branch=await report.json();
+    assert(branch.stores.length);
+    assert(branch.stores.every(row=>row.storeId===east));
+    assert.equal((await get('analytics/staff',technical)).status,403);
+    const book=await fetch(base+'appointments',{method:'POST',headers:{authorization:'Bearer '+teacher,'content-type':'application/json'},
+      body:JSON.stringify({customerName:'面试客户',currentStoreId:west,currentOwnerAccountId:b.id})});
+    assert.equal(book.status,201);
+    const booked=await book.json();
+    assert.equal(booked.currentStoreId,east);
+    assert.equal(booked.currentOwnerAccountId,a.id);
+    assert((await (await get('appointments',teacher)).json()).some(row=>row.id===booked.id));
+  } finally {
+    await new Promise(r=>server.close(r));
+  }
 }
 const endpoint=process.env.MINI_TEST_DATABASE_URL;
 test('V021 scoped operations in disposable database',{skip:!endpoint},async()=>{
