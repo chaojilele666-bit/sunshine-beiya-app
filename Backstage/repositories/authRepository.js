@@ -302,11 +302,21 @@ async function hasLoginTrackingFields(client) {
   return columns.has('last_login_method') && columns.has('login_source') && columns.has('login_count');
 }
 
+async function canUseQaAccount(client, account) {
+  if (!/^qa_/i.test(account.username || '')) return true;
+  if (process.env.ALLOW_QA_ACCOUNTS !== 'true') return false;
+  const { rows } = await client.query('SELECT current_database() AS name');
+  return rows[0].name === 'sunshine_beiya_ops_acceptance';
+}
+
 async function issueSession(client, accountId, { method, source, ipAddress, userAgent }) {
   const token = newToken();
   const expiresAt = sessionExpiry();
   const account = await findById(accountId, client);
   if (!account) throw new AuthError('ACCOUNT_NOT_FOUND', 'Account does not exist', 404);
+  if (!(await canUseQaAccount(client, account))) {
+    throw new AuthError('ACCOUNT_DISABLED', 'Account is disabled. Contact an administrator.', 403);
+  }
   const sessionVersion = Number(account.session_version || 1);
   const isBackstageAccount = Boolean(account.related_profile_type === 'backstage_accounts' && account.related_profile_id);
   if (await hasLoginTrackingFields(client)) {
@@ -377,7 +387,7 @@ async function login({ identifier, password, ipAddress, userAgent }) {
   }
 
   const account = await findBackstageByIdentifier(identifier, db) || await findByIdentifier(identifier, db);
-  if (!account) {
+  if (!account || !(await canUseQaAccount(db, account))) {
     throw new AuthError('ACCOUNT_NOT_FOUND', 'Phone or password is incorrect', 401);
   }
 
@@ -470,7 +480,7 @@ async function getUserByToken(token) {
     [tokenHash(token)]
   );
   const row = result.rows[0];
-  if (!row) return null;
+  if (!row || !(await canUseQaAccount(db, row))) return null;
   const user = safeUser(row);
   user.sessionExpiresAt = row.session_expires_at;
   user.sessionId = row.session_id;

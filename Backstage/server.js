@@ -1,6 +1,9 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const { gzip } = require('zlib');
+const { promisify } = require('util');
+const gzipAsync = promisify(gzip);
 const db = require('./db');
 const accessControl = require('./accessControl');
 const authRepository = require('./repositories/authRepository');
@@ -45,14 +48,15 @@ function getServiceModuleTypeFromQuery(req) {
   return SERVICE_MODULE_TYPES.has(moduleType) ? moduleType : '__invalid__';
 }
 
-function send(res, status, body, type = 'application/json; charset=utf-8') {
+function send(res, status, body, type = 'application/json; charset=utf-8', extraHeaders = {}) {
   res.writeHead(status, {
     'Content-Type': type,
     'X-Content-Type-Options': 'nosniff',
     'Cache-Control': 'no-store',
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Demand-Access-Token'
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Demand-Access-Token',
+    ...extraHeaders
   });
   if (Buffer.isBuffer(body) || typeof body === 'string') {
     res.end(body);
@@ -532,7 +536,7 @@ async function emitResourceNotifications(resource, record, before = null) {
       }
     });
   } catch (error) {
-    console.warn(`[notifications] emit failed: ${error.message}`);
+    console.warn('[notifications] emit failed');
   }
 }
 
@@ -853,7 +857,18 @@ async function handleApi(req, res) {
   const allowed = ['accounts', 'ayis', 'demands', 'appointments', 'applications', 'orders', 'stores', 'serviceModules', 'banners', 'orderDispatches', 'companyProfile'];
   if (resource === 'miniprogram' && req.method === 'GET' && parts.length === 2) {
     try {
-      send(res, 200, expandMiniprogramImages(req, await backstageRepository.getMiniprogramData()));
+      const catalog = expandMiniprogramImages(req, await backstageRepository.getMiniprogramData());
+      const gzipAccepted = String(req.headers['accept-encoding'] || '').split(',').some((entry) => {
+        const [encoding, quality] = entry.trim().toLowerCase().split(';');
+        return encoding.trim() === 'gzip' && (!quality || !/^\s*q\s*=\s*0(?:\.0*)?\s*$/.test(quality));
+      });
+      const headers = { Vary: 'Accept-Encoding' };
+      if (gzipAccepted) {
+        headers['Content-Encoding'] = 'gzip';
+        send(res, 200, await gzipAsync(JSON.stringify(catalog)), undefined, headers);
+      } else {
+        send(res, 200, catalog, undefined, headers);
+      }
     } catch (error) {
       send(res, 503, { ok: false, code: 'CATALOG_UNAVAILABLE', error: '服务暂时不可用，请稍后重试' });
     }
@@ -1653,11 +1668,10 @@ async function shutdown() {
   server.close(() => process.exit(0));
 }
 
-function sendError(res, status, message, detail) {
+function sendError(res, status, message) {
   send(res, status, {
     ok: false,
-    error: message,
-    detail
+    error: message
   });
 }
 

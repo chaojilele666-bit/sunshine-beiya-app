@@ -89,6 +89,26 @@ test('local PostgreSQL and HTTP mini program acceptance', {
     await api(post + 'applications', 403, customer, {});
     await api(post + 'demands', 400, customer, { ...job, phone: '12' });
   });
+  await t.test('QA accounts cannot log in outside the named acceptance database', async () => {
+    const username = 'qa_' + randomUUID();
+    const { rows: [row] } = await db.query(
+      "INSERT INTO user_accounts(username, password_hash, role) VALUES ($1,$2,'customer') RETURNING id",
+      [username, randomUUID()]);
+    const previous = process.env.ALLOW_QA_ACCOUNTS;
+    try {
+      process.env.ALLOW_QA_ACCOUNTS = 'true';
+      const failure = await api('auth/login', 401, null, { username, password: 'unused' });
+      assert.equal(failure.code, 'ACCOUNT_NOT_FOUND');
+      assert.equal(failure.detail, undefined);
+      await assert.rejects(
+        () => db.transaction(client => auth.issueSession(client, row.id, { method: 'test' })),
+        { code: 'ACCOUNT_DISABLED' }
+      );
+    } finally {
+      if (previous === undefined) delete process.env.ALLOW_QA_ACCOUNTS;
+      else process.env.ALLOW_QA_ACCOUNTS = previous;
+    }
+  });
   await t.test('profile binds by account, edits stay pending and cannot change review fields', async () => {
     ayi = await api(post + 'ayi-profile', 200, worker, { ...profile, status: '已认证', featured: true });
     assert.equal(ayi.status, '待审核');
