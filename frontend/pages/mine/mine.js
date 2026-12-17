@@ -138,12 +138,15 @@ function buildShortcutList(modules, groupValue, fallback) {
 }
 
 function buildTip(module, fallback) {
+  // 提示横幅的 targetType 被用作分区标识；后台可配置的跳转目标保存在 targetValue，这里还原给点击逻辑。
+  const isTipGroup = module && ['ayi_mine_tip_banner', 'customer_mine_tip_banner'].includes(module.targetType);
+  const configuredTargetType = isTipGroup ? (module.targetValue || '') : (module && module.targetType);
   return Object.assign({}, fallback, {
     visible: module ? visible(module.visible) : fallback.visible,
     text: (module && (module.description || module.title)) || fallback.text,
     buttonText: (module && module.iconText) || fallback.buttonText,
-    targetType: (module && module.targetType) || fallback.targetType,
-    targetValue: (module && module.targetValue) || ''
+    targetType: configuredTargetType || fallback.targetType,
+    targetValue: ''
   });
 }
 
@@ -222,7 +225,7 @@ Page({
   onShow() {
     const app = getApp();
     this.refreshPage();
-    app.loadBackendData({ force: true }).then(() => {
+    app.loadBackendData().then(() => {
       this.refreshPage();
     });
   },

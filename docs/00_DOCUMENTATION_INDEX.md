@@ -10,6 +10,7 @@
 | 理解请求与存储 | [02 系统架构](02_SYSTEM_ARCHITECTURE.md) · [06 接口](06_API_REFERENCE.md) |
 | 操作管理端和运营端 | [04 后台](04_ADMIN_BACKEND_GUIDE.md) · [08 权限](08_AUTH_AND_PERMISSIONS.md) |
 | 调试客户和阿姨页面 | [05 小程序](05_MINIPROGRAM_GUIDE.md) · [11 测试](11_TESTING_CHECKLIST.md) |
+| 与新版后台做本地联调 | [16 本地联调](16_LOCAL_INTEGRATION.md) |
 | 核对迁移和账号归属 | [07 数据库](07_DATABASE_AND_MIGRATIONS.md) · [SQL 目录](../database/init/) |
 | 计划上线 | [10 路线图](10_ROADMAP.md) · [V11 部署资料](https://github.com/chaojilele666-bit/sunshine-beiya-app/blob/V11/docs/14_V11_RELEASE.md) |
 | 查历史验收 | [13 早期验收报告](13_V3_ACCEPTANCE_REPORT.md)（仅代表当时环境） |

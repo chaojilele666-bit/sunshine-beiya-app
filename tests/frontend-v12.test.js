@@ -19,14 +19,14 @@ function boot(platform = 'devtools', role = 'customer') {
   });
   Object.assign(app.globalData, { authToken: 'test', role, authUser: { id: 1, role } });
   app.requestNotificationSubscriptions = () => {};
-  return { app, requests };
+  return { app, requests, wx };
 }
 
 test('local catalog only exposes card fields and does not call private cloud routes', async () => {
   const { app, requests } = boot();
   const pending = app.loadCatalog();
   assert.equal(requests.length, 1);
-  assert.equal(requests[0].url, 'http://localhost:5177/api/miniprogram');
+  assert.equal(requests[0].url, 'http://localhost:5188/api/miniprogram');
   assert.equal(requests[0].header.Authorization, undefined);
   requests[0].success({ statusCode: 200, data: {
     source: 'postgres', stores: [{ id: 1 }], serviceModules: [], banners: [],
@@ -37,6 +37,40 @@ test('local catalog only exposes card fields and does not call private cloud rou
   assert.equal(catalog.ayis[0].name, '张阿姨');
   assert.equal(app.globalData.backendStores.length, 1);
   assert.ok(!JSON.stringify([catalog, app.globalData]).includes('private'));
+  assert.equal(await app.loadCatalog(), catalog);
+  assert.equal(requests.length, 1);
+});
+
+test('expired private session clears auth and returns to login once', async () => {
+  const { app, requests, wx } = boot();
+  const redirects = [];
+  wx.showToast = () => {};
+  app.getCurrentPageUrl = () => '/pages/mine/mine';
+  app.redirectToLogin = url => redirects.push(url);
+  const first = app.requestBackend('miniprogram/me');
+  const second = app.requestBackend('miniprogram/me');
+  const assertions = Promise.all([assert.rejects(first, /登录已过期/), assert.rejects(second, /账号状态已变化/)]);
+  for (const request of requests) request.success({ statusCode: 401, data: {} });
+  await assertions;
+  assert.deepEqual(redirects, ['/pages/mine/mine']);
+  assert.equal(app.globalData.authToken, '');
+});
+
+test('uncertain appointment retry reuses its key and confirmed new submission gets a new key', async () => {
+  const { app, requests } = boot();
+  const data = { ayiId: 1, date: '周日' };
+  const first = app.addAppointment(data);
+  const failed = assert.rejects(first);
+  requests[0].fail({ errMsg: 'request:fail timeout' });
+  await failed;
+  const retry = app.addAppointment(data);
+  assert.equal(requests[1].data.requestKey, requests[0].data.requestKey);
+  requests[1].success({ statusCode: 201, data: { id: 1 } });
+  await retry;
+  const next = app.addAppointment(data);
+  assert.notEqual(requests[2].data.requestKey, requests[1].data.requestKey);
+  requests[2].success({ statusCode: 201, data: { id: 2 } });
+  await next;
 });
 
 test('local writes use dedicated routes, reject the wrong role and reload saved records', async () => {
@@ -50,13 +84,13 @@ test('local writes use dedicated routes, reject the wrong role and reload saved 
     assert.equal(wrong.requests.length, 0);
     const { app, requests } = boot('devtools', role);
     const pending = app[method]({ demandId: 7 });
-    assert.equal(requests[0].url, 'http://localhost:5177/api/miniprogram/' + route);
+    assert.equal(requests[0].url, 'http://localhost:5188/api/miniprogram/' + route);
     assert.equal(requests[0].method, 'POST');
     assert.equal(requests[0].header.Authorization, 'Bearer test');
     requests[0].success({ statusCode: 200, data: { id: 1 } });
     await pending;
     const reload = app.loadMyRecords();
-    assert.equal(requests[1].url, 'http://localhost:5177/api/miniprogram/me');
+    assert.equal(requests[1].url, 'http://localhost:5188/api/miniprogram/me');
     const data = role === 'customer' ? { appointments: [], demands: [] } : { profile: null, applications: [] };
     data[field] = field === 'profile' ? { id: 2 } : [{ id: 2 }];
     requests[1].success({ statusCode: 200, data: { ok: true, ...data } });
@@ -78,11 +112,11 @@ test('an older response cannot overwrite another session', async () => {
 test('local demand access travels only in the request header', async () => {
   const { app, requests } = boot();
   const create = app.addDemand({ serviceType: '保洁' });
-  assert.equal(requests[0].url, 'http://localhost:5177/api/miniprogram/demands');
+  assert.equal(requests[0].url, 'http://localhost:5188/api/miniprogram/demands');
   requests[0].success({ statusCode: 200, data: { ok: true, demandId: 7, accessToken: 'sample', demand: { id: 7 } } });
   await create;
   const detail = app.fetchCustomerDemand(7);
-  assert.equal(requests[1].url, 'http://localhost:5177/api/miniprogram/demands/7');
+  assert.equal(requests[1].url, 'http://localhost:5188/api/miniprogram/demands/7');
   assert.equal(requests[1].header['X-Demand-Access-Token'], 'sample');
   requests[1].success({ statusCode: 200, data: { demand: { id: 7 } } });
   assert.equal((await detail).id, 7);
@@ -121,6 +155,16 @@ test('WeChat and phone login never silently replace a selected identity', async 
       assert.equal(app.globalData.authUser.role, role);
     }
   }
+});
+
+test('resumeAfterLogin reLaunches tab target after leaving the login page', () => {
+  const { app, wx } = boot();
+  const calls = [];
+  wx.getStorageSync = (key) => (String(key).includes('miniprogramLoginRedirect') ? '/pages/home/home' : undefined);
+  wx.reLaunch = (options) => calls.push(['reLaunch', options.url]);
+  wx.switchTab = (options) => calls.push(['switchTab', options.url]);
+  app.resumeAfterLogin('/pages/home/home');
+  assert.deepEqual(calls, [['reLaunch', '/pages/home/home']]);
 });
 
 test('public catalog shares overlapping reads and retries after failure', async () => {

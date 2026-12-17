@@ -170,6 +170,11 @@ function defaultAyiNavItems(applications) {
   ];
 }
 
+function fillApplicationCount(value, applications) {
+  const count = Array.isArray(applications) ? applications.length : 0;
+  return String(value || '').replace(/\{count\}/g, String(count));
+}
+
 // Keep inline banner bytes out of the view bridge. Only clean up our own previous-run files.
 const bannerCache = new Map();
 const bannerSession = Date.now().toString(36);
@@ -254,7 +259,7 @@ Page({
       this.refreshCompanyBanners(false);
       return;
     }
-    app.loadBackendData({ force: true }).then(() => {
+    app.loadBackendData().then(() => {
       this.refreshPage();
     });
   },
@@ -406,8 +411,9 @@ Page({
         }));
       const groupedShortcuts = items.filter((item) => item.moduleType === 'shortcut'
         && item.targetValue === CUSTOMER_HOME_GROUPS.shortcuts);
+      // 只有旧版没有分组值的快捷入口才走兜底，避免其他页面的分组串到客户首页。
       const legacyShortcuts = items.filter((item) => item.moduleType === 'shortcut'
-        && item.targetValue !== CUSTOMER_HOME_GROUPS.shortcuts);
+        && !item.targetValue);
       const customerShortcuts = groupedShortcuts.length ? groupedShortcuts : legacyShortcuts;
       const groupedServices = items.filter((item) => item.moduleType === 'service'
         && item.targetValue === CUSTOMER_HOME_GROUPS.services);
@@ -439,11 +445,17 @@ Page({
     const navItems = visibleModules.filter((item) => item.moduleType === 'shortcut'
       && item.targetValue === AYI_HOME_GROUPS.nav);
     const jobConfig = buildAyiRecommendedJobs(jobsModule);
+    const quickEntryList = quickEntries.length ? quickEntries : defaultAyiQuickEntries(this.data.applications);
+    const navItemList = navItems.length ? navItems : defaultAyiNavItems(this.data.applications);
+    const fillCounts = (item) => Object.assign({}, item, {
+      title: fillApplicationCount(item.title, this.data.applications),
+      ...(item.description !== undefined ? { description: fillApplicationCount(item.description, this.data.applications) } : {})
+    });
     this.setData({
       ayiTop: buildAyiTop(topModule),
-      ayiQuickEntries: quickEntries.length ? quickEntries : defaultAyiQuickEntries(this.data.applications),
+      ayiQuickEntries: quickEntryList.map(fillCounts),
       ayiProfilePrompt: buildAyiProfilePrompt(promptModule),
-      ayiNavItems: navItems.length ? navItems : defaultAyiNavItems(this.data.applications),
+      ayiNavItems: navItemList.map(fillCounts),
       ayiRecommendedJobs: jobConfig,
       todayJobs: (this.data.ayiJobSource || []).slice(0, jobConfig.limit)
     });
@@ -544,6 +556,15 @@ Page({
 
   handleServiceCenterTap(event) {
     const item = event.currentTarget.dataset.item || {};
+    if (item.targetType === 'customer_home_overview') {
+      // 概览分区的 targetType 被用作分区标识，自己的跳转目标放在 targetValue JSON 中。
+      const config = parseTargetConfig(item.targetValue);
+      const targetType = config.targetType || 'none';
+      if (targetType !== 'none') {
+        this.navigateByTarget(targetType, config.targetValue || item.title || '');
+      }
+      return;
+    }
     this.navigateByTarget(item.targetType || 'service', item.targetValue || item.title || '');
   },
 

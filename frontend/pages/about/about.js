@@ -85,7 +85,7 @@ Page({
   onShow() {
     const app = getApp();
     this.refreshPage();
-    app.loadBackendData({ force: true }).then(() => {
+    app.loadBackendData().then(() => {
       this.refreshPage();
     });
   },
