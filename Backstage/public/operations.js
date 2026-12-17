@@ -272,7 +272,7 @@ const workbench = (() => {
     const node=dialog;
     node.onclose=()=>{node.remove();if(dialog===node)dialog=null;};
     node.showModal();
-    const key=action==='pay'?crypto.randomUUID():null;
+    const key=['assign','claim','call','sign','pay'].includes(action)?crypto.randomUUID():null;
     node.querySelector('form').onsubmit=async e=>{
       e.preventDefault();
       const submit=e.submitter;

@@ -3734,6 +3734,7 @@ async function refreshCurrentDemandViews(demandId) {
 }
 
 function renderForm(record = null) {
+  delete form.dataset.dispatchRequestKey;
   delete form.dataset.mode;
   delete form.dataset.ayiId;
   currentRecord = record;
@@ -4676,6 +4677,10 @@ form.addEventListener('submit', async (event) => {
   getCurrentFields().forEach(([key]) => {
     payload[key] = normalizeValue(key, pendingImages[key] || formData.get(key));
   });
+  if (currentResource === 'orderDispatches' && !currentRecord) {
+    form.dataset.dispatchRequestKey ||= crypto.randomUUID();
+    payload.requestKey = form.dataset.dispatchRequestKey;
+  }
   if (currentResource === 'accounts' && payload.role) {
     payload.role = normalizeRoleForSave(payload.role);
   }

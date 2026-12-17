@@ -42,9 +42,12 @@ async function exercise(){
   const id=await demand('刘女士','育儿嫂',null);
   assert.ok((await overview(tech)).limited);
   await assert.rejects(change(c,'claim',{id}),{status:403});
-  await change(admin,'assign',{id,target:manager.id});
+  const assign={id,target:manager.id,key:randomUUID()};
+  await Promise.all([change(admin,'assign',assign),change(admin,'assign',assign)]);
   await assert.rejects(change(manager,'assign',{id,target:c.id}),{status:403});
   await change(manager,'assign',{id,target:a.id});
+  await assert.rejects(require('../repositories/demandMatchRepository').listBackstageMatches(id,c),{status:403});
+  await assert.doesNotReject(require('../repositories/demandMatchRepository').listBackstageMatches(id,manager));
   // 验收修复：店长可查看本店跟进，同店其他老师仍不可越权。
   await demandFollowUps.createFollowUp(id,{method:'phone',result:'经理确认需求'},manager);
   assert.equal((await demandFollowUps.listFollowUps(id,manager)).items.length,1);
@@ -53,13 +56,13 @@ async function exercise(){
   await change(a,'call',{id,ayi});
   assert.equal((await db.query('SELECT store_id FROM ayis WHERE id=$1',[ayi])).rows[0].store_id,west);
   const time=new Date().toISOString();
-  const sign={id,time,amount:'8600.50',contract:'YG-2026-001',service:'育儿嫂',target:b.id};
+  const sign={id,time,amount:'8600.50',contract:'YG-2026-001',service:'育儿嫂',target:b.id,key:randomUUID()};
   await assert.rejects(change(a,'sign',sign),{status:403});
-  await change(manager,'sign',sign);
+  await Promise.all([change(manager,'sign',sign),change(manager,'sign',sign)]);
   await assert.rejects(change(admin,'sign',sign),{status:409});
   const pay={id,time,amount:'2600',key:randomUUID(),image:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aKYAAAAASUVORK5CYII='};
-  await change(b,'pay',pay);
-  await assert.rejects(change(b,'pay',pay),{code:'23505'});
+  await Promise.all([change(b,'pay',pay),change(b,'pay',pay)]);
+  await assert.rejects(change(b,'pay',{...pay,amount:'2601'}),{status:409});
   await assert.rejects(change(b,'pay',{...pay,key:randomUUID(),amount:'6000.51'}),{status:409});
   const summary=await overview(b);
   const deal=summary.deals[0];

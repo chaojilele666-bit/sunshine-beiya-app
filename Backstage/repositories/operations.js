@@ -155,6 +155,13 @@ async function change(user,action,p) {
     const d = await one('SELECT * FROM demands WHERE id=$1 FOR UPDATE',[p.id]);
     check(d && within(user,d.current_store_id));
     const owner=d.assigned_operator_id;
+    if (action==='assign') check(leads(user));
+    if (action==='call') check(can(user,'ayis') && (leads(user)||owner===user.id));
+    if (action==='sign' || action==='pay') check(finance(user));
+    const requests=require('./writeRequests');
+    const {key,...input}=p;
+    const request=await requests.reserve(client,user.id,'operations:'+action,key,input);
+    if (request?.resultId) return {ok:true};
     if (action!=='pay' && p.expected!==undefined)
       check((Number(p.expected)||null)===owner,'负责人已变化，请刷新',409);
     let store=d.current_store_id, source=store, target=null, ayi=null, kind;
@@ -216,6 +223,7 @@ async function change(user,action,p) {
     await require('./resourceRepository').writeAudit(client,
       action==='assign'?(target?'assign_operator':'unassign_operator'):'ops_'+action,
       'demands',d.id,null,{kind,target,store,ayi},{...user,name:user.name||user.username});
+    await requests.complete(client,request,d.id);
     return {ok:true};
   });
 }

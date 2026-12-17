@@ -3,6 +3,8 @@ const db = require('../db');
 const ayiAvailabilityRepository = require('./ayiAvailabilityRepository');
 const notificationRepository = require('./notificationRepository');
 const resourceRepository = require('./resourceRepository');
+const accessControl = require('../accessControl');
+const requests = require('./writeRequests');
 
 const DEMAND_STATUSES = new Set(['待处理', '已联系', '匹配中', '已匹配', '已关闭']);
 const OLD_STATUS_MAP = {
@@ -131,9 +133,16 @@ function publicMatchSelect() {
   `;
 }
 
-async function createCustomerDemand(payload, user) {
+async function createCustomerDemand(payload, user, requestKey) {
   const token = createAccessToken();
   return db.transaction(async (client) => {
+    const request = await requests.reserve(client, user.id, 'demand', requestKey, payload);
+    if (request?.resultId) {
+      const { rows: [existing] } = await client.query(
+        'SELECT * FROM demands WHERE id=$1 AND created_by_account_id=$2', [request.resultId, user.id]);
+      if (!existing) throw requests.requestError('已提交的需求记录不存在', 409);
+      return { demand: demandRowToPublic(existing) };
+    }
     const result = await client.query(
       `INSERT INTO demands (
         customer_name, phone, source, service_type, city, address, start_time,
@@ -184,6 +193,7 @@ async function createCustomerDemand(payload, user) {
       pagePath: '/pages/messages/messages',
       dedupeKey: `new-demand:${demand.id}`
     });
+    await requests.complete(client, request, demand.id);
     return {
       demand,
       accessToken: token
@@ -246,6 +256,7 @@ async function decideMatch(matchId, payload, user) {
   }
 
   return db.transaction(async (client) => {
+    await client.query('SELECT id FROM demands WHERE id=$1 FOR UPDATE', [Number(payload.demandId)]);
     await requireCustomerDemand(payload.demandId, payload.accessToken, user, client);
     const beforeResult = await client.query(
       `${publicMatchSelect()}
@@ -262,6 +273,7 @@ async function decideMatch(matchId, payload, user) {
       throw error;
     }
     const beforeStatus = before.match_status || before.status;
+    if (beforeStatus === nextStatus) return matchRowToPublic(before);
     if (beforeStatus !== '已推荐') {
       const error = new Error(`Match already decided: ${beforeStatus}`);
       error.status = 409;
@@ -277,7 +289,7 @@ async function decideMatch(matchId, payload, user) {
     );
 
     if (nextStatus === '客户已确认') {
-      await client.query(`UPDATE demands SET status = '已匹配' WHERE id = $1`, [Number(payload.demandId)]);
+      await client.query(`UPDATE demands SET status = '已匹配' WHERE id = $1 AND status = '匹配中'`, [Number(payload.demandId)]);
     }
 
     const afterJoin = await client.query(
@@ -296,7 +308,9 @@ async function decideMatch(matchId, payload, user) {
   });
 }
 
-async function listBackstageMatches(demandId) {
+async function listBackstageMatches(demandId, user) {
+  const demand = await resourceRepository.findById('demands', demandId);
+  if (!accessControl.canAccessRecord(user, 'demands', demand)) throw requests.requestError('无权查看该需求', 403);
   const result = await db.query(
     `SELECT dm.*, a.name, a.phone, a.service_type
      FROM demand_matches dm
@@ -308,7 +322,7 @@ async function listBackstageMatches(demandId) {
   return result.rows.map(matchRowToBackstage);
 }
 
-async function createBackstageMatch(demandId, payload, actor) {
+async function createBackstageMatch(demandId, payload, actor, user) {
   if (!payload.ayiId) {
     const error = new Error('ayiId is required');
     error.status = 400;
@@ -323,6 +337,8 @@ async function createBackstageMatch(demandId, payload, actor) {
       error.status = 404;
       throw error;
     }
+    const scopedDemand = await resourceRepository.findById('demands', demandId, client);
+    if (!accessControl.canAccessRecord(user, 'demands', scopedDemand)) throw requests.requestError('无权操作该需求', 403);
 
     const ayiResult = await client.query(
       `SELECT * FROM ayis WHERE id = $1 AND status IN ('已认证', 'approved') AND visible IS NOT FALSE`,
@@ -393,8 +409,14 @@ async function createBackstageMatch(demandId, payload, actor) {
   });
 }
 
-async function expireBackstageMatch(matchId, actor) {
+async function expireBackstageMatch(matchId, actor, user) {
   return db.transaction(async (client) => {
+    const { rows: [match] } = await client.query('SELECT demand_id FROM demand_matches WHERE id=$1', [Number(matchId)]);
+    if (match) {
+      await client.query('SELECT id FROM demands WHERE id=$1 FOR UPDATE', [match.demand_id]);
+      const demand = await resourceRepository.findById('demands', match.demand_id, client);
+      if (!accessControl.canAccessRecord(user, 'demands', demand)) throw requests.requestError('无权操作该需求', 403);
+    }
     const beforeResult = await client.query(
       `SELECT dm.*, a.name, a.phone, a.service_type
        FROM demand_matches dm

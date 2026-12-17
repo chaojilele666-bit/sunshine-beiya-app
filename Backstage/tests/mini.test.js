@@ -122,7 +122,11 @@ test('local PostgreSQL and HTTP mini program acceptance', {
     await db.query("UPDATE ayis SET status='已认证', id_card_image='fixture', health_cert_image='fixture' WHERE id=$1", [ayi.id]);
   });
   await t.test('demand history and recommendations are scoped to the creating customer', async () => {
-    demand = await api(post + 'demands', 201, customer, job);
+    const keyed = { ...job, requestKey: randomUUID() };
+    const [first, second] = await Promise.all([api(post + 'demands', 201, customer, keyed), api(post + 'demands', 201, customer, keyed)]);
+    assert.equal(first.demandId, second.demandId);
+    demand = first.accessToken ? first : second;
+    await api(post + 'demands', 409, customer, { ...keyed, city: '上海' });
     const route = post + 'demands/' + demand.demandId;
     const detail = await api(route, 200, customer);
     assert.equal(detail.demand.address, contact.address);
@@ -156,9 +160,9 @@ test('local PostgreSQL and HTTP mini program acceptance', {
     await db.query("UPDATE demands SET status='已匹配' WHERE id=$1", [row.demandId]);
   });
   await t.test('booking comes from the approved profile and persists for the owner and staff', async () => {
-    const row = await api(post + 'appointments', 201, customer, {
-      ...contact, date: '周日', ayiId: ayi.id, ayiName: '伪造', status: '已成交'
-    });
+    const booking = { ...contact, date: '周日', ayiId: ayi.id, requestKey: randomUUID(), ayiName: '伪造', status: '已成交' };
+    const [row, retry] = await Promise.all([api(post + 'appointments', 201, customer, booking), api(post + 'appointments', 201, customer, booking)]);
+    assert.equal(row.id, retry.id);
     assert.equal(row.ayiName, profile.name);
     assert.equal(row.status, '待安排');
     assert.equal((await api(post + 'me', 200, customer)).appointments[0].id, row.id);
@@ -167,7 +171,9 @@ test('local PostgreSQL and HTTP mini program acceptance', {
   });
   await t.test('one application per job, no private address, no application to a closed job', async () => {
     const body = { demandId: demand.demandId, ayiPhone: 'invalid', budget: '伪造' };
-    const saved = await api(post + 'applications', 201, worker, body);
+    const attempts = await Promise.allSettled([api(post + 'applications', 201, worker, body), api(post + 'applications', 201, worker, body)]);
+    assert.equal(attempts.filter((attempt) => attempt.status === 'fulfilled').length, 1);
+    const saved = attempts.find((attempt) => attempt.status === 'fulfilled').value;
     assert.equal(saved.customerAddress, '北京东城区');
     await api(post + 'applications', 409, worker, body);
     await api(post + 'applications', 409, secondWorker, body);
@@ -181,6 +187,28 @@ test('local PostgreSQL and HTTP mini program acceptance', {
     assert.ok(!(await api('miniprogram', 200)).demands.some((d) => d.id === body.demandId));
     const closed = await api(post + 'applications', 409, worker, body);
     assert.match(closed.error, /停止接单/);
+  });
+  await t.test('recommendation confirmation is scoped and replay does not roll back later status', async () => {
+    const item = await api(post + 'demands', 201, customer, job);
+    await db.query("UPDATE demands SET status='匹配中' WHERE id=$1", [item.demandId]);
+    const { rows: [match] } = await db.query(
+      'INSERT INTO demand_matches(demand_id,ayi_id) VALUES ($1,$2) RETURNING id', [item.demandId, ayi.id]);
+    const path = post + 'demand-matches/' + match.id + '/decision';
+    const confirm = { demandId: item.demandId, decision: 'confirm' };
+    await api(path, 403, other, confirm);
+    await api(path, 403, worker, confirm);
+    await Promise.all([api(path, 200, customer, confirm), api(path, 200, customer, confirm)]);
+    assert.equal((await api(post + 'demands/' + item.demandId, 200, customer)).demand.status, '已匹配');
+    await db.query("UPDATE demands SET status='已成交' WHERE id=$1", [item.demandId]);
+    await api(path, 200, customer, confirm);
+    await api(path, 409, customer, { ...confirm, decision: 'reject' });
+    assert.equal((await db.query('SELECT status FROM demands WHERE id=$1', [item.demandId])).rows[0].status, '已成交');
+  });
+  await t.test('manual dispatch retries return the same record', async () => {
+    const payload = { ayiName: '验收阿姨', requestKey: randomUUID() };
+    const [first, retry] = await Promise.all([api('orderDispatches', 201, boss, payload), api('orderDispatches', 201, boss, payload)]);
+    assert.equal(first.id, retry.id);
+    await api('orderDispatches', 409, boss, { ...payload, note: 'changed' });
   });
   await t.test('simulated WeChat code exchange keeps distinct stable accounts for both V020 roles', async (ctx) => {
     const { Readable } = require('node:stream');

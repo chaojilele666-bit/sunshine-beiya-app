@@ -815,7 +815,7 @@ async function handleMiniBusiness(req, res, parts, user) {
     const body = await readBody(req, 32768);
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new mini.MiniError('表单格式有误');
     if (action === 'demands') {
-      const result = await demandMatchRepository.createCustomerDemand(mini.demandInput(user, body), user);
+      const result = await demandMatchRepository.createCustomerDemand(mini.demandInput(user, body), user, body.requestKey);
       return send(res, 201, { ok: true, demandId: result.demand.id, ...result });
     }
     if (action === 'appointments') return send(res, 201, await mini.createAppointment(user, body));
@@ -1176,7 +1176,7 @@ async function handleApi(req, res) {
     try {
       await handleMiniBusiness(req, res, parts, currentUser);
     } catch (error) {
-      if (error instanceof mini.MiniError) {
+      if (error instanceof mini.MiniError || error.safe === true) {
         sendError(res, error.status, error.message);
       } else if (error.code === '23505') {
         sendError(res, 409, '记录已存在，请联系顾问核对');
@@ -1346,13 +1346,13 @@ async function handleApi(req, res) {
         send(res, 200, {
           ok: true,
           demandId: id,
-          matches: await demandMatchRepository.listBackstageMatches(id)
+          matches: await demandMatchRepository.listBackstageMatches(id, currentUser)
         });
         return;
       }
       if (req.method === 'POST') {
         const body = await readBody(req);
-        const match = await demandMatchRepository.createBackstageMatch(id, body, getActor(req, currentUser));
+        const match = await demandMatchRepository.createBackstageMatch(id, body, getActor(req, currentUser), currentUser);
         send(res, 201, { ok: true, match });
         return;
       }
@@ -1401,7 +1401,7 @@ async function handleApi(req, res) {
   if (resource === 'demandMatches' && id && parts[3] === 'expire' && req.method === 'POST') {
     try {
       requireBackstageResource(currentUser, 'demands', req.method);
-      const match = await demandMatchRepository.expireBackstageMatch(id, getActor(req, currentUser));
+      const match = await demandMatchRepository.expireBackstageMatch(id, getActor(req, currentUser), currentUser);
       send(res, 200, { ok: true, match });
     } catch (error) {
       sendApiError(res, error, 'Expire match failed');
@@ -1422,6 +1422,9 @@ async function handleApi(req, res) {
       }
       if (req.method === 'POST') {
         const body = await readBody(req);
+        if (accessControl.dataScope(currentUser).type !== 'all') {
+          return sendError(res, 403, '该派单入口仅支持全局权限账号');
+        }
         const payload = accessControl.scopePayloadForCreate(currentUser, resource, body);
         send(res, 201, await backstageRepository.createDispatch(payload, getActor(req, currentUser)));
         return;
@@ -1466,7 +1469,7 @@ async function handleApi(req, res) {
       }
       send(res, 405, { error: 'Method not allowed' });
     } catch (error) {
-      sendError(res, 400, 'Order dispatch failed', error.message);
+      sendError(res, error.status || 400, error.safe ? error.message : 'Order dispatch failed');
     }
     return;
   }
