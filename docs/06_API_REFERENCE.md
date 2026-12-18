@@ -1,4 +1,4 @@
-# API 参考（V10 本地基准）
+# API 参考（V12 后端 8b42e77）
 
 Base URL：`http://localhost:5177/api`
 
@@ -22,6 +22,15 @@ Base URL：`http://localhost:5177/api`
 | `POST /auth/change-password` | 是 | `currentPassword`, `newPassword`, `confirmPassword` | `ok`, `user` |
 
 微信登录路由已存在，但本地环境未配置 `WECHAT_MINIPROGRAM_APPID` / `WECHAT_MINIPROGRAM_SECRET` 时不可用。
+
+微信和手机号登录均应发送 `role`（`customer` 或 `ayi`）。后端 `8b42e77` 验证微信身份后按 V020 映射选择或创建对应账号。已绑定同一微信另一角色的手机号不会重复写入。前端 `185243f` 校验 `user.role`，不匹配时拒存并尝试注销返回的会话。旧后台 `8f3b437` 可能返回先前绑定的角色。
+
+| 登录异常 | 处理 |
+| --- | --- |
+| 400 `INVALID_MINIPROGRAM_ROLE` | 检查角色值 |
+| 403 `ACCOUNT_DISABLED` | 停用账号不能登录 |
+| 409 `ACCOUNT_MERGE_REQUIRED` | 身份或手机号归属冲突，交由人工核对 |
+| 503 `WECHAT_SCHEMA_OUTDATED` | 账号写入缺列时核查迁移。缺表时另查 V020 是否执行 |
 
 ## 已实现：小程序公共展示
 
@@ -103,7 +112,7 @@ PostgreSQL 正常时 `source=postgres`。数据库异常时当前服务仍可能
 3. 客户侧订单列表、订单详情和订单进度接口尚未实现。
 4. 正式微信账号与客户/阿姨业务资料的完整绑定流程尚未完成；现有微信登录依赖环境配置。
 5. 忘记密码/自助找回密码接口尚未实现。
-6. HTTPS API、正式文件上传、云存储/HTTPS 图片接口尚未实现。
+6. V11 的 HTTPS 入口已部署，V12 云端兼容性和正式上传能力尚待验证。
 7. 线上支付、支付回调、退款、分账、对账接口均未实现，`payStatus` 仅为历史展示字段。
 8. OCR、一键识别、大模型资料提取和需求解析接口未实现。
 

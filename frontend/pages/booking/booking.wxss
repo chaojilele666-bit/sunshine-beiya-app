@@ -1,3 +1,5 @@
+@import "../../utils/schedule.wxss";
+
 .summary {
   display: flex;
   align-items: center;

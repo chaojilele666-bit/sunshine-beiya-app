@@ -17,8 +17,10 @@
       </view>
     </view>
     <button wx:if="{{!isLoggedIn}}" class="ghost-button login-status-button" bindtap="goLogin">去登录</button>
+    <button wx:else class="ghost-button login-status-button" bindtap="logout">退出登录</button>
   </view>
 
+  <view wx:if="{{accountError}}" class="card muted" bindtap="onShow">{{accountError}}</view>
   <view class="message-entry card" bindtap="goMessages">
     <view>
       <view class="message-entry-title">消息中心</view>
@@ -114,7 +116,7 @@
       <view class="muted">联系人：{{item.name}} {{item.phone}}</view>
       <view class="muted">上户时间：{{item.startTime}}</view>
       <view class="muted">地址：{{item.city}} {{item.address}}</view>
-      <view class="note">家庭情况：{{item.familyInfo}}</view>
+      <view wx:if="{{item.familyInfo}}" class="note">家庭情况：{{item.familyInfo}}</view>
       <view class="created">提交时间：{{item.createdAt}}</view>
     </view>
   </view>
@@ -153,7 +155,7 @@
       <view class="muted">地址：{{item.customerAddress}}</view>
       <view class="muted">上户时间：{{item.startTime}}</view>
       <view class="muted">预算：{{item.budget}}</view>
-      <view class="note">家庭情况：{{item.familyInfo}}</view>
+      <view wx:if="{{item.familyInfo}}" class="note">家庭情况：{{item.familyInfo}}</view>
       <view class="created">申请时间：{{item.createdAt}}</view>
     </view>
   </view>

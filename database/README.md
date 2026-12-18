@@ -1,6 +1,8 @@
-# Database README
+# PostgreSQL 早期结构参考
 
-本文档说明当前 V3 分支的 PostgreSQL 数据库结构、迁移历史、业务表关系、审计日志和常用只读 SQL。内容基于以下真实来源核对：
+V12 当前迁移入口见[数据库和迁移](../docs/07_DATABASE_AND_MIGRATIONS.md)。下文保留早期字段与查询说明，使用前请核实现有库结构。
+
+本文档说明历史 V3 分支的 PostgreSQL 数据库结构、迁移历史、业务表关系、审计日志和常用只读 SQL。内容基于以下真实来源核对：
 
 - `database/init/V001__init_core_business_schema.sql` 至 `V009__demand_assignment_followups.sql`
 - `Backstage/server.js`

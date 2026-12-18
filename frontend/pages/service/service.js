@@ -41,7 +41,7 @@ const DEFAULT_AYI_SERVICE_TOP_ACTIONS = [
   {
     id: 'default-ayi-certs',
     title: '实名认证',
-    description: '上传证件资料',
+    description: '查看核验方式',
     targetType: 'ayi_certificates',
     targetValue: ''
   }
@@ -53,7 +53,7 @@ const DEFAULT_AYI_JOB_TOP = {
   title: '今日工作机会',
   description: '按工种、区域、预算筛选合适上户单。',
   profileButtonText: '完善资料',
-  certButtonText: '上传证件'
+  certButtonText: '证件核验'
 };
 
 const DEFAULT_AYI_JOB_LIST_CONFIG = {
@@ -212,7 +212,7 @@ Page({
   onShow() {
     const app = getApp();
     this.refreshPage();
-    app.loadBackendData({ force: true }).then(() => {
+    app.loadBackendData().then(() => {
       this.refreshPage();
     });
   },
@@ -299,8 +299,7 @@ Page({
     this.refreshCustomerActionIcons(customerActions);
     this.refreshAyiTopActionIcons(ayiServiceTopActions);
 
-    const localDemands = app.globalData.demands || [];
-    const merged = this.formatDemandList(localDemands.concat(backendDemands), applications, ayiApplyConfig);
+    const merged = this.formatDemandList(backendDemands, applications, ayiApplyConfig);
     this.setData({
       ayis: sourceAyis,
       allDemands: merged
@@ -510,27 +509,22 @@ Page({
       return;
     }
 
-    wx.showLoading({ title: '提交中' });
-    app.addApplication({
-      demandId: demand.id,
-      serviceType: demand.serviceType,
-      customerAddress: `${demand.city} ${demand.address}`,
-      startTime: demand.startTime,
-      budget: demand.budget,
-      familyInfo: demand.familyInfo,
-      ayiName: profile.name,
-      ayiPhone: profile.phone
-    }).then(() => {
+    if (this.submitting) return;
+    this.submitting = true;
+    wx.showLoading({ title: '提交中', mask: true });
+    app.addApplication({ demandId: demand.id }).then(() => {
       wx.hideLoading();
       wx.showToast({
         title: applyConfig.successMessage,
         icon: 'success'
       });
+      this.submitting = false;
       this.onShow();
-    }).catch(() => {
+    }).catch((error) => {
+      this.submitting = false;
       wx.hideLoading();
       wx.showToast({
-        title: '服务暂时不可用，请稍后重试',
+        title: error.message || '服务暂时不可用，请稍后重试',
         icon: 'none'
       });
     });

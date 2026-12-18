@@ -1,8 +1,8 @@
 # 文档总目录
 
-本目录是当前 V3 分支的文档入口。优先阅读编号文档；旧文档只保留为兼容入口。
+先看[当前状态](01_CURRENT_PROJECT_STATUS.md)，找代码看[目录说明](DOCUMENT_INTRODUCTION.md)，查版本差异看[变更记录](09_CHANGELOG.md)。
 
-## 核心文档
+## 按任务查找
 
 - `DOCUMENT_INTRODUCTION.md`：快速了解项目主要目录和文件职责。
 - `01_CURRENT_PROJECT_STATUS.md`：当前分支、已实现功能、未提交修改、stash、风险和待验证内容。

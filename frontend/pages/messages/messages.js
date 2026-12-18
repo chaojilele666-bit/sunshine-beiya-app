@@ -1,3 +1,5 @@
+const { formatTime } = require('../../utils/time');
+
 const CATEGORY_OPTIONS = [
   { key: '', label: '全部' },
   { key: 'unread', label: '未读' },
@@ -16,14 +18,6 @@ const ALLOWED_PAGES = [
   '/pages/mine/mine',
   '/pages/messages/messages'
 ];
-
-function formatTime(value) {
-  if (!value) return '';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value);
-  const pad = (number) => String(number).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
 
 function typeLabel(type) {
   const value = String(type || '');

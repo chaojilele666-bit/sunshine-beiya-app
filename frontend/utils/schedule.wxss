@@ -1,0 +1,20 @@
+.schedule-row {
+  display: flex;
+  gap: 16rpx;
+  margin: 14rpx 0;
+}
+.schedule-row picker, .schedule-row > .schedule-choice {
+  flex: 1;
+}
+.schedule-choice {
+  background: #edf8f4;
+  color: #136c59;
+  border-radius: 14rpx;
+  text-align: center;
+  line-height: 84rpx;
+  font-size: 27rpx;
+}
+.schedule-choice.inactive { color: #687580; background: #f4f6f7; }
+.schedule-choice.chosen { background: #187961; color: white; }
+.schedule-help { color: #64727b; font-size: 24rpx; line-height: 46rpx; }
+.schedule-help text { float: right; color: #136c59; padding: 0 8rpx; }

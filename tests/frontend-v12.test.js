@@ -1,0 +1,193 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const filename = require.resolve('../frontend/app.js');
+function boot(platform = 'devtools', role = 'customer') {
+  const requests = [], storage = new Map();
+  let app;
+  const wx = {
+    getAccountInfoSync: () => ({ miniProgram: { envVersion: 'develop' } }),
+    getDeviceInfo: () => ({ platform }),
+    getStorageSync: k => storage.get(k),
+    setStorageSync: (k, v) => storage.set(k, v),
+    removeStorageSync: k => storage.delete(k), removeTabBarBadge: () => {},
+    request: options => requests.push(options)
+  };
+  vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
+    wx, require: require('node:module').createRequire(filename), App: value => { app = value; }
+  });
+  Object.assign(app.globalData, { authToken: 'test', role, authUser: { id: 1, role } });
+  app.requestNotificationSubscriptions = () => {};
+  return { app, requests, wx };
+}
+
+test('local catalog only exposes card fields and does not call private cloud routes', async () => {
+  const { app, requests } = boot();
+  const pending = app.loadCatalog();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, 'http://localhost:5188/api/miniprogram');
+  assert.equal(requests[0].header.Authorization, undefined);
+  requests[0].success({ statusCode: 200, data: {
+    source: 'postgres', stores: [{ id: 1 }], serviceModules: [], banners: [],
+    ayis: [{ id: 2, name: '张某', phone: 'private' }],
+    demands: [{ id: 3, phone: 'private', address: 'private', followNote: 'private' }]
+  } });
+  const catalog = await pending;
+  assert.equal(catalog.ayis[0].name, '张阿姨');
+  assert.equal(app.globalData.backendStores.length, 1);
+  assert.ok(!JSON.stringify([catalog, app.globalData]).includes('private'));
+  assert.equal(await app.loadCatalog(), catalog);
+  assert.equal(requests.length, 1);
+});
+
+test('expired private session clears auth and returns to login once', async () => {
+  const { app, requests, wx } = boot();
+  const redirects = [];
+  wx.showToast = () => {};
+  app.getCurrentPageUrl = () => '/pages/mine/mine';
+  app.redirectToLogin = url => redirects.push(url);
+  const first = app.requestBackend('miniprogram/me');
+  const second = app.requestBackend('miniprogram/me');
+  const assertions = Promise.all([assert.rejects(first, /登录已过期/), assert.rejects(second, /账号状态已变化/)]);
+  for (const request of requests) request.success({ statusCode: 401, data: {} });
+  await assertions;
+  assert.deepEqual(redirects, ['/pages/mine/mine']);
+  assert.equal(app.globalData.authToken, '');
+});
+
+test('uncertain appointment retry reuses its key and confirmed new submission gets a new key', async () => {
+  const { app, requests } = boot();
+  const data = { ayiId: 1, date: '周日' };
+  const first = app.addAppointment(data);
+  const failed = assert.rejects(first);
+  requests[0].fail({ errMsg: 'request:fail timeout' });
+  await failed;
+  const retry = app.addAppointment(data);
+  assert.equal(requests[1].data.requestKey, requests[0].data.requestKey);
+  requests[1].success({ statusCode: 201, data: { id: 1 } });
+  await retry;
+  const next = app.addAppointment(data);
+  assert.notEqual(requests[2].data.requestKey, requests[1].data.requestKey);
+  requests[2].success({ statusCode: 201, data: { id: 2 } });
+  await next;
+});
+
+test('local writes use dedicated routes, reject the wrong role and reload saved records', async () => {
+  for (const [role, method, route, field] of [
+    ['customer', 'addAppointment', 'appointments', 'appointments'],
+    ['ayi', 'saveAyiProfile', 'ayi-profile', 'profile'],
+    ['ayi', 'addApplication', 'applications', 'applications']
+  ]) {
+    const wrong = boot('devtools', role === 'ayi' ? 'customer' : 'ayi');
+    await assert.rejects(wrong.app[method]({}), /身份/);
+    assert.equal(wrong.requests.length, 0);
+    const { app, requests } = boot('devtools', role);
+    const pending = app[method]({ demandId: 7 });
+    assert.equal(requests[0].url, 'http://localhost:5188/api/miniprogram/' + route);
+    assert.equal(requests[0].method, 'POST');
+    assert.equal(requests[0].header.Authorization, 'Bearer test');
+    requests[0].success({ statusCode: 200, data: { id: 1 } });
+    await pending;
+    const reload = app.loadMyRecords();
+    assert.equal(requests[1].url, 'http://localhost:5188/api/miniprogram/me');
+    const data = role === 'customer' ? { appointments: [], demands: [] } : { profile: null, applications: [] };
+    data[field] = field === 'profile' ? { id: 2 } : [{ id: 2 }];
+    requests[1].success({ statusCode: 200, data: { ok: true, ...data } });
+    await reload;
+    assert.equal(app.globalData.accountError, '');
+    assert.equal(field === 'profile' ? app.globalData.ayiProfile.id : app.globalData[field][0].id, 2);
+  }
+});
+
+test('an older response cannot overwrite another session', async () => {
+  const { app, requests } = boot();
+  const read = app.loadMyRecords();
+  app.globalData.authToken = 'other';
+  requests[0].success({ statusCode: 200, data: { ok: true, appointments: [{ id: 4 }], demands: [] } });
+  await read;
+  assert.equal(app.globalData.appointments.length, 0);
+});
+
+test('local demand access travels only in the request header', async () => {
+  const { app, requests } = boot();
+  const create = app.addDemand({ serviceType: '保洁' });
+  assert.equal(requests[0].url, 'http://localhost:5188/api/miniprogram/demands');
+  requests[0].success({ statusCode: 200, data: { ok: true, demandId: 7, accessToken: 'sample', demand: { id: 7 } } });
+  await create;
+  const detail = app.fetchCustomerDemand(7);
+  assert.equal(requests[1].url, 'http://localhost:5188/api/miniprogram/demands/7');
+  assert.equal(requests[1].header['X-Demand-Access-Token'], 'sample');
+  requests[1].success({ statusCode: 200, data: { demand: { id: 7 } } });
+  assert.equal((await detail).id, 7);
+});
+
+test('device targets HTTPS and requires server confirmation', async () => {
+  const { app, requests } = boot('ios');
+  const pending = app.addAppointment({});
+  assert.equal(requests[0].url, 'https://api.ygbyservice.com/api/miniprogram/appointments');
+  requests[0].success({ statusCode: 200, data: { ok: true } });
+  await assert.rejects(pending, /确认/);
+  assert.equal(app.globalData.appointments.length, 0);
+});
+
+test('WeChat and phone login never silently replace a selected identity', async () => {
+  for (const method of ['loginWithWechat', 'loginWithWechatPhone']) {
+    for (const role of ['ayi', 'customer']) {
+      const { app, requests } = boot('devtools', role);
+      app.clearAuth();
+      app.ensureWechatLogin = async () => 'fake';
+      const attempt = app[method]('phone');
+      await Promise.resolve();
+      assert.equal(requests[0].data.role, role);
+      const other = role === 'ayi' ? 'customer' : 'ayi';
+      requests[0].success({statusCode: 200, data: {token: 'discard', user: {id: 3, role: other}}});
+      await assert.rejects(attempt, role === 'ayi' ? /已绑定客户/ : /已绑定阿姨/);
+      assert.equal(app.globalData.role, role);
+      assert.equal(app.globalData.authToken, '');
+      assert.equal(app.globalData.authUser, null);
+      assert.match(requests[1].url, /auth\/logout$/);
+      assert.equal(requests[1].header.Authorization, 'Bearer discard');
+      const retry = app[method]('phone');
+      await Promise.resolve();
+      requests[2].success({statusCode: 200, data: {token: 'valid', user: {id: 4, role}}});
+      await retry;
+      assert.equal(app.globalData.authUser.role, role);
+    }
+  }
+});
+
+test('resumeAfterLogin reLaunches tab target after leaving the login page', () => {
+  const { app, wx } = boot();
+  const calls = [];
+  wx.getStorageSync = (key) => (String(key).includes('miniprogramLoginRedirect') ? '/pages/home/home' : undefined);
+  wx.reLaunch = (options) => calls.push(['reLaunch', options.url]);
+  wx.switchTab = (options) => calls.push(['switchTab', options.url]);
+  app.resumeAfterLogin('/pages/home/home');
+  assert.deepEqual(calls, [['reLaunch', '/pages/home/home']]);
+});
+
+test('public catalog shares overlapping reads and retries after failure', async () => {
+  const { app, requests } = boot();
+  const first = app.loadCatalog();
+  assert.equal(app.loadCatalog({ force: true }), first);
+  assert.equal(requests.length, 1);
+  requests[0].fail({ errMsg: 'request:fail timeout' });
+  assert.equal(await first, null);
+  const retry = app.loadCatalog({ force: true });
+  assert.match(requests[1].url, /miniprogram\?_=/);
+  const data = { source: 'postgres', ayis: [], demands: [], stores: [], serviceModules: [], banners: [] };
+  requests[1].success({ statusCode: 200, data });
+  await retry;
+  assert.equal(app.globalData.backendReady, true);
+  assert.equal(app.catalogRequest, null);
+});
+
+test('Beijing display handles offsets and midnight without editing the API record', () => {
+  const { displayRecord, formatTime } = require('../frontend/utils/time');
+  const row = Object.freeze({ id: 1, createdAt: '2026-12-15T16:05:00.000Z' });
+  assert.deepEqual(displayRecord(row), { id: 1, createdAt: '2026-12-16 00:05' });
+  assert.equal(formatTime('2026-12-16T09:05:00+08:00'), '2026-12-16 09:05');
+  assert.equal(formatTime('2026-12-16 09:05'), '2026-12-16 09:05');
+  assert.equal(formatTime(null), '');
+});

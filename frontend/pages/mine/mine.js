@@ -1,3 +1,5 @@
+const { displayRecord } = require('../../utils/time');
+
 const DEFAULT_COMPANY_PROFILE = {
   companyLogo: '',
   customerServicePhone: ''
@@ -223,7 +225,7 @@ Page({
   onShow() {
     const app = getApp();
     this.refreshPage();
-    app.loadBackendData({ force: true }).then(() => {
+    app.loadBackendData().then(() => {
       this.refreshPage();
     });
   },
@@ -233,7 +235,7 @@ Page({
     const role = app.globalData.role || '';
     const modules = app.globalData.serviceModules || [];
     const companyProfile = Object.assign({}, DEFAULT_COMPANY_PROFILE, app.globalData.companyProfile || {});
-    const authUser = app.globalData.authUser || wx.getStorageSync('miniprogramAuthUser') || null;
+    const authUser = app.globalData.authUser || null;
     const profile = app.globalData.ayiProfile;
     const applications = app.globalData.applications || [];
     const appointments = app.globalData.appointments || [];
@@ -272,23 +274,21 @@ Page({
       ayiReviewConfig,
       ayiApplicationSection: buildSection(findHighlight(modules, 'ayi_mine_orders_applications'), DEFAULT_SECTION.applications),
       ayiTip: buildTip(findHighlight(modules, 'ayi_mine_tip_banner'), DEFAULT_AYI_TIP),
-      applications,
+      applications: applications.map(displayRecord),
       companyProfile,
       noApplications: applications.length === 0,
-      appointments,
+      appointments: appointments.map(displayRecord),
       noAppointments: appointments.length === 0,
-      demands: localDemands,
+      demands: localDemands.map(displayRecord),
       noDemands: localDemands.length === 0,
-      isLoggedIn: Boolean(app.globalData.authToken || wx.getStorageSync('miniprogramAuthToken')),
+      isLoggedIn: app.isLoggedIn(),
+      accountError: app.globalData.accountError,
       authUser,
       displayLogo: ''
     });
     this.refreshShortcutIcons(customerShortcuts, 'customerShortcuts');
     this.refreshShortcutIcons(ayiShortcuts, 'ayiShortcuts');
     this.refreshLogo(companyProfile.companyLogo);
-    if (role === 'customer') {
-      this.loadCustomerDemands();
-    }
     this.refreshUnreadCount();
   },
 
@@ -325,25 +325,13 @@ Page({
       });
   },
 
-  loadCustomerDemands() {
+  logout() {
     const app = getApp();
-    const accessList = app.getStoredCustomerDemandAccessList();
-    if (!accessList.length) {
-      this.setData({
-        demands: [],
-        noDemands: true
-      });
-      return;
-    }
-
-    Promise.all(accessList.map((item) => (
-      app.fetchCustomerDemand(item.demandId, item.accessToken).catch(() => null)
-    ))).then((list) => {
-      const demands = list.filter(Boolean);
-      this.setData({
-        demands,
-        noDemands: demands.length === 0
-      });
+    wx.showLoading({ title: '正在退出', mask: true });
+    app.logout().then(() => {
+      wx.hideLoading();
+      this.refreshPage();
+      wx.reLaunch({ url: '/pages/home/home' });
     });
   },
 

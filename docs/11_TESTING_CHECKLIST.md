@@ -28,12 +28,20 @@ docker run --rm -v ${PWD}:/work -w /work node:22-alpine node --check frontend/pa
 git diff --check
 ```
 
+在仓库根目录执行前端回归（Node.js 22）：
+
+```powershell
+node --test tests/frontend-v12.test.js tests/home-banners.test.js tests/schedule.test.js
+```
+
+后台测试先安装依赖，通过环境变量 `MINI_TEST_DATABASE_URL` 指向有建库权限的隔离本地测试实例，再运行 `npm --prefix Backstage test`。未设置时集成测试会跳过，不能记为通过。
+
 ## API 冒烟测试
 
 - `GET /api/health/database`
 - `GET /api/miniprogram`
-- `GET /api/serviceModules`
-- `GET /api/stores`
+- 公开目录应返回 200，检查 `GET /api/service-categories`、`GET /api/service-items`、`GET /api/service-catalog`。
+- `GET /api/serviceModules`、`GET /api/stores` 需后台登录，分别验证匿名拒绝和授权访问。
 - `POST /api/auth/login`
 - 登录后访问受保护资源。
 
@@ -63,6 +71,13 @@ git diff --check
 - 工作列表正常。
 - 申请接单可用。
 - 资料和证件页面可打开。
+
+## 双身份专项回归
+
+- 客户创建测试需求和预约。后台处理后重新打开「我的」，核对状态、未读数、消息和历史记录。
+- 角色不符时不跳转、不覆盖身份。后台支持双身份后，同一微信切到阿姨，验证只显示该角色的资料、申请和消息。
+- 提交测试申请，验证后台和小程序回显。切回客户核对原记录。检查重复登录、并发开通、跨账号读写和消息标记。
+- 单独记录模拟凭证、本地测试号、正式账号真机结果。真机启用域名校验，用隔离测试数据。
 
 ## 安全检查
 

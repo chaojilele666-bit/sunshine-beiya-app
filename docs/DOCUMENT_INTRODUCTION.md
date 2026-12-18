@@ -1,8 +1,13 @@
-# Document Introduction
+# 项目目录与文件职责（V12）
 
 本文用于快速了解项目主要目录和文件职责。它不是启动教程，也不替代 API、数据库或测试文档。
 
+[文档索引](00_DOCUMENTATION_INDEX.md) · [版本记录](09_CHANGELOG.md) · [当前状态](01_CURRENT_PROJECT_STATUS.md)
+
 ## 根目录主要文件
+
+- `tests/frontend-v12.test.js` 覆盖请求、角色、个人数据与会话隔离。`tests/home-banners.test.js` 检查轮播缓存、顺序和传输量。
+- `Backstage/tests/mini.test.js` 在独立测试数据库运行小程序接口集成测试。具体条件见[测试清单](11_TESTING_CHECKLIST.md)。
 
 - `README.md`：项目总入口，说明当前定位、启动方式和文档入口。修改它只影响项目说明，属于文档。
 - `AGENTS.md`：约束协作、提交、安全和工程规则。修改它会影响后续 agent 工作方式，属于文档和工程规范。
@@ -27,7 +32,32 @@
 - `Backstage/data.json`：旧 MVP 本地演示数据和兜底数据。修改它会影响本地兜底展示，不应替代 PostgreSQL 主数据，属于后台兼容数据。
 - `Backstage/package.json` 和 `Backstage/package-lock.json`：后台依赖和脚本定义。修改它们会影响安装、运行和安全审计，属于后台工程配置。
 
+### 后台功能定位
+
+以下文件均在 `Backstage/repositories/` 下。先在 `server.js` 查路由，再检查权限和对应查询。
+
+| 功能 | 文件 |
+| --- | --- |
+| 会话、微信登录与绑定 | `authRepository.js`、`miniprogramAuthRepository.js` |
+| 小程序个人记录、预约、档案、申请 | `miniBusinessRepository.js` |
+| 后台资源与公共展示 | `backstageRepository.js`、`resourceRepository.js` |
+| 公司资料与服务目录 | `companyProfileRepository.js`、`serviceCatalogRepository.js` |
+| 推荐、需求跟进与阿姨可用性 | `demandMatchRepository.js`、`demandFollowUpRepository.js`、`ayiAvailabilityRepository.js` |
+| 通知查询和状态 | `notificationRepository.js` |
+
 ## frontend 微信小程序
+
+页面清单以 `frontend/app.json` 为准。每个页面目录内的 JS 处理逻辑，WXML 定义结构，WXSS 管理样式，JSON 负责页面配置。
+
+- `frontend/utils/schedule.js` 和 `schedule.wxss` 管理需求、预约日期与时间交互。`tests/schedule.test.js` 验证表单提交和时间边界。
+- `frontend/utils/time.js`：把带时区的提交、申请和消息时间转换为北京时间，仅修改展示副本。
+- `frontend/config/network.js`：选择本地或 HTTPS 地址并解析图片 URL。
+- `frontend/sitemap.json`：小程序页面索引规则。
+- `frontend/pages/login/`：微信登录、手机号授权及登录后回跳。角色校验在 `frontend/app.js`。
+- `frontend/pages/messages/`：消息列表和已读操作。
+- `frontend/pages/about/`：公司介绍。
+- `frontend/pages/ayi-profile/`：阿姨资料填写与保存。
+- `frontend/pages/ayi-certs/`：证件页面，上传入口受后台能力开关控制。
 
 - `frontend/README.md`：小程序结构、客户端和阿姨端说明。修改它只影响小程序文档，属于文档。
 - `frontend/app.js`：小程序全局数据、后台数据拉取、图片本地转换和公共方法。修改它会影响客户端、阿姨端和所有页面的数据来源，属于小程序公共逻辑。
@@ -45,7 +75,7 @@
 - `frontend/pages/ayi-detail/`：阿姨详情页。修改它会影响阿姨档案、技能、介绍和预约入口，属于客户端和阿姨端可查看内容。
 - `frontend/pages/mine/`：我的页面，按身份展示客户或阿姨入口。修改它会影响个人入口、需求、预约、接单和身份切换，属于客户端和阿姨端。
 - `frontend/pages/my-applications/`：阿姨接单申请记录页面。修改它会影响阿姨查看申请状态，属于阿姨端。
-- `frontend/data/`：小程序本地兜底数据。修改它会影响后台不可用时的展示，不应放真实敏感数据，属于小程序兜底数据。
+- `frontend/data/`：历史样例数据。验证业务是否成功以接口响应和当前账号回读为准。
 - `frontend/assets/`：小程序本地图片和图标资源。修改它会影响页面视觉，不应放真实证件照或敏感图片，属于小程序静态资源。
 
 ## database 数据库迁移
@@ -59,19 +89,22 @@
 - `database/init/V005__demand_matches.sql`：客户需求推荐匹配表和访问 token 字段。修改它会影响 V3.1 需求匹配闭环，属于数据库。
 - `database/init/V006__service_center_fields.sql`：服务中心字段扩展。修改它会影响首页服务中心后台配置能力，属于数据库。
 
+- V007–V012 涵盖公司信息、快捷入口、需求跟进、阿姨偏好及面试。
+- V013–V019 涵盖微信绑定、通知、后台权限、统计与申请归属。详见[迁移说明](07_DATABASE_AND_MIGRATIONS.md)。V020 在后端分支加入 `miniprogram_wechat_roles`，验证范围见[当前状态](01_CURRENT_PROJECT_STATUS.md)。
+
 ## docs 各文档
 
 - `docs/00_DOCUMENTATION_INDEX.md`：文档总目录。修改它会影响读者查找文档的入口，属于文档。
 - `docs/DOCUMENT_INTRODUCTION.md`：当前文件，用于快速了解项目主要目录和文件职责。修改它会影响项目结构说明，属于文档。
-- `docs/01_CURRENT_PROJECT_STATUS.md`：当前分支、已实现功能、未提交修改和风险。修改它会影响项目状态判断，属于文档。
+- `docs/01_CURRENT_PROJECT_STATUS.md`：分支基线、本地验证、云端差异和风险。修改它会影响项目状态判断，属于文档。
 - `docs/02_SYSTEM_ARCHITECTURE.md`：小程序、后台、数据库、图片和数据流架构。修改它会影响架构理解，属于文档。
 - `docs/03_LOCAL_DEVELOPMENT_GUIDE.md`：本地 Docker、后台和微信开发者工具启动说明。修改它会影响开发环境搭建，属于文档。
 - `docs/04_ADMIN_BACKEND_GUIDE.md`：后台页面、hash 路由和管理模块说明。修改它会影响后台操作理解，属于文档。
 - `docs/05_MINIPROGRAM_GUIDE.md`：客户端和阿姨端小程序说明。修改它会影响小程序功能理解，属于文档。
 - `docs/06_API_REFERENCE.md`：当前后台和小程序 API 说明。修改它会影响接口调用参考，属于文档。
-- `docs/07_DATABASE_AND_MIGRATIONS.md`：数据库表和 V001 到 V006 迁移说明。修改它会影响数据库维护参考，属于文档。
+- `docs/07_DATABASE_AND_MIGRATIONS.md`：数据库表和 V001 到 V020 迁移说明。修改它会影响数据库维护参考，属于文档。
 - `docs/08_AUTH_AND_PERMISSIONS.md`：管理端、运营端和内部角色权限说明。修改它会影响权限理解，属于文档。
-- `docs/09_CHANGELOG.md`：V2、V3、V3.1 等开发历史。修改它会影响版本追踪，属于文档。
+- `docs/09_CHANGELOG.md`：历史版本及 V12 变更。修改它会影响版本追踪，属于文档。
 - `docs/10_ROADMAP.md`：正式微信登录、订单闭环、服务器和智能能力计划。修改它会影响后续规划，属于文档。
 - `docs/11_TESTING_CHECKLIST.md`：自动检查和人工验收清单。修改它会影响测试执行参考，属于文档。
 - `docs/API_POSTGRES.md`：旧 API 文档兼容入口，当前应指向 `06_API_REFERENCE.md`。修改它会影响旧链接读者，属于文档。
@@ -83,7 +116,7 @@
 
 - 修改后台 API：通常涉及 `Backstage/server.js`、`Backstage/repositories/`、必要时更新 `docs/06_API_REFERENCE.md`。影响后台和小程序接口。
 - 修改后台页面：通常涉及 `Backstage/public/app.js`、`Backstage/public/index.html`、`Backstage/public/styles.css`。影响管理端和运营端页面。
-- 修改登录和权限：通常涉及 `Backstage/accessControl.js`、认证相关 repository、`database/init/V003__auth_and_permissions.sql` 和 `docs/08_AUTH_AND_PERMISSIONS.md`。影响后台安全和角色访问。
+- 修改登录和权限时，同步检查 `frontend/app.js`、登录页、`Backstage/accessControl.js` 和认证模块。结构变更追加迁移，更新 06、07、08、09 和 11。
 - 修改客户需求匹配：通常涉及 `Backstage/repositories/demandMatchRepository.js`、`Backstage/server.js`、`frontend/pages/demand-detail/`、`database/init/V005__demand_matches.sql`。影响 V3.1 客户需求推荐闭环。
 - 修改门店列表或详情：通常涉及 `frontend/pages/stores/`、`frontend/pages/store-detail/`、`Backstage/public/app.js` 和门店 repository。影响客户端和阿姨端共用门店体验。
 - 修改首页公司展示或服务中心：通常涉及 `frontend/pages/home/`、`frontend/app.js`、后台 `banners` 或 `serviceModules` 数据。影响客户端首页，阿姨端需单独确认是否受影响。

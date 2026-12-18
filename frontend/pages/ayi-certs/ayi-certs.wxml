@@ -1,32 +1,28 @@
 <view class="page certs-page">
-  <view class="tip card">
-    <view class="tip-title">上传审核材料</view>
-    <view class="muted">第一版先保存在当前会话中，后续接后台后可上传审核。</view>
+  <view wx:if="{{loading}}" class="tip card">正在读取核验方式…</view>
+  <view wx:elif="{{!enabled}}" class="tip card">
+    <view class="tip-title">到店核验证件</view>
+    <view class="muted">请选择附近门店，先与顾问确认要携带的身份证、健康证或技能证书。此页面当前不收集证件图片。</view>
+    <button class="primary-button submit" bindtap="goStores">联系门店</button>
   </view>
-
-  <view class="cert card">
-    <view>
-      <view class="cert-title">身份证</view>
-      <view class="muted">{{idCardText}}</view>
+  <view wx:elif="{{!ready}}" class="tip card">
+    <view class="tip-title">请先完善个人资料</view>
+    <view class="muted">保存档案后再提交核验材料。</view>
+    <button class="primary-button submit" bindtap="goProfile">完善资料</button>
+  </view>
+  <block wx:else>
+    <view class="tip card">
+      <view class="tip-title">提交审核材料</view>
+      <view class="muted">仅选择本次需要核验的证件。每张不超过 1 MB，支持 JPG 和 PNG。提交后档案会重新进入审核。</view>
     </view>
-    <button class="ghost-button cert-button" bindtap="chooseCert" data-type="idCard">选择</button>
-  </view>
-
-  <view class="cert card">
-    <view>
-      <view class="cert-title">健康证</view>
-      <view class="muted">{{healthCertText}}</view>
+    <view wx:for="{{types}}" wx:key="key" class="cert card">
+      <view>
+        <view class="cert-title">{{item.label}}</view>
+        <view class="muted">{{selected[item.key] ? '已选择，尚未提交' : item.purpose}}</view>
+      </view>
+      <button class="ghost-button cert-button" bindtap="chooseCert" data-type="{{item.key}}" disabled="{{sending}}">{{selected[item.key] ? '重选' : '选择'}}</button>
     </view>
-    <button class="ghost-button cert-button" bindtap="chooseCert" data-type="healthCert">选择</button>
-  </view>
-
-  <view class="cert card">
-    <view>
-      <view class="cert-title">技能证书</view>
-      <view class="muted">{{skillCertText}}</view>
-    </view>
-    <button class="ghost-button cert-button" bindtap="chooseCert" data-type="skillCert">选择</button>
-  </view>
-
-  <button class="primary-button submit" bindtap="saveCerts">保存证件</button>
+    <button class="primary-button submit" bindtap="saveCerts" loading="{{sending}}" disabled="{{sending}}">提交核验</button>
+    <button class="ghost-button submit" bindtap="goStores">联系门店线下核验</button>
+  </block>
 </view>

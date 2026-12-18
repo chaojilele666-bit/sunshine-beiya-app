@@ -1,10 +1,12 @@
+const { displayRecord } = require('../../utils/time');
+
 Page({
   data: {
     applications: [],
     noApplications: true
   },
 
-  onShow() {
+  async onShow() {
     const app = getApp();
     if (!app.isLoggedIn()) {
       app.requireLogin().catch(() => {});
@@ -14,9 +16,11 @@ Page({
       });
       return;
     }
+    await app.loadMyRecords();
     const applications = app.globalData.applications || [];
     this.setData({
-      applications,
+      applications: applications.map(displayRecord),
+      accountError: app.globalData.accountError,
       noApplications: applications.length === 0
     });
   },

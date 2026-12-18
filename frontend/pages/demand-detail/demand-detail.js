@@ -1,3 +1,5 @@
+const { displayRecord } = require('../../utils/time');
+
 Page({
   data: {
     demandId: '',
@@ -25,10 +27,10 @@ Page({
 
   loadDemand() {
     const { demandId, accessToken } = this.data;
-    if (!demandId || !accessToken) {
+    if (!demandId || (!accessToken && !getApp().isLoggedIn())) {
       this.setData({
         loading: false,
-        error: '没有找到这条需求的访问凭证'
+        error: '请先登录提交需求的客户账号'
       });
       return;
     }
@@ -45,7 +47,7 @@ Page({
         })
       }));
       this.setData({
-        demand,
+        demand: displayRecord(demand),
         matches: formattedMatches,
         noMatches: formattedMatches.length === 0,
         loading: false

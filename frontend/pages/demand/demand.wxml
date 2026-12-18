@@ -29,7 +29,18 @@
     </view>
     <view class="field">
       <view class="label">期望上户时间</view>
-      <input placeholder="例如 本周末 / 6月初" value="{{form.startTime}}" bindinput="updateField" data-field="startTime" />
+      <view class="schedule-row">
+        <picker mode="date" start="{{today}}" value="{{day || today}}" data-part="day" bindchange="chooseSchedule">
+          <view class="schedule-choice">{{day || '选择日期'}} ▾</view>
+        </picker>
+        <picker mode="time" disabled="{{!day}}" value="{{clock || '09:00'}}" data-part="clock" bindchange="chooseSchedule">
+          <view class="schedule-choice {{!day ? 'inactive' : ''}}">{{clock || '时间可选'}} ▾</view>
+        </picker>
+      </view>
+      <view class="schedule-row">
+        <view wx:for="{{['尽快上户', '时间可协商']}}" wx:key="*this" class="schedule-choice {{flexible === item ? 'chosen' : ''}}" data-part="flexible" data-label="{{item}}" bindtap="chooseSchedule">{{item}}</view>
+      </view>
+      <view class="schedule-help">北京时间 · {{flexible || (clock ? '已选具体时间' : '未选时刻由顾问联系确认')}}<text wx:if="{{day || flexible}}" data-part="reset" bindtap="chooseSchedule">重选</text></view>
     </view>
     <view class="field">
       <view class="label">预算范围</view>
