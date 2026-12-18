@@ -1,0 +1,9 @@
+*
+!Backstage/
+!Backstage/**
+Backstage/.env*
+Backstage/node_modules/
+Backstage/public/uploads/
+Backstage/data.json
+Backstage/test-assets/
+Backstage/tests/

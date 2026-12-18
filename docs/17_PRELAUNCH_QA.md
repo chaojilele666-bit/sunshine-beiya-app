@@ -175,3 +175,14 @@ V023 仅只读预览，匹配服务配置 15、16 和门店 12，现有外键未
 独立分支以 #7 的 `05d2ef3` 和 #8 的 `fbbdf63` 为父提交。保留后台 V030、既有发布门禁及小程序首页轮播缓存、身份校验、目录缓存和经营时间显示。原 PR 未合并。
 
 本地语法检查及前后端 32 项测试通过，数据库测试只创建一次性库。GitHub Actions 在发布分支推送时运行，使用 Node 22、锁定依赖和独立 PostgreSQL 16。验收库、原库和生产环境未变更。本轮不新增部署脚本，生产门禁仍需按下文逐项确认。
+
+## V13 Docker 部署与回退
+
+首次推送的 GitHub Actions 运行 `50208649334` 已成功；之前查询时运行尚未列出。脚本在本地隔离 Docker 网络完成镜像构建、从 V029 快照恢复、校验备份、V030 事务迁移、双接口健康检查、停止候选和恢复到新库。演练不经过生产代理。
+
+1. 在腾讯云主机确认现有 Caddy 配置、证书目录、原后台、上传目录、`/form/` 路由和采集服务的独立备份。构建 `docker build -t ygby:<提交号> .`，记录镜像摘要。沿用已有数据库内网连接。数据库容器不发布 5432，腾讯云安全组禁止公网入站 5432；验证后再放行。候选端口只绑定回环地址。
+2. 在仓库外以受限权限维护环境文件，由 `RELEASE_ENV_FILE` 引用。设置数据库连接、微信凭据和 HTTPS `PUBLIC_ORIGIN`，确认旧后台和迁移结构兼容。用 `RELEASE_DB_CONTAINER`、`RELEASE_DATABASE`、`RELEASE_DB_USER` 指定目标，执行 `sh deploy/backup.sh /受限目录/新备份.dump`。在独立目标恢复验证。生产迁移需单独审批，逐项核对缺失迁移并在维护窗口事务执行；`migrate-v030.sh` 只接受演练库名。
+3. 指定 `RELEASE_IMAGE`、新容器名 `RELEASE_CONTAINER`、私有网络 `RELEASE_NETWORK`、宿主上传绝对路径 `RELEASE_UPLOADS` 和未用的回环端口 `RELEASE_PORT`，再运行 `sh deploy/candidate.sh`。核对非 root 容器可访问上传目录。候选检查失败会停止，原代理仍指向旧服务。通过后人工只切换原后台对应 upstream，保留 Caddy HTTPS 和 `/form/` 匹配顺序；若 Caddy 在容器内，须确认其通过私有网络访问候选，而非容器自己的 localhost。验证 HTTPS、后台、目录、图片及 `/form/` 后才放开写入。通知调度候选阶段关闭，切换后按正式配置单独启用，避免双发。
+4. 失败时先将 Caddy 后台 upstream 恢复到旧服务并复验 HTTPS 与 `/form/`，再执行 `sh deploy/rollback.sh proxy-restored`。脚本只停止带候选标签的容器，保留上传和数据库。若已有新写入，冻结流量并保全增量；回退数据库须另建库恢复并核对，禁止直接覆盖现库。
+
+本机端到端演练命令为 `RELEASE_IMAGE=ygby:<提交号> RELEASE_PORT=5197 REHEARSAL_SNAPSHOT=/受限目录/V029.dump sh deploy/rehearse.sh`。演练快照和生成备份均不得提交 Git。

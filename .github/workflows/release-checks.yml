@@ -27,6 +27,8 @@ jobs:
           cache: npm
           cache-dependency-path: Backstage/package-lock.json
       - run: npm ci --prefix Backstage
+      - name: Deployment script syntax
+        run: for script in deploy/*.sh; do sh -n "$script" || exit 1; done
       - name: JavaScript syntax
         run: git ls-files -z -- 'Backstage/*.js' 'frontend/*.js' 'tests/*.js' | xargs -0 -n1 node --check
       - name: Backend tests
