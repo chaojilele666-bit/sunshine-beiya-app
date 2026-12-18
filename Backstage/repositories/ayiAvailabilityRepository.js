@@ -406,9 +406,10 @@ async function updatePreferences(ayiId, payload, actor) {
 async function listHistory(ayiId, actor) {
   requireBackstageActor(actor);
   const result = await db.query(
-    `SELECT h.*, u.display_name AS changed_by_name
+    `SELECT h.*, COALESCE(b.name,u.username) AS changed_by_name
      FROM ayi_status_history h
      LEFT JOIN user_accounts u ON u.id = h.changed_by
+     LEFT JOIN backstage_accounts b ON u.related_profile_type='backstage_accounts' AND b.id::text=u.related_profile_id
      WHERE h.ayi_id = $1
      ORDER BY h.created_at DESC, h.id DESC
      LIMIT 100`,

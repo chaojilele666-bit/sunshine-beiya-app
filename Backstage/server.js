@@ -1306,7 +1306,13 @@ async function handleApi(req, res) {
     }
     try {
       await requireScopedRecord(currentUser, 'ayis', id);
-      send(res, 200, { ok: true, history: await ayiAvailabilityRepository.listHistory(id, currentUser) });
+      const history = await ayiAvailabilityRepository.listHistory(id, currentUser);
+      const {rows} = await db.query(
+        `SELECT occurred_at AS "createdAt", actor_name_snapshot AS "changedByName",
+          '业务状态' AS "changeType", after_data AS "afterData", before_data AS "beforeData"
+         FROM audit_logs WHERE entity_type='ayiBusinessStatus' AND resource_id_text=$1
+         ORDER BY id DESC LIMIT 100`, [String(id)]);
+      send(res, 200, { ok: true, history: [...history,...rows].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)) });
     } catch (error) {
       sendError(res, error.status || 400, 'Load ayi history failed', error.message);
     }

@@ -104,6 +104,18 @@ async function exercise(){
     assert.equal((await get('analytics/my',teacher)).status,200);
     assert.equal((await get('ayis/'+ayi+'/availability',teacher)).status,403);
     assert.equal((await get('dashboard',head)).status,200);
+    const updateFields=async (route,fields)=>fetch(base+route,{method:'PUT',
+      headers:{authorization:'Bearer '+head,'content-type':'application/json'},body:JSON.stringify(fields)});
+    const outcome=await updateFields('demands/'+id,{source:'小红书',lostReason:'暂缓'});
+    assert.equal(outcome.status,200);
+    assert.equal((await outcome.json()).lostReason,'暂缓');
+    const workerState=await updateFields('ayis/'+ayi,{businessStatus:'待岗'});
+    assert.equal(workerState.status,200);
+    const workerRow=await workerState.json();
+    assert.equal(workerRow.businessStatus,'待岗');
+    assert.equal(workerRow.status,'已认证');
+    const stateHistory=await (await get('ayis/'+ayi+'/status-history',head)).json();
+    assert(stateHistory.history.some(row=>row.changeType==='业务状态' && row.changedByName && row.createdAt));
     const report=await get('analytics/stores',leader);
     assert.equal(report.status,200);
     const branch=await report.json();

@@ -77,6 +77,7 @@ const resourceConfigs = {
       storeId: 'store_id',
       featured: 'featured',
       featuredTitle: 'featured_title',
+      businessStatus: 'business_status',
       status: 'status',
       idCardImage: 'id_card_image',
       healthCertImage: 'health_cert_image',
@@ -117,6 +118,7 @@ const resourceConfigs = {
       familyInfo: 'family_info',
       consultant: 'consultant',
       followNote: 'follow_note',
+      lostReason: 'lost_reason',
       status: 'status',
       assignedOperatorId: 'assigned_operator_id',
       assignedAt: 'assigned_at',
@@ -304,6 +306,7 @@ function toNumber(value) {
 }
 
 function normalizeValue(key, value) {
+  if (['businessStatus','lostReason'].includes(key)) return value === '' || value === undefined ? null : value;
   if (['permissions', 'skills', 'tags'].includes(key)) return toArray(value);
   if (['visible', 'canStay', 'featured'].includes(key)) return toBoolean(value);
   if ([
@@ -656,6 +659,9 @@ async function create(resource, payload, actor) {
       await upsertCustomerFromDemand(client, created, actor);
     }
     await writeAudit(client, 'create', auditResourceName(resource, created), created.id, null, created, actor);
+    if (resource === 'ayis' && created.businessStatus) {
+      await writeAudit(client,'ayi_business_status','ayiBusinessStatus',created.id,null,{业务状态:created.businessStatus},actor);
+    }
     return created;
   });
 }
@@ -663,6 +669,9 @@ async function create(resource, payload, actor) {
 async function update(resource, id, payload, actor) {
   const config = getConfig(resource);
   return db.transaction(async (client) => {
+    if (resource === 'ayis' && payload.businessStatus !== undefined) {
+      await client.query('SELECT id FROM ayis WHERE id=$1 FOR UPDATE',[id]);
+    }
     if (resource === 'orders') await guardSignedOrder(client,id,payload);
     if (resource === 'ayis' && actor?.role === 'store_staff') {
       const {rows:[ayi]}=await client.query('SELECT current_owner_account_id FROM ayis WHERE id=$1 FOR UPDATE',[id]);
@@ -690,6 +699,9 @@ async function update(resource, id, payload, actor) {
     );
     const updated = rowToResource(config, result.rows[0]);
     await writeAudit(client, 'update', auditResourceName(resource, updated), updated.id, before, updated, actor);
+    if (resource === 'ayis' && before.businessStatus !== updated.businessStatus) {
+      await writeAudit(client,'ayi_business_status','ayiBusinessStatus',id,{业务状态:before.businessStatus},{业务状态:updated.businessStatus},actor);
+    }
     return updated;
   });
 }

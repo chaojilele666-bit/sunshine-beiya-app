@@ -82,6 +82,7 @@ const resources = {
       ['skills', '技能标签，逗号分隔'],
       ['storeId', '所属门店ID', 'number'],
       ['featured', '是否金牌推荐', 'boolean'],
+      ['businessStatus', '业务状态', 'select', ['', '在店', '待岗', '已上户', '休息', '暂不可用']],
       ['featuredTitle', '推荐称号'],
       ['status', '状态', 'select', ['待审核', '已认证', '已下架']],
       ['visible', '是否在小程序展示', 'visibility'],
@@ -102,7 +103,7 @@ const resources = {
     fields: [
       ['customerName', '客户姓名'],
       ['phone', '手机号'],
-      ['source', '来源', 'select', ['小程序', '电话', '微信', '门店', '后台录入']],
+      ['source', '来源', 'select', ['小程序', '电话', '微信', '门店', '后台录入', '小红书', '抖音', '转介绍', '自然到店', '其他']],
       ['serviceType', '服务类型', 'select', ['育儿嫂', '月嫂', '住家保姆', '小时工', '老人陪护']],
       ['city', '城市'],
       ['address', '地址'],
@@ -111,6 +112,7 @@ const resources = {
       ['familyInfo', '家庭情况', 'textarea'],
       ['consultant', '跟进顾问'],
       ['followNote', '跟进备注', 'textarea'],
+      ['lostReason', '未成交原因', 'select', ['', '价格', '人员不匹配', '客户取消', '同行成交', '暂缓', '其他']],
       ['status', '状态', 'select', ['待处理', '已联系', '匹配中', '已匹配', '已关闭']]
     ],
     summary: (item) => [
@@ -3766,8 +3768,9 @@ function renderForm(record = null) {
       return `<div class="field"><label>${displayLabel}</label><textarea name="${key}">${escapeHtml(value)}</textarea></div>`;
     }
     if (type === 'select') {
-      const optionHtml = options.map((option) => (
-        `<option value="${escapeHtml(option)}" ${String(value) === String(option) ? 'selected' : ''}>${escapeHtml(displaySelectOption(key, option))}</option>`
+      const choices = key === 'source' && value && !options.includes(value) ? [...options, value] : options;
+      const optionHtml = choices.map((option) => (
+        `<option value="${escapeHtml(option)}" ${String(value) === String(option) ? 'selected' : ''}>${escapeHtml(option === '' ? '未设置' : displaySelectOption(key, option))}</option>`
       )).join('');
       return `<div class="field"><label>${displayLabel}</label><select name="${key}">${optionHtml}</select></div>`;
     }
