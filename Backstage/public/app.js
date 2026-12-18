@@ -82,6 +82,7 @@ const resources = {
       ['skills', '技能标签，逗号分隔'],
       ['storeId', '所属门店ID', 'number'],
       ['featured', '是否金牌推荐', 'boolean'],
+      ['businessStatus', '业务状态', 'select', ['', '在店', '待岗', '已上户', '休息', '暂不可用']],
       ['featuredTitle', '推荐称号'],
       ['status', '状态', 'select', ['待审核', '已认证', '已下架']],
       ['visible', '是否在小程序展示', 'visibility'],
@@ -102,7 +103,7 @@ const resources = {
     fields: [
       ['customerName', '客户姓名'],
       ['phone', '手机号'],
-      ['source', '来源', 'select', ['小程序', '电话', '微信', '门店', '后台录入']],
+      ['source', '来源', 'select', ['小程序', '电话', '微信', '门店', '后台录入', '小红书', '抖音', '转介绍', '自然到店', '其他']],
       ['serviceType', '服务类型', 'select', ['育儿嫂', '月嫂', '住家保姆', '小时工', '老人陪护']],
       ['city', '城市'],
       ['address', '地址'],
@@ -111,6 +112,7 @@ const resources = {
       ['familyInfo', '家庭情况', 'textarea'],
       ['consultant', '跟进顾问'],
       ['followNote', '跟进备注', 'textarea'],
+      ['lostReason', '未成交原因', 'select', ['', '价格', '人员不匹配', '客户取消', '同行成交', '暂缓', '其他']],
       ['status', '状态', 'select', ['待处理', '已联系', '匹配中', '已匹配', '已关闭']]
     ],
     summary: (item) => [
@@ -236,7 +238,7 @@ const resources = {
   },
   stores: {
     title: '门店信息',
-    desc: '维护门店名称、地址、电话、覆盖范围和是否显示。',
+    desc: '维护门店资料、展示内容和团队信息；人数仅用于展示，不自动统计系统数据。',
     fields: [
       ['image', '门店图片', 'image'],
       ['name', '门店名称'],
@@ -436,6 +438,7 @@ const serviceModuleFieldPresets = {
       ['title', '名称'],
       ['summary', '说明', 'textarea'],
       ['iconImage', '图标', 'image'],
+      ['theme', '图标底色', 'select', ['green', 'blue', 'mint', 'pink', 'gold', 'warm', 'rose']],
       ['targetType', '跳转目标', 'select', ['none', 'find_ayi', 'demand', 'customer_service', 'about', 'service', 'store']],
       ['sort', '排序', 'number'],
       ['visible', '是否显示', 'boolean']
@@ -474,12 +477,12 @@ const companyServicePages = [
     key: 'home',
     route: 'company-services/home',
     title: '首页配置',
-    desc: '按首页实际页面继续下钻到客户首页配置，避免直接混合显示所有首页数据。',
+    desc: '按首页实际页面继续下钻到客户首页、阿姨首页配置，避免混合显示所有首页数据。',
     cards: [
       {
         key: 'customer-home',
         title: '客户首页',
-        desc: '只维护客户身份首页的主视觉、轮播、快捷入口、服务概览和服务流程；服务类型与推荐阿姨读取唯一数据源。',
+        desc: '维护客户身份首页的展示内容和入口；轮播由有权限的账号维护，服务类型与推荐阿姨读取唯一数据源。',
         route: 'company-services/home/customer',
         kind: 'page',
         source: 'customer-home',
@@ -487,10 +490,13 @@ const companyServicePages = [
           { key: 'hero', title: '顶部主视觉', desc: '维护主标题、副标题和两个按钮文案及跳转；城市、公司名称和 Logo 读取公共信息配置。', route: 'company-services/home/customer/hero', kind: 'homeHero', source: 'service_modules.highlight + company_profile' },
           { key: 'banners', title: '首页轮播', desc: '复用现有轮播管理，维护图片、标题、跳转、排序和显示状态。', route: 'company-services/home/customer/banners', kind: 'resource', resource: 'banners', source: 'banners' },
           { key: 'shortcuts', title: '首页快捷入口', desc: '维护名称、说明、图标、跳转目标、排序和是否显示。', route: 'company-services/home/customer/shortcuts', kind: 'serviceModules', moduleType: 'shortcut', filterTargetValue: 'customer_home_shortcuts', source: 'service_modules.shortcut' },
-          { key: 'overview', title: '公司服务概览', desc: '维护标题、数值或内容、排序和是否显示。', route: 'company-services/home/customer/overview', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'customer_home_overview', source: 'service_modules.highlight', fields: [
+          { key: 'overview', title: '公司服务概览', desc: '维护服务中心顶部的概览卡片：标题、说明、图标与底色、点击跳转、排序和是否显示。', route: 'company-services/home/customer/overview', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'customer_home_overview', source: 'service_modules.highlight', emptyNote: '小程序没有内置默认内容；未配置时此区域不显示。新增后会显示在服务中心顶部，可配置图标、底色和点击跳转。', fields: [
             ['title', '标题'],
-            ['iconText', '数值或内容'],
             ['summary', '说明文字', 'textarea'],
+            ['iconImage', '图标或图片', 'image'],
+            ['theme', '图标底色', 'select', ['green', 'blue', 'mint', 'pink', 'gold', 'warm', 'rose']],
+            ['clickTargetType', '点击跳转目标', 'select', ['none', 'find_ayi', 'service', 'demand', 'customer_service', 'about', 'store']],
+            ['clickTargetValue', '跳转参数（如服务类型）'],
             ['sort', '排序', 'number'],
             ['visible', '是否显示', 'boolean']
           ] },
@@ -517,10 +523,10 @@ const companyServicePages = [
             ['summary', '说明文字', 'textarea'],
             ['visible', '是否显示', 'boolean']
           ] },
-          { key: 'quick-entries', title: '快捷入口', desc: '维护个人资料、我的接单等入口的名称、说明、排序和显示状态。', route: 'company-services/home/ayi/quick-entries', kind: 'serviceModules', moduleType: 'shortcut', filterTargetValue: 'ayi_home_quick', source: 'service_modules.shortcut', fields: [
+          { key: 'quick-entries', title: '快捷入口', desc: '维护个人资料、我的接单等入口的名称、说明、排序和显示状态；标题和说明里可用 {count} 显示实时申请数。', route: 'company-services/home/ayi/quick-entries', kind: 'serviceModules', moduleType: 'shortcut', filterTargetValue: 'ayi_home_quick', source: 'service_modules.shortcut', emptyNote: '当前使用小程序的动态默认入口；新增配置后替换整组默认内容。', fields: [
             ['title', '名称'],
             ['summary', '说明', 'textarea'],
-            ['targetType', '跳转目标', 'select', ['ayi_profile', 'ayi_orders', 'ayi_applications', 'none']],
+            ['targetType', '跳转目标', 'select', ['ayi_profile', 'applications', 'service', 'none']],
             ['sort', '排序', 'number'],
             ['visible', '是否显示', 'boolean']
           ] },
@@ -531,9 +537,9 @@ const companyServicePages = [
             ['targetValue', '证件按钮文案'],
             ['visible', '是否显示', 'boolean']
           ] },
-          { key: 'function-nav', title: '功能导航', desc: '维护工作、我的接单、实名认证等导航入口。', route: 'company-services/home/ayi/function-nav', kind: 'serviceModules', moduleType: 'shortcut', filterTargetValue: 'ayi_home_nav', source: 'service_modules.shortcut', fields: [
+          { key: 'function-nav', title: '功能导航', desc: '维护工作、我的接单、实名认证等导航入口；标题里可用 {count} 显示实时申请数。', route: 'company-services/home/ayi/function-nav', kind: 'serviceModules', moduleType: 'shortcut', filterTargetValue: 'ayi_home_nav', source: 'service_modules.shortcut', emptyNote: '当前使用小程序的动态默认导航；新增配置后替换整组默认内容。', fields: [
             ['title', '名称'],
-            ['targetType', '跳转目标', 'select', ['service', 'ayi_orders', 'ayi_profile', 'ayi_certificates', 'none']],
+            ['targetType', '跳转目标', 'select', ['service', 'work', 'applications', 'ayi_profile', 'certs', 'none']],
             ['sort', '排序', 'number'],
             ['visible', '是否显示', 'boolean']
           ] },
@@ -551,7 +557,7 @@ const companyServicePages = [
     key: 'service-page',
     route: 'company-services/service-page',
     title: '服务页配置',
-    desc: '按服务页实际页面继续下钻到客户服务页配置，避免混合显示客户端和阿姨端数据。',
+    desc: '按服务页实际页面继续下钻到客户服务页、阿姨工作页配置，避免混合显示两端数据。',
     cards: [
       {
         key: 'customer-service-page',
@@ -566,12 +572,12 @@ const companyServicePages = [
             ['summary', '页面顶部说明', 'textarea'],
             ['visible', '是否显示', 'boolean']
           ] },
-          { key: 'customer-actions', title: '客户功能入口', desc: '维护发布需求、好阿姨严选、做饭好吃、养老护理等功能卡片。', route: 'company-services/service-page/customer/actions', kind: 'serviceModules', moduleType: 'shortcut', filterTargetValue: 'customer_service_actions', source: 'service_modules.shortcut', fields: [
+          { key: 'customer-actions', title: '客户功能入口', desc: '维护客户服务页功能入口。选择“发布需求”时点击直接进入需求表单；选择服务/找阿姨时按“筛选参数”匹配家政服务类型。', route: 'company-services/service-page/customer/actions', kind: 'serviceModules', moduleType: 'shortcut', filterTargetValue: 'customer_service_actions', source: 'service_modules.shortcut', emptyNote: '当前使用小程序动态默认入口（含前两个家政服务类型）；新增配置后替换整组默认内容。', fields: [
             ['title', '名称'],
             ['summary', '说明', 'textarea'],
             ['iconImage', '图标或图片', 'image'],
-            ['targetType', '跳转或筛选目标', 'select', ['demand', 'find_ayi', 'service', 'store', 'about', 'none']],
-            ['targetValue', '筛选参数'],
+            ['iconText', '筛选参数（服务类型）'],
+            ['targetType', '跳转或筛选目标', 'select', ['demand', 'service', 'find_ayi']],
             ['sort', '排序', 'number'],
             ['visible', '是否显示', 'boolean']
           ] },
@@ -580,10 +586,10 @@ const companyServicePages = [
             ['sort', '排序', 'number'],
             ['visible', '是否显示', 'boolean']
           ] },
-          { key: 'ayi-list', title: '阿姨列表展示', desc: '只配置列表展示规则，阿姨真实资料继续复用阿姨管理。显示项配置可填写逗号分隔值：rating,age,experience,hometown,intro,salary,schedule。', route: 'company-services/service-page/customer/ayi-list', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'customer_service_ayi_list', source: 'service_modules.highlight + ayis', fields: [
-            ['title', '配置名称'],
-            ['iconText', '显示项配置'],
-            ['summary', '空列表提示文字', 'textarea'],
+          { key: 'ayi-list', title: '阿姨列表展示', desc: '只配置客户服务页的阿姨列表显示项和空列表文案；阿姨真实资料继续复用阿姨管理。显示项可填写逗号分隔值：rating,age,experience,hometown,intro,salary,schedule；留空显示全部。', route: 'company-services/service-page/customer/ayi-list', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'customer_service_ayi_list', source: 'service_modules.highlight + ayis', fields: [
+            ['title', '空列表标题'],
+            ['iconText', '显示项配置（逗号分隔）'],
+            ['summary', '空列表说明', 'textarea'],
             ['visible', '是否显示列表', 'boolean']
           ] }
         ]
@@ -599,6 +605,7 @@ const companyServicePages = [
           { key: 'top-actions', title: '顶部功能入口', desc: '维护加入阳光北亚、实名认证等入口，复用个人资料和证件页面。', route: 'company-services/service-page/ayi/top-actions', kind: 'serviceModules', moduleType: 'shortcut', filterTargetValue: 'ayi_service_top_actions', source: 'service_modules.shortcut', fields: [
             ['title', '名称'],
             ['summary', '说明', 'textarea'],
+            ['iconImage', '图标或图片', 'image'],
             ['targetType', '跳转目标', 'select', ['ayi_profile', 'ayi_certificates', 'none']],
             ['sort', '排序', 'number'],
             ['visible', '是否显示', 'boolean']
@@ -607,14 +614,13 @@ const companyServicePages = [
             ['iconText', '小标题'],
             ['title', '主标题'],
             ['summary', '说明文字', 'textarea'],
-            ['targetType', '完善资料按钮文案'],
-            ['targetValue', '上传证件按钮文案'],
+            ['profileButtonText', '完善资料按钮文案'],
+            ['certButtonText', '上传证件按钮文案'],
             ['visible', '是否显示', 'boolean']
           ] },
-          { key: 'job-list', title: '工作列表展示', desc: '只配置工作列表展示规则，真实工作数据继续复用客户需求。显示项配置可填写逗号分隔值：serviceType,budget,address,startTime,status,familyInfo。', route: 'company-services/service-page/ayi/job-list', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'ayi_service_job_list', source: 'service_modules.highlight + demands', fields: [
-            ['title', '配置名称'],
+          { key: 'job-list', title: '工作列表展示', desc: '只配置阿姨工作列表显示项和空列表说明；真实工作数据继续复用客户需求。显示项可填写逗号分隔值：serviceType,budget,address,startTime,status,familyInfo；留空显示全部。', route: 'company-services/service-page/ayi/job-list', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'ayi_service_job_list', source: 'service_modules.highlight + demands', fields: [
             ['iconText', '显示项配置'],
-            ['summary', '空列表提示文字', 'textarea'],
+            ['summary', '空列表说明', 'textarea'],
             ['visible', '是否显示列表', 'boolean']
           ] },
           { key: 'apply-action', title: '接单操作配置', desc: '只维护申请按钮、已申请按钮、资料提示、成功提示和按钮显示规则，不修改真实申请记录。', route: 'company-services/service-page/ayi/apply-action', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'ayi_service_apply_action', source: 'service_modules.highlight + applications', fields: [
@@ -634,21 +640,20 @@ const companyServicePages = [
     title: '门店页配置',
     desc: '门店页配置只保留页面筛选和操作文案；真实门店资料统一在独立“门店信息”中维护。',
     cards: [
-      { key: 'page-filter', title: '页面与筛选配置', desc: '维护城市、搜索提示、区域筛选、可住宿筛选和空列表提示。', route: 'company-services/stores-page/page-filter', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'stores_page_filter', source: 'service_modules.highlight', fields: [
-        ['title', '城市名称'],
-        ['iconText', '搜索框提示文字'],
-        ['summary', '区域筛选选项，逗号分隔', 'textarea'],
-        ['targetType', '是否显示可住宿筛选', 'select', ['true', 'false']],
-        ['targetValue', '空列表提示文字'],
-        ['visible', '是否显示', 'boolean']
+      { key: 'page-filter', title: '页面与筛选配置', desc: '维护搜索框提示、区域筛选项、可住宿筛选和空列表提示；城市读取公共信息配置。', route: 'company-services/stores-page/page-filter', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'stores_page_filter', source: 'service_modules.highlight', fields: [
+        ['title', '搜索框提示文字'],
+        ['iconText', '区域筛选项（逗号分隔）', 'textarea'],
+        ['summary', '空列表提示文字', 'textarea'],
+        ['showCanStayFilter', '显示可住宿筛选', 'boolean'],
+        ['visible', '是否显示筛选区', 'boolean']
       ] },
-      { key: 'actions', title: '门店操作配置', desc: '维护导航、电话、详情和导航未接入提示等按钮文案与显示规则。', route: 'company-services/stores-page/actions', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'stores_page_actions', source: 'service_modules.highlight', fields: [
+      { key: 'actions', title: '门店操作配置', desc: '维护导航、电话、详情和导航未接入提示等按钮文案，以及两个按钮的显示开关。', route: 'company-services/stores-page/actions', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'stores_page_actions', source: 'service_modules.highlight', fields: [
         ['title', '导航按钮文案'],
         ['iconText', '电话按钮文案'],
         ['summary', '门店详情提示文案', 'textarea'],
         ['targetValue', '导航未接入时的提示文案'],
-        ['targetType', '是否显示导航按钮', 'select', ['true', 'false']],
-        ['visible', '是否显示电话按钮', 'boolean']
+        ['showNavigationButton', '显示导航按钮', 'boolean'],
+        ['showPhoneButton', '显示电话按钮', 'boolean']
       ] }
     ]
   },
@@ -662,14 +667,14 @@ const companyServicePages = [
         ['title', '页面标题'],
         ['visible', '是否显示', 'boolean']
       ] },
-      { key: 'service-flow', title: '服务流程', desc: '维护公司介绍页服务流程，和客户首页服务流程使用不同分组，互不串数据。', route: 'company-services/about-page/service-flow', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'about_service_flow', source: 'service_modules.highlight', fields: [
+      { key: 'service-flow', title: '服务流程', desc: '维护公司介绍页服务流程，和客户首页服务流程使用不同分组，互不串数据。', route: 'company-services/about-page/service-flow', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'about_service_flow', source: 'service_modules.highlight', emptyNote: '小程序当前没有为这个分区展示默认内容；未配置时此区域不显示。', fields: [
         ['iconText', '步骤编号'],
         ['title', '标题'],
         ['summary', '说明', 'textarea'],
         ['sort', '排序', 'number'],
         ['visible', '是否显示', 'boolean']
       ] },
-      { key: 'service-guarantee', title: '服务保障', desc: '维护保障标题、说明、排序和显示状态。', route: 'company-services/about-page/service-guarantee', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'about_service_guarantee', source: 'service_modules.highlight', fields: [
+      { key: 'service-guarantee', title: '服务保障', desc: '维护保障标题、说明、排序和显示状态。', route: 'company-services/about-page/service-guarantee', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'about_service_guarantee', source: 'service_modules.highlight', emptyNote: '小程序当前没有为这个分区展示默认内容；未配置时此区域不显示。', fields: [
         ['title', '保障标题'],
         ['summary', '保障说明', 'textarea'],
         ['sort', '排序', 'number'],
@@ -705,8 +710,10 @@ const companyServicePages = [
           ] },
           { key: 'shortcuts', title: '客户快捷入口', desc: '维护发布需求、找阿姨、联系客服、切换身份等入口。', route: 'company-services/mine-page/customer/shortcuts', kind: 'serviceModules', moduleType: 'shortcut', filterTargetValue: 'customer_mine_shortcuts', source: 'service_modules.shortcut + company_profile', fields: [
             ['title', '名称'],
+            ['summary', '说明', 'textarea'],
+            ['iconText', '文字图标'],
             ['iconImage', '图标', 'image'],
-            ['targetType', '跳转目标', 'select', ['demand', 'find_ayi', 'customer_service', 'switch_role', 'service', 'about', 'none']],
+            ['targetType', '跳转目标', 'select', ['demand', 'find_ayi', 'customer_service', 'switch_role', 'service', 'none']],
             ['sort', '排序', 'number'],
             ['visible', '是否显示', 'boolean']
           ] },
@@ -746,17 +753,20 @@ const companyServicePages = [
           ] },
           { key: 'shortcuts', title: '阿姨快捷入口', desc: '维护我的资料、我的证件、找工作、我的接单/申请、联系客服、切换身份等入口。', route: 'company-services/mine-page/ayi/shortcuts', kind: 'serviceModules', moduleType: 'shortcut', filterTargetValue: 'ayi_mine_shortcuts', source: 'service_modules.shortcut + company_profile', fields: [
             ['title', '名称'],
+            ['summary', '说明', 'textarea'],
+            ['iconText', '文字图标'],
             ['iconImage', '图标', 'image'],
-            ['targetType', '跳转目标', 'select', ['ayi_profile', 'ayi_certificates', 'service', 'ayi_orders', 'ayi_applications', 'customer_service', 'switch_role', 'none']],
+            ['targetType', '跳转目标', 'select', ['ayi_profile', 'ayi_certificates', 'service', 'work', 'applications', 'customer_service', 'switch_role', 'none']],
             ['sort', '排序', 'number'],
             ['visible', '是否显示', 'boolean']
           ] },
-          { key: 'review-status', title: '资料审核区域', desc: '只配置资料审核提示文案，真实资料、证件和审核状态继续复用阿姨资料。', route: 'company-services/mine-page/ayi/review-status', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'ayi_mine_review_status', source: 'service_modules.highlight + ayis', fields: [
+          { key: 'review-status', title: '资料审核区域', desc: '配置资料审核区域的标题、各审核状态提示和按钮文案；真实资料、证件和审核状态继续复用阿姨资料。', route: 'company-services/mine-page/ayi/review-status', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'ayi_mine_review_status', source: 'service_modules.highlight + ayis', fields: [
             ['title', '区域标题'],
-            ['iconText', '未完善资料提示'],
-            ['summary', '审核中提示', 'textarea'],
-            ['targetType', '审核通过提示'],
-            ['targetValue', '审核未通过提示与操作按钮文案'],
+            ['incompleteText', '未完善资料提示', 'textarea'],
+            ['pendingText', '审核中提示', 'textarea'],
+            ['approvedText', '审核通过提示', 'textarea'],
+            ['rejectedText', '审核未通过提示', 'textarea'],
+            ['buttonText', '操作按钮文案'],
             ['visible', '是否显示', 'boolean']
           ] },
           { key: 'orders-applications', title: '我的接单与申请区域', desc: '只配置接单和申请区域标题及空状态，真实记录继续复用现有业务数据。', route: 'company-services/mine-page/ayi/orders-applications', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'ayi_mine_orders_applications', source: 'service_modules.highlight + applications + orders', fields: [
@@ -769,7 +779,7 @@ const companyServicePages = [
           { key: 'tip-banner', title: '阿姨提示横幅', desc: '维护提示文字、跳转按钮文案、跳转目标和显示状态。', route: 'company-services/mine-page/ayi/tip-banner', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'ayi_mine_tip_banner', source: 'service_modules.highlight', fields: [
             ['summary', '提示文字', 'textarea'],
             ['iconText', '跳转按钮文案'],
-            ['targetValue', '跳转目标'],
+            ['targetValue', '跳转目标', 'select', ['ayi_profile', 'service', 'applications', 'customer_service', 'switch_role', 'none']],
             ['visible', '是否显示', 'boolean']
           ] }
         ]
@@ -822,9 +832,211 @@ const serviceModuleSections = Array.from(companyServiceFeatureRoutes.values())
       desc: card.desc,
       filterTargetType: card.filterTargetType || '',
       filterTargetValue: card.filterTargetValue || '',
-      fields: card.fields || preset.fields
+      fields: card.fields || preset.fields,
+      emptyNote: card.emptyNote || ''
     };
   });
+
+function splitServiceModuleList(value) {
+  return String(value || '').split(',').map((item) => item.trim()).filter(Boolean);
+}
+
+// 小程序服务页/首页读取的 JSON 配置与后台表单之间的转换。
+// 在后台表单和前端真实读取的列（targetValue / iconText / targetValue JSON）之间来回映射。
+const AYI_LIST_SHOW_FIELDS = ['rating', 'age', 'experience', 'hometown', 'intro', 'salary', 'schedule'];
+const serviceModuleFieldCodecs = {
+  'company-services/home/customer/overview': {
+    toForm(record) {
+      const config = parseJsonValue(record.targetValue, {});
+      return Object.assign({}, record, {
+        clickTargetType: config.targetType || 'none',
+        clickTargetValue: config.targetValue || ''
+      });
+    },
+    fromForm(payload) {
+      return Object.assign({}, payload, {
+        targetValue: JSON.stringify({
+          targetType: String(payload.clickTargetType || 'none').trim(),
+          targetValue: String(payload.clickTargetValue || '').trim()
+        })
+      });
+    }
+  },
+  'company-services/home/ayi/profile-prompt': {
+    toForm(record) {
+      const config = parseJsonValue(record.targetValue, {});
+      const configured = Object.keys(config).length > 0;
+      return Object.assign({}, record, {
+        iconText: configured ? (config.profileButtonText || config.primaryText || '') : (record.iconText || ''),
+        targetValue: configured ? (config.certButtonText || config.secondaryText || '') : (typeof record.targetValue === 'string' ? record.targetValue : '')
+      });
+    },
+    fromForm(payload) {
+      return Object.assign({}, payload, {
+        targetValue: JSON.stringify({
+          profileButtonText: String(payload.iconText || '').trim(),
+          certButtonText: String(payload.targetValue || '').trim()
+        })
+      });
+    }
+  },
+  'company-services/home/ayi/recommended-jobs': {
+    toForm(record) {
+      const config = parseJsonValue(record.targetValue, {});
+      const configured = Object.keys(config).length > 0;
+      return Object.assign({}, record, {
+        iconText: configured ? (config.moreText || config.moreButtonText || '') : (record.iconText || ''),
+        targetValue: configured ? String(config.limit || config.displayCount || '') : (typeof record.targetValue === 'string' ? record.targetValue : '')
+      });
+    },
+    fromForm(payload) {
+      const limit = Number(String(payload.targetValue || '').trim());
+      return Object.assign({}, payload, {
+        targetValue: JSON.stringify({
+          moreText: String(payload.iconText || '').trim(),
+          limit: Number.isFinite(limit) && limit > 0 ? Math.min(limit, 20) : 3
+        })
+      });
+    }
+  },
+  'company-services/service-page/ayi/job-top': {
+    toForm(record) {
+      const config = parseJsonValue(record.targetValue, {});
+      const configured = Object.keys(config).length > 0;
+      return Object.assign({}, record, {
+        profileButtonText: configured
+          ? (config.profileButtonText || config.primaryText || '')
+          : (record.targetType && record.targetType !== 'ayi_service_job_top' ? record.targetType : ''),
+        certButtonText: configured
+          ? (config.certButtonText || config.secondaryText || '')
+          : (typeof record.targetValue === 'string' ? record.targetValue : '')
+      });
+    },
+    fromForm(payload) {
+      return Object.assign({}, payload, {
+        targetValue: JSON.stringify({
+          profileButtonText: String(payload.profileButtonText || '').trim(),
+          certButtonText: String(payload.certButtonText || '').trim()
+        })
+      });
+    }
+  },
+  'company-services/service-page/customer/ayi-list': {
+    toForm(record) {
+      const config = parseJsonValue(record.targetValue, {});
+      const configured = Object.keys(config).length > 0;
+      const selected = AYI_LIST_SHOW_FIELDS.filter((key) => {
+        const flag = `show${key.slice(0, 1).toUpperCase()}${key.slice(1)}`;
+        return !configured || config[flag] !== false;
+      });
+      return Object.assign({}, record, {
+        title: configured ? (config.emptyTitle || record.title || '') : (record.title || ''),
+        iconText: selected.join(','),
+        summary: configured ? (config.emptyDescription || record.summary || '') : (record.summary || '')
+      });
+    },
+    fromForm(payload) {
+      const fields = splitServiceModuleList(payload.iconText);
+      const selected = new Set(fields);
+      const flags = {};
+      AYI_LIST_SHOW_FIELDS.forEach((key) => {
+        const flag = `show${key.slice(0, 1).toUpperCase()}${key.slice(1)}`;
+        flags[flag] = fields.length ? selected.has(key) : true;
+      });
+      return Object.assign({}, payload, {
+        iconText: fields.join(','),
+        targetValue: JSON.stringify(Object.assign(flags, {
+          emptyTitle: String(payload.title || '').trim(),
+          emptyDescription: String(payload.summary || '').trim()
+        }))
+      });
+    }
+  },
+  'company-services/stores-page/page-filter': {
+    toForm(record) {
+      const config = parseJsonValue(record.targetValue, {});
+      const configured = Object.keys(config).length > 0;
+      const districts = configured
+        ? (Array.isArray(config.districts || config.areas) ? (config.districts || config.areas) : splitServiceModuleList(config.districts || config.areas || ''))
+        : [];
+      return Object.assign({}, record, {
+        title: configured ? (config.searchPlaceholder || config.placeholder || record.title || '') : (record.title || ''),
+        iconText: configured ? districts.join(',') : (record.iconText || ''),
+        summary: configured ? (config.emptyText || record.summary || '') : (record.summary || ''),
+        showCanStayFilter: configured ? (config.showCanStayFilter !== false && config.showStayFilter !== false) : true
+      });
+    },
+    fromForm(payload) {
+      const districts = splitServiceModuleList(payload.iconText);
+      const title = String(payload.title || '').trim();
+      const emptyText = String(payload.summary || '').trim();
+      return Object.assign({}, payload, {
+        title,
+        iconText: districts.join(','),
+        summary: emptyText,
+        targetValue: JSON.stringify({
+          searchPlaceholder: title,
+          districts,
+          showCanStayFilter: String(payload.showCanStayFilter) === 'true',
+          emptyText
+        })
+      });
+    }
+  },
+  'company-services/stores-page/actions': {
+    toForm(record) {
+      const config = parseJsonValue(record.targetValue, {});
+      const configured = Object.keys(config).length > 0;
+      return Object.assign({}, record, {
+        title: configured ? (config.navigationButtonText || config.navText || record.title || '') : (record.title || ''),
+        iconText: configured ? (config.phoneButtonText || config.callText || record.iconText || '') : (record.iconText || ''),
+        summary: configured ? (config.detailHint || record.summary || '') : (record.summary || ''),
+        targetValue: configured ? (config.navigationUnavailableText || config.noLocationText || '') : (typeof record.targetValue === 'string' ? record.targetValue : ''),
+        showNavigationButton: configured ? (config.showNavigationButton !== false && config.showNavButton !== false) : true,
+        showPhoneButton: configured ? (config.showPhoneButton !== false && config.showCallButton !== false) : true
+      });
+    },
+    fromForm(payload) {
+      return Object.assign({}, payload, {
+        targetValue: JSON.stringify({
+          navigationButtonText: String(payload.title || '').trim(),
+          phoneButtonText: String(payload.iconText || '').trim(),
+          detailHint: String(payload.summary || '').trim(),
+          navigationUnavailableText: String(payload.targetValue || '').trim(),
+          showNavigationButton: String(payload.showNavigationButton) === 'true',
+          showPhoneButton: String(payload.showPhoneButton) === 'true'
+        })
+      });
+    }
+  },
+  'company-services/mine-page/ayi/review-status': {
+    toForm(record) {
+      const config = parseJsonValue(record.targetValue, {});
+      return Object.assign({}, record, {
+        incompleteText: config.incompleteText || record.summary || '',
+        pendingText: config.pendingText || '',
+        approvedText: config.approvedText || '',
+        rejectedText: config.rejectedText || '',
+        buttonText: config.buttonText || record.iconText || ''
+      });
+    },
+    fromForm(payload) {
+      return Object.assign({}, payload, {
+        targetValue: JSON.stringify({
+          incompleteText: String(payload.incompleteText || '').trim(),
+          pendingText: String(payload.pendingText || '').trim(),
+          approvedText: String(payload.approvedText || '').trim(),
+          rejectedText: String(payload.rejectedText || '').trim(),
+          buttonText: String(payload.buttonText || '').trim()
+        })
+      });
+    }
+  }
+};
+
+function getServiceModuleFieldCodec(section) {
+  return section ? (serviceModuleFieldCodecs[section.route] || null) : null;
+}
 
 function displayRoleName(role) {
   return roleDisplayMap[role] || role || '-';
@@ -944,9 +1156,63 @@ const imageTips = {
   idCardImage: '用于后台身份核验，正式版会上传到云存储并限制权限查看。',
   healthCertImage: '用于健康证审核，正式版会记录有效期和审核状态。',
   skillCertImage: '可上传月嫂证、育婴师证、护工证等技能证书。',
-  managerImage: '用于门店详情页店长卡片展示，当前本地 MVP 可保存为 base64 图片。',
+  managerImage: '用于门店详情页店长卡片展示，建议上传清晰正面照。',
   default: '建议上传横图，后续小程序可用于卡片展示。'
 };
+
+// 服务配置：没有保存过顶部主视觉时，后台直接带出小程序当前使用的默认文案。
+// 值来自 frontend/pages/home/home.js 的 DEFAULT_CUSTOMER_HERO；保存后会在 service_modules 新增一条覆盖记录。
+const customerHomeHeroDefaults = {
+  mainTitle: '找靠谱阿姨，先看档案再预约',
+  subtitle: '保姆、月嫂、育儿嫂、小时工，一站式匹配',
+  primaryButtonText: '发布需求',
+  primaryButtonTarget: 'demand',
+  secondaryButtonText: '找阿姨',
+  secondaryButtonTarget: 'find_ayi'
+};
+
+// 门店信息：把 21 个字段按用途分组，核心资料默认展开，选填的团队展示和地图导航默认收起。
+// 仅调整后台表单的呈现和查看顺序，字段名、接口和数据库结构均保持不变。
+const storeFormGroups = [
+  {
+    key: 'basic',
+    title: '基本资料',
+    meta: '名称、区域、地址、电话、营业时间、显示状态',
+    open: true,
+    keys: ['name', 'district', 'address', 'phone', 'businessHours', 'visible']
+  },
+  {
+    key: 'showcase',
+    title: '展示内容',
+    meta: '图片、简介、标签、覆盖范围、是否可住宿',
+    open: true,
+    keys: ['image', 'intro', 'tags', 'area', 'canStay']
+  },
+  {
+    key: 'team',
+    title: '团队展示',
+    badge: '选填',
+    open: false,
+    note: '店长资料用于门店详情的店长介绍；员工、顾问、阿姨储备数量只用于“团队实力”展示，不会自动统计系统账号或阿姨数据，请按对外展示口径填写。',
+    keys: ['managerName', 'managerTitle', 'managerImage', 'managerIntro', 'staffCount', 'consultantCount', 'ayiCount', 'teamIntro']
+  },
+  {
+    key: 'map',
+    title: '地图导航',
+    badge: '选填',
+    open: false,
+    note: '填写经纬度后，小程序门店列表和详情页的“导航”按钮可直接打开地图；不填时仍展示地址，但无法一键导航。',
+    keys: ['latitude', 'longitude']
+  }
+];
+
+const storeFieldLabelOverrides = {
+  staffCount: '员工人数（展示用）',
+  consultantCount: '顾问人数（展示用）',
+  ayiCount: '阿姨储备数量（展示用）'
+};
+
+const storeImageTip = '建议上传门店正面照或环境照，用于门店列表和门店详情展示。';
 
 function normalizeValue(key, value) {
   if (['skills', 'tags', 'permissions'].includes(key)) {
@@ -985,9 +1251,22 @@ function displaySelectOption(key, option) {
     ayi_orders: '我的接单',
     ayi_applications: '我的申请',
     ayi_certificates: '我的证件',
+    applications: '我的接单',
+    certs: '实名认证',
+    work: '找工作',
     switch_role: '切换身份'
   };
   if (key === 'targetType') return targetMap[option] || option;
+  const themeMap = {
+    green: '绿色',
+    blue: '蓝色',
+    mint: '薄荷绿',
+    pink: '粉色',
+    gold: '金色',
+    warm: '暖金',
+    rose: '玫瑰'
+  };
+  if (key === 'theme') return themeMap[option] || option;
   return option;
 }
 
@@ -1207,9 +1486,10 @@ async function api(path, options) {
 function clearAuth(message = '') {
   currentUser = null;
   authToken = null;
+  workbench.leave();
   allowedResources = [];
   localStorage.removeItem('ygby_auth_token');
-  document.body.classList.remove('is-authed');
+  document.body.classList.remove('is-authed', 'role-workbench');
   loginTip.textContent = message;
 }
 
@@ -1217,6 +1497,17 @@ function getAllowedResources() {
   if (allowedResources.length) return allowedResources.filter((item) => resources[item]);
   if (!currentUser) return [];
   return roleAccess[currentUser.role] || [];
+}
+
+function isStoreScopedUser() {
+  if (!currentUser) return false;
+  if (['store_manager', 'store_staff'].includes(currentUser.role)) return true;
+  // 与后端 dataScope 保持一致：非总部/运营中心且配置了 storeScopeIds 的运营，也只能管理范围内门店。
+  if (currentUser.role === 'operator') {
+    const companyWide = ['headquarters', 'operations_center'].includes(currentUser.organizationType);
+    return !companyWide && Array.isArray(currentUser.storeScopeIds) && currentUser.storeScopeIds.length > 0;
+  }
+  return false;
 }
 
 function getRouteFromHash() {
@@ -1243,7 +1534,6 @@ function renderCompanyServiceBackLinks(pageRoute = 'company-services') {
   return `
     <div class="category-list-header">
       <button class="secondary" data-action="route-card" data-route="${escapeHtml(pageRoute)}">返回上一级</button>
-      <button class="secondary" data-action="route-card" data-route="company-services">返回公司服务</button>
     </div>
   `;
 }
@@ -1273,6 +1563,7 @@ function setRoute(route) {
 }
 
 function markActiveRoute(route) {
+  workbench.updateCompactNav(route);
   document.body.classList.toggle('route-home', route === 'home');
   document.body.classList.toggle('route-module', route !== 'home');
   const activeRoute = route.startsWith('company-services/') ? 'company-services' : route;
@@ -1322,7 +1613,8 @@ async function loadResource(resource = currentResource, options = {}) {
   sectionTitle.textContent = companyFeature ? companyFeature.title : (serviceSection ? serviceSection.title : meta.title);
   sectionDesc.textContent = companyFeature ? companyFeature.desc : (serviceSection ? serviceSection.desc : meta.desc);
   formTitle.textContent = `新增${companyFeature ? companyFeature.title : (serviceSection ? serviceSection.title : meta.title)}`;
-  document.querySelector('#addBtn').hidden = Boolean(meta.custom);
+  // 门店范围账号（店长/门店员工）可维护所属门店，但不能新增/删除门店；新增按钮只对有建店权限的身份显示。
+  document.querySelector('#addBtn').hidden = Boolean(meta.custom) || (resource === 'stores' && isStoreScopedUser());
   closeEditor();
   markActiveRoute(currentRoute);
   if (meta.custom === 'dashboard') {
@@ -1386,6 +1678,19 @@ async function loadResource(resource = currentResource, options = {}) {
   renderList();
 }
 
+function getAllowedCompanyServiceCards(cards = []) {
+  const allowed = getAllowedResources();
+  return cards.reduce((result, card) => {
+    if (Array.isArray(card.cards)) {
+      const children = getAllowedCompanyServiceCards(card.cards);
+      if (children.length) result.push(Object.assign({}, card, { cards: children }));
+      return result;
+    }
+    if (allowed.includes(card.resource || 'serviceModules')) result.push(card);
+    return result;
+  }, []);
+}
+
 function renderServiceModulesHome() {
   currentResource = 'serviceModules';
   currentRoute = 'company-services';
@@ -1393,22 +1698,46 @@ function renderServiceModulesHome() {
   cache = [];
   closeEditor();
   markActiveRoute('company-services');
-  sectionTitle.textContent = '公司服务';
-  sectionDesc.textContent = '按小程序前端页面组织配置入口。页面配置只做分区导航，真实数据继续复用轮播、服务、门店、公司信息和阿姨管理。';
+  sectionTitle.textContent = '公司服务配置';
+  sectionDesc.textContent = '按小程序页面整理配置入口；这里只覆盖展示文案和入口，真实业务数据继续读取各业务模块。';
   document.querySelector('#addBtn').hidden = true;
   formTitle.textContent = '配置原则';
-  form.innerHTML = '<p class="muted">每一级均为“页面入口 → 功能卡片 → 具体列表或编辑页”。服务类型、门店、公司电话和阿姨资料只保留一套数据源，不在页面配置中重复保存。</p>';
+  form.innerHTML = '<p class="muted">这里只配置小程序展示文案和入口，不保存公司信息、门店资料、阿姨或客户等真实业务数据。</p>';
   const allowed = getAllowedResources();
-  const visiblePages = companyServicePages.filter((page) => allowed.includes(page.resource || 'serviceModules'));
+  const visiblePages = companyServicePages
+    .filter((page) => allowed.includes(page.resource || 'serviceModules'))
+    .filter((page) => !Array.isArray(page.cards) || getAllowedCompanyServiceCards(page.cards).length > 0);
+  const basePages = visiblePages.filter((page) => page.resource || page.kind === 'serviceModules');
+  const pageConfigs = visiblePages.filter((page) => !basePages.includes(page));
+  const scopeNotes = [];
+  if (!allowed.includes('companyProfile')) scopeNotes.push('当前账号未授权公共信息配置，公司名称、Logo、客服电话等公共资料由有权限的账号维护。');
+  if (!allowed.includes('stores')) scopeNotes.push('当前账号未授权门店信息，门店资料由有权限的账号维护。');
+  if (!allowed.includes('banners')) scopeNotes.push('当前账号未授权首页轮播，首页轮播入口已隐藏。');
+  const renderPageCards = (pages) => pages.map((page) => `
+    <button class="module-card" data-action="route-card" data-route="${escapeHtml(page.route)}">
+      <span>${escapeHtml(page.title)}</span>
+      <small>${escapeHtml(page.desc)}</small>
+    </button>
+  `).join('');
   list.innerHTML = `
-    <div class="home-grid">
-      ${visiblePages.map((page) => `
-        <button class="module-card" data-action="route-card" data-route="${escapeHtml(page.route)}">
-          <span>${escapeHtml(page.title)}</span>
-          <small>${escapeHtml(page.desc)}</small>
-        </button>
-      `).join('')}
+    <div class="config-root-note">
+      <strong>配置说明：</strong>基础资料只维护一份。页面分区未配置时，小程序会使用内置默认内容或不显示；需要自定义时，进入对应分区新增一条配置即可。
+      ${scopeNotes.length ? `<div class="config-scope-note">${scopeNotes.map((note) => `<div>${escapeHtml(note)}</div>`).join('')}</div>` : ''}
     </div>
+    <section class="config-group">
+      <div class="config-group-head">
+        <h3>基础资料</h3>
+        <span>只维护一次，页面配置直接读取</span>
+      </div>
+      <div class="home-grid">${renderPageCards(basePages)}</div>
+    </section>
+    <section class="config-group">
+      <div class="config-group-head">
+        <h3>小程序页面配置</h3>
+        <span>按页面覆盖展示内容，真实业务数据不重复保存</span>
+      </div>
+      <div class="home-grid">${renderPageCards(pageConfigs)}</div>
+    </section>
   `;
 }
 
@@ -1423,24 +1752,25 @@ function renderCompanyServicePage(page) {
   sectionDesc.textContent = page.desc;
   document.querySelector('#addBtn').hidden = true;
   formTitle.textContent = '页面分区';
-  form.innerHTML = `<p class="muted">${escapeHtml(page.title)} 只展示本页面相关功能卡片。点击卡片后进入对应的真实数据列表或编辑页。</p>`;
+  form.innerHTML = `<p class="muted">本页只展示当前页面可配置的分区；点击分区进入配置列表或对应数据页。</p>`;
   const parentRoute = page.page ? page.page.route : 'company-services';
-  const backLabel = page.page ? `返回${page.page.title}` : '返回公司服务';
+  const backLabel = page.page ? `返回${page.page.title}` : '返回公司服务配置';
+  const allowedCards = getAllowedCompanyServiceCards(page.cards || []);
   list.innerHTML = `
     <div class="category-list-header">
       <button class="secondary" data-action="route-card" data-route="${escapeHtml(parentRoute)}">${escapeHtml(backLabel)}</button>
       <div>
         <strong>${escapeHtml(page.title)}</strong>
-        <span>${page.cards.length} 个功能卡片</span>
+        <span>${allowedCards.length} 个功能卡片</span>
       </div>
     </div>
     <div class="home-grid">
-      ${page.cards.map((card) => `
+      ${allowedCards.length ? allowedCards.map((card) => `
         <button class="module-card" data-action="route-card" data-route="${escapeHtml(card.route)}">
           <span>${escapeHtml(card.title)}</span>
           <small>${escapeHtml(card.desc)}</small>
         </button>
-      `).join('')}
+      `).join('') : '<p class="muted">当前账号暂无可配置的页面分区。</p>'}
     </div>
   `;
 }
@@ -1498,34 +1828,44 @@ async function renderCustomerHomeHero(feature) {
   sectionTitle.textContent = feature.title;
   sectionDesc.textContent = feature.desc;
   document.querySelector('#addBtn').hidden = true;
-  formTitle.textContent = '编辑顶部主视觉';
 
   const records = await api('serviceModules?moduleType=highlight');
   const record = (records || []).find((item) => item.targetType === 'customer_home_hero') || null;
+  formTitle.textContent = record ? '编辑顶部主视觉' : '修改顶部主视觉';
   const extra = parseJsonValue(record && record.targetValue, {});
   currentRecord = record;
+  const heroValues = record ? {
+    mainTitle: record.title || customerHomeHeroDefaults.mainTitle,
+    subtitle: record.summary || customerHomeHeroDefaults.subtitle,
+    primaryButtonText: extra.primaryButtonText || extra.primaryText || customerHomeHeroDefaults.primaryButtonText,
+    primaryButtonTarget: extra.primaryButtonTarget || extra.primaryTarget || extra.primaryTargetType || customerHomeHeroDefaults.primaryButtonTarget,
+    secondaryButtonText: extra.secondaryButtonText || extra.secondaryText || customerHomeHeroDefaults.secondaryButtonText,
+    secondaryButtonTarget: extra.secondaryButtonTarget || extra.secondaryTarget || extra.secondaryTargetType || customerHomeHeroDefaults.secondaryButtonTarget
+  } : customerHomeHeroDefaults;
   list.innerHTML = `
     ${renderCompanyServiceBackLinks(feature.page.route)}
     <article class="record">
       <div>
-        <div class="record-title">${escapeHtml(record ? (record.title || '顶部主视觉') : '顶部主视觉暂未配置')}</div>
+        <div class="record-title">${escapeHtml(record ? heroValues.mainTitle : '顶部主视觉（小程序默认内容）')}</div>
         <div class="record-line">城市、公司名称和 Logo：读取公共信息配置</div>
-        <div class="record-line">副标题：${escapeHtml(record?.summary || '-')}</div>
-        <div class="record-line">按钮：${escapeHtml(extra.primaryButtonText || '-')} / ${escapeHtml(extra.secondaryButtonText || '-')}</div>
+        <div class="record-line">${record ? '当前为后台自定义配置' : '当前未配置，小程序正在使用内置默认主视觉；可在右侧修改并保存。'}</div>
+        <div class="record-line">副标题：${escapeHtml(heroValues.subtitle || '-')}</div>
+        <div class="record-line">按钮：${escapeHtml(heroValues.primaryButtonText || '-')} / ${escapeHtml(heroValues.secondaryButtonText || '-')}</div>
       </div>
     </article>
   `;
   form.dataset.mode = 'customer-home-hero';
   form.innerHTML = `
-    <div class="field"><label>主标题</label><input name="mainTitle" value="${escapeHtml(record?.title || '')}" /></div>
-    <div class="field"><label>副标题</label><textarea name="subtitle">${escapeHtml(record?.summary || '')}</textarea></div>
-    <div class="field"><label>主按钮文案</label><input name="primaryButtonText" value="${escapeHtml(extra.primaryButtonText || '')}" /></div>
+    ${record ? '' : '<p class="form-hint">当前显示的是小程序内置默认主视觉。修改后点击“保存顶部主视觉”，会创建一条后台配置并覆盖默认值。</p>'}
+    <div class="field"><label>主标题</label><input name="mainTitle" value="${escapeHtml(heroValues.mainTitle)}" /></div>
+    <div class="field"><label>副标题</label><textarea name="subtitle">${escapeHtml(heroValues.subtitle)}</textarea></div>
+    <div class="field"><label>主按钮文案</label><input name="primaryButtonText" value="${escapeHtml(heroValues.primaryButtonText || '')}" /></div>
     <div class="field"><label>主按钮跳转</label><select name="primaryButtonTarget">
-      ${['demand', 'service', 'find_ayi', 'about', 'store', 'none'].map((value) => `<option value="${value}" ${extra.primaryButtonTarget === value ? 'selected' : ''}>${escapeHtml(displaySelectOption('targetType', value))}</option>`).join('')}
+      ${['demand', 'service', 'find_ayi', 'about', 'store', 'none'].map((value) => `<option value="${value}" ${heroValues.primaryButtonTarget === value ? 'selected' : ''}>${escapeHtml(displaySelectOption('targetType', value))}</option>`).join('')}
     </select></div>
-    <div class="field"><label>副按钮文案</label><input name="secondaryButtonText" value="${escapeHtml(extra.secondaryButtonText || '')}" /></div>
+    <div class="field"><label>副按钮文案</label><input name="secondaryButtonText" value="${escapeHtml(heroValues.secondaryButtonText || '')}" /></div>
     <div class="field"><label>副按钮跳转</label><select name="secondaryButtonTarget">
-      ${['service', 'find_ayi', 'demand', 'about', 'store', 'none'].map((value) => `<option value="${value}" ${extra.secondaryButtonTarget === value ? 'selected' : ''}>${escapeHtml(displaySelectOption('targetType', value))}</option>`).join('')}
+      ${['service', 'find_ayi', 'demand', 'about', 'store', 'none'].map((value) => `<option value="${value}" ${heroValues.secondaryButtonTarget === value ? 'selected' : ''}>${escapeHtml(displaySelectOption('targetType', value))}</option>`).join('')}
     </select></div>
     <div class="form-actions">
       <button type="submit">保存顶部主视觉</button>
@@ -1571,8 +1911,6 @@ async function renderServiceModuleSectionHome(section) {
   sectionTitle.textContent = section.title;
   sectionDesc.textContent = section.desc;
   document.querySelector('#addBtn').hidden = false;
-  formTitle.textContent = '页面说明';
-  form.innerHTML = '<p class="muted">可以在这里新增、编辑或删除当前服务类型。首页、服务页、需求表单和阿姨资料会读取同一套服务类型数据。</p>';
 
   cache = await api(getServiceModuleApiPath());
   if (section.filterTargetType) {
@@ -1583,6 +1921,11 @@ async function renderServiceModuleSectionHome(section) {
   }
 
   const canInlineManage = section.moduleType === 'service' && !section.filterTargetType && !section.filterTargetValue;
+  formTitle.textContent = canInlineManage ? '页面说明' : '本区说明';
+  const emptyNoteHtml = section.emptyNote ? `<p class="muted">${escapeHtml(section.emptyNote)}</p>` : '';
+  form.innerHTML = canInlineManage
+    ? '<p class="muted">可以在这里新增、编辑或删除当前服务类型。首页、服务页、需求表单和阿姨资料会读取同一套服务类型数据。</p>'
+    : `<p class="muted">这里维护「${escapeHtml(section.title)}」，当前 ${cache.length} 条配置。点击列表里的配置即可修改；未配置时，小程序使用内置默认内容或不显示这个区域。</p>${cache.length === 0 ? emptyNoteHtml : ''}`;
   const cards = cache.map((item) => {
     const subtitle = item.moduleType === 'shortcut'
       ? displaySelectOption('targetType', item.targetType || 'none')
@@ -1609,18 +1952,25 @@ async function renderServiceModuleSectionHome(section) {
       </button>
     `;
   }).join('');
+  const emptyState = `
+    <div class="config-empty">
+      <strong>这个分区还没有自定义配置</strong>
+      <p>未配置时，小程序会使用内置默认内容或不显示这个区域。新增一条配置后即可在这里维护。</p>
+      ${emptyNoteHtml}
+      <button type="button" data-action="open-add-config">新增第一条配置</button>
+    </div>
+  `;
 
   list.innerHTML = `
     <div class="category-list-header">
       <button class="secondary" data-action="route-card" data-route="${escapeHtml(section.pageRoute || 'company-services')}">返回上一级</button>
-      <button class="secondary" data-action="route-card" data-route="company-services">返回公司服务</button>
       <div>
         <strong>${escapeHtml(section.title)}</strong>
-        <span>${cache.length} 个小功能</span>
+        <span>${cache.length} 条配置</span>
       </div>
     </div>
     <div class="${canInlineManage ? 'record-list' : 'home-grid'}">
-      ${cards || '<p class="muted">当前模块暂无可编辑数据。</p>'}
+      ${cards || emptyState}
     </div>
   `;
 }
@@ -1652,13 +2002,12 @@ async function renderServiceModuleItemPage(section, itemId) {
 
   list.innerHTML = `
     <div class="category-list-header">
-      <button class="secondary" data-action="route-card" data-route="${escapeHtml(section.route)}">返回上一级</button>
-      <button class="secondary" data-action="route-card" data-route="${escapeHtml(section.pageRoute || 'company-services')}">返回页面配置</button>
-      <button class="secondary" data-action="route-card" data-route="company-services">返回公司服务</button>
+      <button class="secondary" data-action="route-card" data-route="${escapeHtml(section.route)}">返回${escapeHtml(section.title)}</button>
       <div>
         <strong>${escapeHtml(record.title || `记录 ${record.id}`)}</strong>
         <span>${escapeHtml(displayModuleType(record.moduleType))}</span>
       </div>
+      <button class="config-delete" data-action="delete" data-id="${record.id}">删除此配置</button>
     </div>
     <article class="record">
       <div>
@@ -1711,6 +2060,15 @@ async function renderRoute() {
   if (!currentUser || !roleAccess[currentUser.role]) return;
   const parsed = parseHashRoute();
   const route = parsed.route;
+  // 冗余收敛：旧客户需求中转页和重复的预约记录页跳到保留页面。
+  if (route === 'demands') {
+    setRoute('demands-list');
+    return;
+  }
+  if (route === 'appointments') {
+    setRoute('demands-interviews');
+    return;
+  }
   if (route === 'company') {
     setRoute('company-services/common-info');
     return;
@@ -2887,6 +3245,16 @@ function renderList() {
   }
 
   const meta = resources[currentResource];
+  const storeScopedView = currentResource === 'stores' && isStoreScopedUser();
+  const storeScopeName = currentUser && currentUser.role === 'store_staff'
+    ? '门店员工'
+    : currentUser && currentUser.role === 'store_manager'
+      ? '店长'
+      : '门店范围账号';
+  const storeScopeNote = storeScopedView
+    ? `<div class="config-root-note"><strong>权限说明：</strong>当前账号为${storeScopeName}，只能查看和维护所属门店的资料；新增或删除门店需由管理端或运营账号处理。</div>`
+    : '';
+  const hideRecordDelete = storeScopedView;
   const baseRecords = getFilteredCache();
   const canSearch = currentModuleCategory && isSearchableCategoryResource(currentResource);
   const searchQuery = canSearch ? currentModuleSearchQuery.trim().toLowerCase() : '';
@@ -2902,17 +3270,15 @@ function renderList() {
   const interviewToolbar = renderAppointmentStatusToolbar();
   const demandSubHeader = currentResource === 'demands' && currentRoute === 'demands-list' ? `
     <div class="category-list-header">
-      <button class="secondary" data-action="route-card" data-route="demands">\u8fd4\u56de\u5ba2\u6237\u9700\u6c42</button>
-      <button class="secondary" data-action="route-card" data-route="demands-interviews">\u9762\u8bd5\u5b89\u6392</button>
+      <button class="secondary" data-action="route-card" data-route="demands-interviews">面试安排</button>
       <div><strong>\u9700\u6c42\u5217\u8868</strong><span>\u5ba2\u6237\u57fa\u672c\u8d44\u6599\u548c\u9700\u6c42\u4e3b\u8bb0\u5f55\u5728\u6b64\u7ef4\u62a4</span></div>
     </div>
   ` : '';
   const interviewSubHeader = currentResource === 'appointments' && currentRoute === 'demands-interviews' ? `
     <div class="category-list-header">
-      <button class="secondary" data-action="route-card" data-route="demands">\u8fd4\u56de\u5ba2\u6237\u9700\u6c42</button>
-      <button class="secondary" data-action="route-card" data-route="demands-list">\u9700\u6c42\u5217\u8868</button>
+      <button class="secondary" data-action="route-card" data-route="demands-list">需求列表</button>
       ${appointmentDemandFilter ? `<button class="secondary" data-action="clear-appointment-demand-filter">\u67e5\u770b\u5168\u90e8\u9762\u8bd5</button>` : ''}
-      <div><strong>\u9762\u8bd5\u5b89\u6392</strong><span>\u53ea\u7ef4\u62a4\u9762\u8bd5\u4fe1\u606f\uff0c\u5ba2\u6237\u9700\u6c42\u6458\u8981\u53ea\u8bfb\u5c55\u793a</span></div>
+      <div><strong>面试安排</strong><span>只维护面试信息，客户需求摘要只读展示</span></div>
     </div>
   ` : '';
   const categoryHeader = currentModuleCategory ? `
@@ -2940,7 +3306,6 @@ function renderList() {
   const serviceHeader = serviceSection ? `
     <div class="category-list-header">
       <button class="secondary" data-action="route-card" data-route="${escapeHtml(serviceSection.pageRoute || 'company-services')}">返回上一级</button>
-      <button class="secondary" data-action="route-card" data-route="company-services">返回公司服务</button>
       <div>
         <strong>${escapeHtml(serviceSection.title)}</strong>
         <span>${records.length} 条记录</span>
@@ -2951,7 +3316,6 @@ function renderList() {
   const companyFeatureHeader = companyFeature && !serviceSection ? `
     <div class="category-list-header">
       <button class="secondary" data-action="route-card" data-route="${escapeHtml(companyFeature.page.route)}">返回上一级</button>
-      <button class="secondary" data-action="route-card" data-route="company-services">返回公司服务</button>
       <div>
         <strong>${escapeHtml(companyFeature.title)}</strong>
         <span>数据来源：${escapeHtml(companyFeature.source || currentResource)}</span>
@@ -2964,9 +3328,9 @@ function renderList() {
     const lines = meta.summary(item).map((line) => `<div class="record-line">${escapeHtml(line)}</div>`).join('');
     const status = item.status || (Object.prototype.hasOwnProperty.call(item, 'visible') ? (item.visible ? '显示中' : '已隐藏') : '');
     const badge = status ? `<div class="status-badge ${getStatusClass(item.status ?? item.visible)}">${escapeHtml(status)}</div>` : '';
-    const needsThumb = ['ayis', 'serviceModules'].includes(currentResource);
+    const needsThumb = ['ayis', 'serviceModules', 'stores'].includes(currentResource);
     const image = item.image
-      ? `<img class="record-thumb" src="${escapeHtml(item.image)}" alt="${escapeHtml(title)}" />`
+      ? `<img class="record-thumb" src="${escapeHtml(item.image)}" alt="${escapeHtml(title)}" onerror="this.onerror=null;this.replaceWith(Object.assign(document.createElement('div'),{className:'record-thumb placeholder',textContent:'无图'}))" />`
       : needsThumb
         ? '<div class="record-thumb placeholder">无图</div>'
         : '';
@@ -3019,13 +3383,13 @@ function renderList() {
           ${appointmentStatusButton}
           ${ayiAvailabilityButton}
           <button data-action="edit" data-id="${item.id}">${editLabel}</button>
-          <button class="delete" data-action="delete" data-id="${item.id}">删除</button>
+          ${hideRecordDelete ? '' : `<button class="delete" data-action="delete" data-id="${item.id}">删除</button>`}
         </div>
       </article>
     `;
-  }).join('') || `<p class="muted">${searchQuery ? '当前检索条件下暂无数据。' : (currentModuleCategory ? '当前分类暂无数据。' : '暂无数据，点击新增开始录入。')}</p>`;
+  }).join('') || `<p class="muted">${searchQuery ? '当前检索条件下暂无数据。' : (currentModuleCategory ? '当前分类暂无数据。' : (storeScopedView ? '当前账号暂无归属门店，请联系管理端。' : '暂无数据，点击新增开始录入。'))}</p>`;
 
-  list.innerHTML = companyFeatureHeader + serviceHeader + demandSubHeader + interviewSubHeader + dateToolbar + interviewToolbar + categoryHeader + rows;
+  list.innerHTML = storeScopeNote + companyFeatureHeader + serviceHeader + demandSubHeader + interviewSubHeader + dateToolbar + interviewToolbar + categoryHeader + rows;
 }
 
 function openDemandAppointmentEditor(demand) {
@@ -3372,32 +3736,48 @@ async function refreshCurrentDemandViews(demandId) {
   }
 }
 
+function isSignedOrder(record) {
+  return currentResource === 'orders' && ['已签单','已签约','已签合同'].includes(record?.contractStatus);
+}
+
 function renderForm(record = null) {
+  delete form.dataset.dispatchRequestKey;
   delete form.dataset.mode;
   delete form.dataset.ayiId;
   currentRecord = record;
   pendingImages = {};
   const meta = resources[currentResource];
   const serviceSection = currentResource === 'serviceModules' ? getServiceModuleSectionByRoute(currentRoute) : null;
-  const recordName = record ? (record.name || record.customerName || record.title || `记录 ${record.id}`) : '';
+  const serviceCodec = getServiceModuleFieldCodec(serviceSection);
+  const formRecord = record && serviceCodec ? serviceCodec.toForm(record) : record;
+  const recordName = formRecord ? (formRecord.name || formRecord.customerName || formRecord.title || `记录 ${formRecord.id}`) : '';
   const title = serviceSection ? serviceSection.title : meta.title;
   formTitle.textContent = record ? `编辑${title}：${recordName}` : `新增${title}`;
-  const fields = getCurrentFields().map(([key, label, type = 'text', options = []]) => {
-    const raw = record ? (key === 'role' ? displayRoleName(record[key]) : record[key]) : '';
+  const fieldDefinitions = getCurrentFields();
+  const renderField = ([key, label, type = 'text', options = []]) => {
+    const displayLabel = currentResource === 'stores' && storeFieldLabelOverrides[key]
+      ? storeFieldLabelOverrides[key]
+      : label;
+    const raw = formRecord ? (key === 'role' ? displayRoleName(formRecord[key]) : formRecord[key]) : '';
     const value = Array.isArray(raw) ? raw.join(', ') : raw ?? '';
+    if (isSignedOrder(record) && ['price','contractStatus','payStatus','orderNo'].includes(key)) {
+      return `<div class="field"><label>${displayLabel}</label><input value="${escapeHtml(value)}" readonly>
+        <small class="muted">已签单，财务字段由业务台账维护</small></div>`;
+    }
     if (type === 'textarea') {
-      return `<div class="field"><label>${label}</label><textarea name="${key}">${escapeHtml(value)}</textarea></div>`;
+      return `<div class="field"><label>${displayLabel}</label><textarea name="${key}">${escapeHtml(value)}</textarea></div>`;
     }
     if (type === 'select') {
-      const optionHtml = options.map((option) => (
-        `<option value="${escapeHtml(option)}" ${String(value) === String(option) ? 'selected' : ''}>${escapeHtml(displaySelectOption(key, option))}</option>`
+      const choices = key === 'source' && value && !options.includes(value) ? [...options, value] : options;
+      const optionHtml = choices.map((option) => (
+        `<option value="${escapeHtml(option)}" ${String(value) === String(option) ? 'selected' : ''}>${escapeHtml(option === '' ? '未设置' : displaySelectOption(key, option))}</option>`
       )).join('');
-      return `<div class="field"><label>${label}</label><select name="${key}">${optionHtml}</select></div>`;
+      return `<div class="field"><label>${displayLabel}</label><select name="${key}">${optionHtml}</select></div>`;
     }
     if (type === 'boolean') {
       return `
         <div class="field">
-          <label>${label}</label>
+          <label>${displayLabel}</label>
           <select name="${key}">
             <option value="true" ${value === true || value === 'true' || value === '' ? 'selected' : ''}>是</option>
             <option value="false" ${value === false || value === 'false' ? 'selected' : ''}>否</option>
@@ -3408,7 +3788,7 @@ function renderForm(record = null) {
     if (type === 'visibility') {
       return `
         <div class="field">
-          <label>${label}</label>
+          <label>${displayLabel}</label>
           <select name="${key}">
             <option value="true" ${value === true || value === 'true' || value === '' ? 'selected' : ''}>上架</option>
             <option value="false" ${value === false || value === 'false' ? 'selected' : ''}>下架</option>
@@ -3417,19 +3797,58 @@ function renderForm(record = null) {
       `;
     }
     if (type === 'image') {
-      const preview = value ? `<img class="image-preview" src="${escapeHtml(value)}" alt="图片预览" />` : '<div class="image-empty">暂未上传图片</div>';
+      const preview = value
+        ? `<img class="image-preview" src="${escapeHtml(value)}" alt="图片预览" onerror="this.style.display='none';this.parentElement.classList.add('image-missing');" />`
+        : '<div class="image-empty">暂未上传图片</div>';
       return `
         <div class="field image-field">
-          <label>${label}</label>
+          <label>${displayLabel}</label>
           <div class="image-preview-wrap" data-preview="${key}">${preview}</div>
           <input type="hidden" name="${key}" value="${escapeHtml(value)}" />
           <input type="file" accept="image/*" data-image-field="${key}" />
-          <div class="field-help">${imageTips[key] || imageTips.default}</div>
+          <div class="field-help">${currentResource === 'stores' && key === 'image' ? storeImageTip : (imageTips[key] || imageTips.default)}</div>
         </div>
       `;
     }
-    return `<div class="field"><label>${label}</label><input type="${type}" name="${key}" value="${escapeHtml(value)}" /></div>`;
-  }).join('');
+    const phoneCheck = key === 'phone' && ['demands','ayis'].includes(currentResource)
+      ? '<button type="button" class="secondary" data-action="phone-duplicate-check">手机号查重</button>' : '';
+    return `<div class="field"><label>${displayLabel}</label><input type="${type}" name="${key}" value="${escapeHtml(value)}" />${phoneCheck}</div>`;
+  };
+  let fields = '';
+  if (currentResource === 'stores') {
+    const fieldByKey = new Map(fieldDefinitions.map((definition) => [definition[0], definition]));
+    const usedKeys = new Set();
+    fields = storeFormGroups.map((group) => {
+      const groupHtml = group.keys.map((key) => {
+        usedKeys.add(key);
+        const definition = fieldByKey.get(key);
+        return definition ? renderField(definition) : '';
+      }).join('');
+      if (!groupHtml) return '';
+      return `
+        <details class="form-group" ${group.open ? 'open' : ''}>
+          <summary>
+            <span class="form-group-title">${escapeHtml(group.title)}</span>
+            ${group.badge ? `<span class="form-group-badge">${escapeHtml(group.badge)}</span>` : ''}
+            <span class="form-group-toggle" aria-hidden="true"></span>
+          </summary>
+          ${(group.note || group.meta) ? `<p class="form-group-note">${escapeHtml(group.note || group.meta)}</p>` : ''}
+          <div class="form-group-body">${groupHtml}</div>
+        </details>
+      `;
+    }).join('');
+    const leftover = fieldDefinitions.filter((definition) => !usedKeys.has(definition[0]));
+    if (leftover.length) {
+      fields += `
+        <details class="form-group">
+          <summary><span>其他资料</span></summary>
+          <div class="form-group-body">${leftover.map(renderField).join('')}</div>
+        </details>
+      `;
+    }
+  } else {
+    fields = fieldDefinitions.map(renderField).join('');
+  }
 
   form.innerHTML = `
     ${record ? `<div class="edit-state">正在编辑：${escapeHtml(recordName)}。修改后点下面的“保存修改”。</div>` : ''}
@@ -3493,6 +3912,10 @@ list.addEventListener('click', async (event) => {
   if (!button) return;
   if (button.dataset.action === 'route-card') {
     setRoute(button.dataset.route || 'home');
+    return;
+  }
+  if (button.dataset.action === 'open-add-config') {
+    openEditor();
     return;
   }
   if (button.dataset.action === 'category-route') {
@@ -3938,6 +4361,11 @@ list.addEventListener('click', async (event) => {
     try {
       const deletePath = currentResource === 'serviceModules' ? getServiceModuleApiPath(id) : `${currentResource}/${id}`;
       await api(deletePath, { method: 'DELETE' });
+      if (currentResource === 'serviceModules') {
+        // 服务配置按分区筛选展示，删除后回到当前分区；不能走通用列表，否则会丢失分区上下文。
+        setRoute(currentRoute);
+        return;
+      }
       await loadResource(currentResource, { route: currentRoute });
     } catch (error) {
       alert(error.message || '删除失败');
@@ -3946,6 +4374,15 @@ list.addEventListener('click', async (event) => {
 });
 
 form.addEventListener('click', async (event) => {
+  if (event.target.closest('[data-action="phone-duplicate-check"]')) {
+    const phone = form.elements.phone?.value?.trim();
+    if (!phone) return alert('请先填写手机号');
+    try {
+      const result = await api('operations/phone-check', {method:'POST',body:JSON.stringify({resource:currentResource,phone})});
+      alert(result.exists ? '手机号已存在，请联系负责人核对' : '未查到相同手机号');
+    } catch (error) { alert(error.message || '查重失败'); }
+    return;
+  }
   if (event.target.id === 'company-profile-reset') {
     renderCompanyProfileForm(currentRecord || {});
     return;
@@ -4139,6 +4576,8 @@ form.addEventListener('submit', async (event) => {
       submitButton.disabled = true;
       submitButton.textContent = '保存中...';
     }
+    const primaryButtonTarget = formData.get('primaryButtonTarget');
+    const secondaryButtonTarget = formData.get('secondaryButtonTarget');
     const payload = {
       moduleType: 'highlight',
       title: formData.get('mainTitle'),
@@ -4148,9 +4587,12 @@ form.addEventListener('submit', async (event) => {
       targetType: 'customer_home_hero',
       targetValue: JSON.stringify({
         primaryButtonText: formData.get('primaryButtonText'),
-        primaryButtonTarget: formData.get('primaryButtonTarget'),
+        primaryButtonTarget,
+        // 小程序 buildCustomerHero 读取 primaryTargetType/secondaryTargetType；同时保留旧字段兼容已保存配置。
+        primaryTargetType: primaryButtonTarget,
         secondaryButtonText: formData.get('secondaryButtonText'),
-        secondaryButtonTarget: formData.get('secondaryButtonTarget')
+        secondaryButtonTarget,
+        secondaryTargetType: secondaryButtonTarget
       }),
       sort: 0,
       visible: true
@@ -4256,8 +4698,13 @@ form.addEventListener('submit', async (event) => {
   const formData = new FormData(form);
   const payload = {};
   getCurrentFields().forEach(([key]) => {
+    if (isSignedOrder(currentRecord) && ['price','contractStatus','payStatus','orderNo'].includes(key)) return;
     payload[key] = normalizeValue(key, pendingImages[key] || formData.get(key));
   });
+  if (currentResource === 'orderDispatches' && !currentRecord) {
+    form.dataset.dispatchRequestKey ||= crypto.randomUUID();
+    payload.requestKey = form.dataset.dispatchRequestKey;
+  }
   if (currentResource === 'accounts' && payload.role) {
     payload.role = normalizeRoleForSave(payload.role);
   }
@@ -4269,6 +4716,12 @@ form.addEventListener('submit', async (event) => {
     }
     if (activeServiceSection.filterTargetValue) {
       payload.targetValue = activeServiceSection.filterTargetValue;
+    }
+    // 复杂配置先由表单字段合成小程序读取的 JSON/目标列，再统一补必填标题（部分分区不编辑标题）。
+    const serviceCodec = getServiceModuleFieldCodec(activeServiceSection);
+    if (serviceCodec) Object.assign(payload, serviceCodec.fromForm(payload));
+    if (!String(payload.title || '').trim()) {
+      payload.title = (currentRecord && currentRecord.title) || activeServiceSection.title;
     }
   }
 
@@ -4345,7 +4798,7 @@ boot();
     management: '管理',
     operator: '运营',
     store_manager: '店长',
-    store_staff: '店员'
+    store_staff: '老师'
   };
   const STATUS_LABELS_V6 = {
     active: '启用',
@@ -4369,7 +4822,11 @@ boot();
     ['effectiveOperations', '有效操作']
   ];
   const MODULES_V6 = [
-    ['dashboard', '首页经营数据'],
+    ['dashboard', '每日数据'],
+    ['orders', '订单跟进与签单收款'],
+    ['orderDispatches', '人工派单'],
+    ['applications', '接单申请'],
+    ['banners', '轮播管理'],
     ['customers', '客户管理'],
     ['ayis', '阿姨管理'],
     ['demands', '客户需求'],
@@ -4399,6 +4856,7 @@ boot();
   function friendlyErrorV6(status, payload, fallback = '账号数据加载失败，请刷新后重试') {
     const code = payload && payload.code;
     const text = payload && (payload.error || payload.message);
+    if (['STAFF_APPROVAL_REQUIRED','APPROVAL_REASON_REQUIRED','INVALID_APPROVAL_STATE'].includes(code)) return text || fallback;
     if (status === 401 && code === 'INVALID_CREDENTIALS') return '当前密码错误';
     if (status === 401) return '登录状态已失效，请重新登录';
     if (status === 403) return code === 'PASSWORD_CHANGE_REQUIRED' ? '首次登录需要先设置新密码' : '您没有账号管理权限';
@@ -4458,7 +4916,14 @@ boot();
         document.body.classList.add('must-change-password');
         if (getRouteFromHash() !== 'change-password') setRoute('change-password');
       }
+      if (path.startsWith('operations') && payload?.error) throw new Error(payload.error);
       const isAuthApi = path.startsWith('auth/');
+      if (response.status === 409 && ['orders','ayis','demands'].includes(path.split('/')[0]) && payload?.error) {
+        throw new Error(payload.error);
+      }
+      if (path.startsWith('operations/') && [400,403,409].includes(response.status) && payload?.error) {
+        throw new Error(payload.error);
+      }
       const fallback = isAuthApi ? undefined : '请求失败，请检查输入后重试';
       const message = !isAuthApi && response.status === 403 && payload?.code !== 'PASSWORD_CHANGE_REQUIRED'
         ? '没有权限执行此操作'
@@ -4569,7 +5034,7 @@ boot();
       todos: '跟进待办',
       ayis: '阿姨管理',
       demands: '客户需求',
-      'demands-list': '客户列表',
+      'demands-list': '需求列表',
       'demands-interviews': '面试安排',
       appointments: '预约记录',
       exports: '导出信息',
@@ -4640,6 +5105,7 @@ boot();
       </section>
       <section class="drawer-section">
         <h3>我的工作数据</h3>
+        ${workbench.compact() && workbench.compactRouteAllowed('scores') ? '<a class="secondary" href="#/scores">查看业绩</a>' : ''}
         <div class="drawer-metrics">
           ${DASHBOARD_METRICS_V6.map(([key, label]) => `<div><span>${escapeHtml(label)}</span><strong>${dashboardMetricValueV7({ metrics }, key)}</strong></div>`).join('')}
         </div>
@@ -4751,13 +5217,14 @@ boot();
     document.querySelectorAll('.tab').forEach((tab) => {
       tab.hidden = tab.dataset.route !== 'home' && !allowed.has(tab.dataset.resource);
     });
+    workbench.menu(allowed);
   }
 
   applyAuthShell = applyAuthShellV6;
 
   function getAllowedResourcesV6() {
     if (!currentUser) return [];
-    const base = allowedResources.length ? allowedResources.filter((item) => resources[item]) : (roleAccess[currentUser.role] || []);
+    const base = allowedResources.filter((item) => resources[item]);
     return Array.from(new Set(base.concat('profile', 'changePassword')));
   }
 
@@ -4893,8 +5360,22 @@ boot();
       setRoute('change-password');
       return;
     }
-    if (getRouteFromHash() === 'home') {
-      await renderHomeDashboardV7();
+    const route = getRouteFromHash();
+    if (!workbench.compactRouteAllowed(route)) {
+      setRoute('home');
+      return;
+    }
+    workbench.leave();
+    if (workbench.titles[route] && Object.hasOwn(workbench.titles,route)) {
+      currentResource = 'dashboard';
+      currentRoute = route;
+      currentRecord = null;
+      closeEditor();
+      markActiveRoute(route);
+      sectionTitle.textContent = workbench.titles[route];
+      sectionDesc.textContent = '';
+      document.querySelector('#addBtn').hidden = true;
+      await workbench.render(route);
       return;
     }
     return legacyRenderRoute();
@@ -5054,7 +5535,8 @@ boot();
           <button type="button" class="secondary" data-action="close-temp-password">关闭</button>
         </section>
       ` : ''}
-      <section class="dashboard-table v6-table">
+      <!-- 验收修复：账号表使用独立的横向滚动布局 -->
+      <section class="dashboard-table v6-table staff-accounts-table">
         <h3>后台员工账号</h3>
         <table>
           <thead>
@@ -5069,17 +5551,28 @@ boot();
                 <td>${escapeHtml(labelOrgV6(item.organization_type))}</td>
                 <td>${escapeHtml(item.store?.name || storeNameV6(item.store_id))}</td>
                 <td><div class="permission-list compact">${permissionTagsV6(item.permissions)}</div></td>
-                <td><span class="status-badge ${getStatusClass(labelStatusV6(item.account_status))}">${escapeHtml(labelStatusV6(item.account_status))}</span></td>
+                <td><span class="status-badge ${getStatusClass(labelStatusV6(item.account_status))}">${escapeHtml(
+                  ({ pending: '待总部审批', rejected: '已驳回' })[item.approval?.state] || labelStatusV6(item.account_status)
+                )}</span>${item.approval?.reason ? `<small>原因：${escapeHtml(item.approval.reason)}</small>` : ''}</td>
                 <td>${escapeHtml(fmtV6(item.last_login_at))}</td>
                 <td>${escapeHtml(fmtV6(item.password_changed_at))}</td>
                 <td>${escapeHtml(item.created_by_name || '-')}</td>
                 <td>${escapeHtml(fmtV6(item.created_at))}</td>
                 <td class="record-actions">
+                  ${item.approval?.state === 'pending' && ['boss','management'].includes(currentUser.role)
+                    ? `<button type="button" data-action="staff-approve" data-id="${item.account_id}">通过</button>
+                       <button type="button" data-action="staff-reject" data-id="${item.account_id}">驳回</button>` : ''}
+                  ${item.approval?.state === 'rejected' && Number(item.approval.requested_by) === Number(currentUser.id)
+                    ? `<button type="button" data-action="staff-edit" data-id="${item.account_id}">修改并重提</button>` : ''}
+                  ${!['pending','rejected'].includes(item.approval?.state) ? `
                   <button type="button" data-action="staff-edit" data-id="${item.account_id}">编辑</button>
                   <button type="button" data-action="staff-reset-password" data-id="${item.account_id}">重置密码</button>
                   <button type="button" data-action="staff-disable" data-id="${item.account_id}">停用</button>
+                  ${item.role === 'store_staff' && item.account_status === 'active' && ['boss','management','store_manager'].includes(currentUser.role)
+                    ? `<button type="button" data-action="staff-handoff" data-id="${item.account_id}">离职交接</button>` : ''}
                   <button type="button" data-action="staff-unlock" data-id="${item.account_id}">启用/解锁</button>
                   <button type="button" data-action="staff-force-logout" data-id="${item.account_id}">强制退出</button>
+                  ` : ''}
                 </td>
               </tr>
             `).join('') : '<tr><td colspan="12">暂无可管理账号</td></tr>'}
@@ -5093,18 +5586,27 @@ boot();
   function renderStaffAccountFormV6(record = null) {
     currentRecord = record;
     form.dataset.mode = 'staff-account';
-    formTitle.textContent = record ? '编辑账号' : '新增账号';
+    const resubmit = currentUser.role === 'store_manager' && record?.approval?.state === 'rejected';
+    const needsApproval = currentUser.role === 'store_manager' && (!record || resubmit);
+    formTitle.textContent = resubmit ? '修改并重提账号申请' : record ? '编辑账号' : '新增账号';
     const permissions = new Set(record?.permissions || []);
     form.innerHTML = `
       <div class="field"><label>姓名</label><input name="name" required value="${escapeHtml(record?.name || '')}"></div>
-      <div class="field"><label>手机号</label><input name="phone" ${record ? 'disabled' : 'required'} value="${escapeHtml(record?.phone || '')}"></div>
-      <div class="field"><label>角色</label><select name="role">${['operator', 'store_manager', 'store_staff'].map((role) => `<option value="${role}" ${record?.role === role ? 'selected' : ''}>${labelRoleV6(role)}</option>`).join('')}</select></div>
+      <div class="field"><label>手机号</label><input name="phone" ${record && !resubmit ? 'disabled' : 'required'} value="${escapeHtml(record?.phone || '')}"></div>
+      <div class="field"><label>角色</label><select name="role">${(currentUser.role==='store_manager'?['store_staff']:['operator', 'store_manager', 'store_staff']).map((role) => `<option value="${role}" ${record?.role === role ? 'selected' : ''}>${labelRoleV6(role)}</option>`).join('')}</select></div>
       <div class="field"><label>所属组织</label><select name="organization_type"><option value="backstage">后台</option><option value="headquarters" ${record?.organization_type === 'headquarters' ? 'selected' : ''}>总部/运营中心</option><option value="store" ${record?.organization_type === 'store' ? 'selected' : ''}>门店</option></select></div>
       <div class="field"><label>所属门店</label><select name="store_id"><option value="">待完善归属</option>${v6Stores.map((store) => `<option value="${store.id}" ${Number(record?.store_id) === Number(store.id) ? 'selected' : ''}>${escapeHtml(store.name)}</option>`).join('')}</select></div>
-      <div class="field"><label>账号状态</label><select name="account_status"><option value="active">启用</option><option value="disabled" ${record?.account_status === 'disabled' ? 'selected' : ''}>停用</option><option value="locked" ${record?.account_status === 'locked' ? 'selected' : ''}>锁定</option></select></div>
-      <div class="field"><label>模块权限</label><div class="permission-checkboxes">${MODULES_V6.map(([key, label]) => `<label><input type="checkbox" name="permissions" value="${key}" ${permissions.has(key) ? 'checked' : ''}> ${label}</label>`).join('')}</div></div>
-      <button type="submit">${record ? '保存账号' : '创建账号'}</button>
+      ${needsApproval ? '<p class="muted">提交后由总部审批，通过前账号无法登录。</p>' : `<div class="field"><label>账号状态</label><select name="account_status"><option value="active">启用</option><option value="disabled" ${record?.account_status === 'disabled' ? 'selected' : ''}>停用</option><option value="locked" ${record?.account_status === 'locked' ? 'selected' : ''}>锁定</option></select></div>`}
+      <div class="field"><label>模块权限</label><div class="permission-checkboxes">${MODULES_V6.filter(([key]) => currentUser.role !== "store_manager" || (allowedResources.includes(key) && key !== "accounts")).map(([key, label]) => `<label><input type="checkbox" name="permissions" value="${key}" ${permissions.has(key) ? 'checked' : ''}> ${label}</label>`).join('')}</div></div>
+      <button type="submit">${needsApproval ? '提交审批' : record ? '保存账号' : '创建账号'}</button>
     `;
+    if (currentUser.role === 'store_manager') {
+      form.elements.organization_type.value = 'store';
+      form.elements.store_id.value = String(currentUser.storeId);
+      for (const name of ['organization_type','store_id']) {
+        for (const option of form.elements[name].options) option.disabled = !option.selected;
+      }
+    }
   }
 
   const legacyOpenEditor = openEditor;
@@ -5220,20 +5722,66 @@ boot();
     }
     const id = Number(button.dataset.id);
     const account = v6StaffAccounts.find((item) => Number(item.account_id) === id);
+    if (action === 'staff-handoff' && account) {
+      const targets = v6StaffAccounts.filter((item) => item.account_id !== id && item.store_id === account.store_id
+        && item.account_status === 'active' && ['store_manager','store_staff'].includes(item.role));
+      if (!targets.length) return alert('本店没有可选接收人，请联系总部');
+      const dialog = document.createElement('dialog');
+      dialog.className = 'op';
+      dialog.innerHTML = `<form><h3>离职交接：${escapeHtml(account.name)}</h3>
+        <p>转交在办客户、阿姨维护权和跟进待办，并停用账号。历史业绩保持原归属。</p>
+        <label>接收人<select name="to" required><option value="">请选择</option>${targets.map(item =>
+          `<option value="${Number(item.account_id)}">${escapeHtml(item.name)}</option>`).join('')}</select></label>
+        <label>交接原因<input name="reason" maxlength="500" required></label>
+        <p role="alert"></p><button type="button" class="secondary" data-cancel>取消</button><button type="submit">确认交接并停用</button></form>`;
+      document.body.append(dialog);
+      dialog.addEventListener('close', () => dialog.remove(), {once:true});
+      dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
+      const key = crypto.randomUUID();
+      dialog.querySelector('form').onsubmit = async (submitEvent) => {
+        submitEvent.preventDefault();
+        const submit = submitEvent.submitter;
+        submit.disabled = true;
+        try {
+          const input = Object.fromEntries(new FormData(submitEvent.currentTarget));
+          await api('operations/handoff',{method:'POST',body:JSON.stringify({...input,from:id,key})});
+          dialog.close(); await loadResource('accounts');
+        } catch (error) { dialog.querySelector('[role=alert]').textContent = error.message; }
+        finally { submit.disabled = false; }
+      };
+      dialog.showModal();
+      return;
+    }
     if (action === 'staff-edit') {
       openEditor(account);
       return;
     }
     const operationMap = {
+      'staff-approve': 'approve',
+      'staff-reject': 'reject',
       'staff-reset-password': 'reset-password',
       'staff-disable': 'disable',
       'staff-unlock': 'unlock',
       'staff-force-logout': 'force-logout'
     };
     if (!operationMap[action]) return;
-    const result = await api(`auth/staff-accounts/${id}/${operationMap[action]}`, { method: 'POST' });
-    if (result.account?.temporary_password) v6OneTimePassword = result.account;
-    await loadResource('accounts');
+    let options = { method: 'POST' };
+    if (action === 'staff-reject') {
+      const reason = window.prompt('请填写驳回原因（1–500 字）');
+      if (reason === null) return;
+      if (!reason.trim() || reason.trim().length > 500) return alert('请填写 1–500 字驳回原因');
+      options = { ...options, body: JSON.stringify({ reason }) };
+    } else if (action === 'staff-approve' && !window.confirm('通过后，该老师账号可登录。确认通过？')) return;
+    button.disabled = true;
+    try {
+      const result = await api(`auth/staff-accounts/${id}/${operationMap[action]}`, options);
+      if (result.account?.temporary_password) v6OneTimePassword = result.account;
+      await loadResource('accounts');
+    } catch (error) {
+      alert(error.message || '账号操作失败');
+    } finally {
+      button.disabled = false;
+    }
   }, true);
 
   form.addEventListener('click', async (event) => {
@@ -5294,13 +5842,18 @@ boot();
         account_status: formData.get('account_status'),
         permissions: formData.getAll('permissions')
       };
-      const path = currentRecord ? `auth/staff-accounts/${currentRecord.account_id}` : 'auth/staff-accounts';
-      const result = await api(path, {
-        method: currentRecord ? 'PUT' : 'POST',
-        body: JSON.stringify(payload)
-      });
-      if (result.account?.temporary_password) v6OneTimePassword = result.account;
-      await loadResource('accounts');
+      const resubmit = currentRecord?.approval?.state === 'rejected';
+      const path = currentRecord ? `auth/staff-accounts/${currentRecord.account_id}${resubmit ? '/resubmit' : ''}` : 'auth/staff-accounts';
+      try {
+        const result = await api(path, {
+          method: currentRecord && !resubmit ? 'PUT' : 'POST',
+          body: JSON.stringify(payload)
+        });
+        if (result.account?.temporary_password) v6OneTimePassword = result.account;
+        await loadResource('accounts');
+      } catch (error) {
+        alert(error.message || '保存账号失败');
+      }
       return;
     }
     if (form.dataset.mode === 'profile') {
@@ -5367,7 +5920,8 @@ boot();
     document.body.classList.toggle('nav-open');
   });
 
-  document.querySelector('.tabs')?.addEventListener('click', () => {
+  document.querySelector('.tabs')?.addEventListener('click', (event) => {
+    if (!event.target.closest('.tab')) return;
     document.body.classList.remove('nav-open');
   }, true);
 

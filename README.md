@@ -94,3 +94,8 @@ docs/03_LOCAL_DEVELOPMENT_GUIDE.md
 - 不提交 `.env`、真实密码、token、session、私钥或 API Key。
 - 不把计划功能写成已完成。
 - 不直接修改或推送 `main`。
+
+
+## 2026-12-16 · V12 管理工作台（独立分支）
+
+[使用、接口、权限、迁移与验收说明](docs/15_OPERATIONS.md)。新增客户公池、分配留痕、跨店调用、签单收款及员工考核。先在副本执行 V021。

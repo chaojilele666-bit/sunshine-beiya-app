@@ -96,6 +96,16 @@ async function createAppointment(user, body) {
   const { customerName, phone, address, note } = contact(body);
   const date = text(body.date, '面试时间', 120, true);
   return db.transaction(async (client) => {
+    const requests = require('./writeRequests');
+    const request = await requests.reserve(client, user.id, 'appointment', body.requestKey,
+      { ayiId, customerName, phone, address, note, date });
+    if (request?.resultId) {
+      const { rows: [existing] } = await client.query(
+        `SELECT ${BOOKING_COLUMNS} FROM appointments WHERE id=$1 AND created_by_account_id=$2`,
+        [request.resultId, user.id]);
+      if (!existing) throw requests.requestError('已提交的预约记录不存在', 409);
+      return existing;
+    }
     const { rows: [ayi] } = await client.query(
       'SELECT id, name, service_type FROM ayis WHERE id=$1 AND visible AND status=ANY($2::text[]) FOR SHARE',
       [ayiId, CERTIFIED_STATUSES]
@@ -113,6 +123,7 @@ async function createAppointment(user, body) {
       title: '预约已提交', summary: '顾问将联系您确认面试时间。', entityType: 'appointments',
       entityId: row.id, pagePath: '/pages/mine/mine', channels: ['in_app']
     });
+    await requests.complete(client, request, row.id);
     return row;
   });
 }

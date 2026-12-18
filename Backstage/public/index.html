@@ -4,7 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>北京阳光北亚家政后台</title>
+    <!-- 验收修复：消除浏览器默认请求 favicon.ico 的 404 -->
+    <link rel="icon" href="data:," />
     <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./operations.css" />
   </head>
   <body>
     <section id="loginView" class="login-view">
@@ -38,8 +41,9 @@
         <button class="tab active" data-route="home">首页</button>
         <button class="tab" data-route="dashboard" data-resource="dashboard">每日数据</button>
         <button class="tab" data-route="demands" data-resource="demands">客户需求</button>
-        <button class="tab" data-route="demands-list" data-resource="demands">客户管理</button>
-        <button class="tab" data-route="ayis" data-resource="ayis">阿姨管理</button>
+        <!-- 验收修复：避免页签与左侧分组同名 -->
+        <button class="tab" data-route="demands-list" data-resource="demands">需求列表</button>
+        <button class="tab" data-route="ayis" data-resource="ayis">阿姨档案</button>
         <button class="tab" data-route="demands-interviews" data-resource="appointments">面试安排</button>
         <button class="tab" data-route="appointments" data-resource="appointments">预约记录</button>
         <button class="tab" data-route="todos" data-resource="todos">跟进待办</button>
@@ -124,6 +128,7 @@
       <div id="profileDrawerBody" class="drawer-body"></div>
     </aside>
 
+    <script src="./operations.js"></script>
     <script src="./app.js"></script>
   </body>
 </html>

@@ -31,6 +31,7 @@ function demandSummary(row) {
     budget: row.budget,
     familyInfo: row.family_info,
     status: row.status,
+    currentStoreId: row.current_store_id,
     assignedOperatorId: row.assigned_operator_id,
     assignedOperatorName: row.assigned_operator_name,
     assignedOperatorRole: row.assigned_operator_role,
@@ -117,7 +118,11 @@ function assertDemandPermission(user, demand, action = 'access') {
     throw error;
   }
   if (isBoss(user)) return;
-  if (user.role === 'operator' && Number(demand.assigned_operator_id) === Number(user.id)) return;
+  // 验收修复：店长可查看并跟进本店客户；运营端和老师仍限本人负责的客户。
+  const withinStore = require('../accessControl').canAccessStore(user,demand.current_store_id);
+  if (withinStore && user.role === 'store_manager') return;
+  if (['operator','store_staff'].includes(user.role)
+      && withinStore && Number(demand.assigned_operator_id) === Number(user.id)) return;
   const error = new Error(`No permission to ${action} this demand`);
   error.status = 403;
   throw error;
@@ -125,9 +130,13 @@ function assertDemandPermission(user, demand, action = 'access') {
 
 async function getDemandForUpdate(client, demandId) {
   const result = await client.query(
-    `SELECT d.*, u.username AS assigned_operator_name, u.role AS assigned_operator_role
+    // 验收修复：负责人名称优先取后台员工姓名，缺失时回退账号名。
+    `SELECT d.*, coalesce(ba.name, u.username) AS assigned_operator_name, u.role AS assigned_operator_role
      FROM demands d
      LEFT JOIN user_accounts u ON u.id = d.assigned_operator_id
+     LEFT JOIN backstage_accounts ba
+       ON u.related_profile_type = 'backstage_accounts'
+      AND u.related_profile_id = ba.id::text
      WHERE d.id = $1
      FOR UPDATE OF d`,
     [Number(demandId)]
@@ -137,100 +146,27 @@ async function getDemandForUpdate(client, demandId) {
 
 async function getDemand(demandId) {
   const result = await db.query(
-    `SELECT d.*, u.username AS assigned_operator_name, u.role AS assigned_operator_role
+    // 验收修复：负责人名称优先取后台员工姓名，缺失时回退账号名。
+    `SELECT d.*, coalesce(ba.name, u.username) AS assigned_operator_name, u.role AS assigned_operator_role
      FROM demands d
      LEFT JOIN user_accounts u ON u.id = d.assigned_operator_id
+     LEFT JOIN backstage_accounts ba
+       ON u.related_profile_type = 'backstage_accounts'
+      AND u.related_profile_id = ba.id::text
      WHERE d.id = $1`,
     [Number(demandId)]
   );
   return demandSummary(result.rows[0]);
 }
 
-async function listAssignableOperators() {
-  const result = await db.query(
-    `SELECT u.id, u.username, u.phone, u.role, ba.name AS display_name
-     FROM user_accounts u
-     LEFT JOIN backstage_accounts ba
-       ON u.related_profile_type = 'backstage_accounts'
-      AND u.related_profile_id = ba.id::text
-     WHERE u.status = 'active'
-       AND u.role IN ('boss', 'operator')
-       AND (
-         u.role = 'boss'
-         OR ba.id IS NULL
-         OR ba.status = '启用'
-       )
-     ORDER BY
-       CASE u.role WHEN 'boss' THEN 0 ELSE 1 END,
-       COALESCE(ba.name, u.username, u.phone) ASC,
-       u.id ASC`
-  );
-  return result.rows.map(publicOperator);
+const operations = require('./operations');
+async function listAssignableOperators(user) {
+  return (await operations.staff(user)).map(r=>({id:r.id,role:r.role,displayName:r.name,username:r.name}));
 }
 
-async function requireAssignableOperator(operatorId, client = db) {
-  const result = await client.query(
-    `SELECT u.id, u.username, u.phone, u.role, ba.name AS display_name
-     FROM user_accounts u
-     LEFT JOIN backstage_accounts ba
-       ON u.related_profile_type = 'backstage_accounts'
-      AND u.related_profile_id = ba.id::text
-     WHERE u.id = $1
-       AND u.status = 'active'
-       AND u.role IN ('boss', 'operator')
-       AND (
-         u.role = 'boss'
-         OR ba.id IS NULL
-         OR ba.status = '启用'
-       )
-     LIMIT 1`,
-    [Number(operatorId)]
-  );
-  if (!result.rows[0]) {
-    const error = new Error('Assignable operator not found');
-    error.status = 400;
-    throw error;
-  }
-  return publicOperator(result.rows[0]);
-}
-
-async function assignDemand(demandId, payload, actorUser) {
-  if (!isBoss(actorUser)) {
-    const error = new Error('Management role required');
-    error.status = 403;
-    throw error;
-  }
-
-  return db.transaction(async (client) => {
-    const before = await getDemandForUpdate(client, demandId);
-    if (!before) {
-      const error = new Error('Demand not found');
-      error.status = 404;
-      throw error;
-    }
-
-    let operator = null;
-    let operatorId = null;
-    if (payload.operatorId !== null && payload.operatorId !== undefined && payload.operatorId !== '') {
-      operator = await requireAssignableOperator(payload.operatorId, client);
-      operatorId = operator.id;
-    }
-
-    const result = await client.query(
-      `UPDATE demands
-       SET assigned_operator_id = $1,
-           assigned_at = CASE WHEN $1::integer IS NULL THEN NULL ELSE now() END,
-           assigned_by = $2
-       WHERE id = $3
-       RETURNING *`,
-      [operatorId, actorUser.username || actorUser.phone || `user:${actorUser.id}`, Number(demandId)]
-    );
-    const after = result.rows[0];
-    after.assigned_operator_name = operator ? operator.displayName : null;
-    after.assigned_operator_role = operator ? operator.role : null;
-    await resourceRepository.writeAudit(client, operatorId ? 'assign_operator' : 'unassign_operator', 'demands', demandId, demandSummary(before), demandSummary(after), auditActor(actorUser));
-    return demandSummary(after);
-  });
+async function assignDemand(id, payload, user) {
+  await operations.change(user,'assign',{id,target:payload.operatorId || null});
+  return getDemand(id);
 }
 
 async function listFollowUps(demandId, user) {
@@ -240,7 +176,7 @@ async function listFollowUps(demandId, user) {
     error.status = 404;
     throw error;
   }
-  assertDemandPermission(user, { assigned_operator_id: demand.assignedOperatorId }, 'view');
+  assertDemandPermission(user, { assigned_operator_id: demand.assignedOperatorId, current_store_id:demand.currentStoreId }, 'view');
   const result = await db.query(
     `SELECT f.*, u.username AS operator_username, ba.name AS operator_name
      FROM demand_follow_ups f
@@ -350,7 +286,12 @@ function todoCategoryCondition(category, startIndex) {
 function todoBaseWhere(user, filters = {}, includeKeyword = true) {
   const where = [`COALESCE(d.status, '') <> ALL($1::text[])`];
   const params = [[...CLOSED_TODO_STATUSES]];
-  if (user.role === 'operator') {
+  if (user.role !== 'boss') {
+    const scope = require('../accessControl').dataScope(user);
+    if (scope.type !== 'all') {
+      params.push(scope.storeIds);
+      where.push(`d.current_store_id=ANY($${params.length}::int[])`);
+    }
     params.push(Number(user.id));
     where.push(`d.assigned_operator_id = $${params.length}`);
   } else if (filters.operatorId) {
@@ -389,7 +330,7 @@ async function todoStats(user, filters = {}) {
 }
 
 async function listTodos(user, filters = {}) {
-  if (!user || !['boss', 'operator'].includes(user.role)) {
+  if (!user || !['boss', 'operator','store_manager','store_staff'].includes(user.role)) {
     const error = new Error(user ? 'Permission denied' : 'Login required');
     error.status = user ? 403 : 401;
     throw error;
@@ -409,9 +350,13 @@ async function listTodos(user, filters = {}) {
     todoStats(user, filters),
     db.query(`SELECT count(*)::integer AS total FROM demands d WHERE ${whereSql}`, params),
     db.query(
-      `SELECT d.*, u.username AS assigned_operator_name, u.role AS assigned_operator_role
+      // 验收修复：负责人名称优先取后台员工姓名，缺失时回退账号名。
+      `SELECT d.*, coalesce(ba.name, u.username) AS assigned_operator_name, u.role AS assigned_operator_role
        FROM demands d
        LEFT JOIN user_accounts u ON u.id = d.assigned_operator_id
+       LEFT JOIN backstage_accounts ba
+         ON u.related_profile_type = 'backstage_accounts'
+        AND u.related_profile_id = ba.id::text
        WHERE ${whereSql}
        ORDER BY
          CASE WHEN d.next_follow_up_at IS NULL THEN 1 ELSE 0 END,

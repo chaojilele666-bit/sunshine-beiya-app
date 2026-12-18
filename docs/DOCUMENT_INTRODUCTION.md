@@ -90,3 +90,10 @@
 - 修改图片上传和显示：通常涉及 `Backstage/server.js`、`Backstage/public/uploads/`、`frontend/app.js` 和具体页面 WXML。影响后台上传、小程序本地 HTTP 图片兼容和正式 HTTPS 图片显示。
 - 修改数据库结构：只新增新的 `database/init/Vxxx__*.sql`，不要修改已执行迁移。影响新环境初始化和升级路径。
 - 修改文档：通常只改 `README.md` 或 `docs/`。影响说明和验收记录，不应改变业务行为。
+
+
+## 2026-12-16 · V12 管理工作台（独立分支）
+
+[使用、接口、权限、迁移与验收说明](15_OPERATIONS.md)。新增客户公池、分配留痕、跨店调用、签单收款及员工考核。先在副本执行 V021。
+
+Backstage/public/operations.js、operations.css 负责工作台和导航，repositories/operations.js 负责事务及汇总，tests/operations.test.js 验证权限和金额。database/init/V021__operations.sql 保存操作、签单、私有收款凭证。

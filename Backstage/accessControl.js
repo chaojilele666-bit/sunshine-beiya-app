@@ -249,7 +249,16 @@ function canAccessResource(user, resource, method) {
   if (!BACKSTAGE_RESOURCES.has(resource) && !['customers', 'appointmentRecords'].includes(resource)) {
     return { ok: false, status: 404, message: 'Unknown resource' };
   }
-  return canAccessModule(user, resource);
+  const access = canAccessModule(user, resource);
+  if (!access.ok) return access;
+  if (canonicalRole(user.role) === 'store_staff' && resource === 'stores' && method !== 'GET') {
+    return { ok: false, status: 403, message: 'Store changes require manager access' };
+  }
+  // 门店范围账号（店长/门店员工等）可以维护所属门店资料，但不能新建或删除门店，避免数据脱离范围。
+  if (resource === 'stores' && ['POST', 'DELETE'].includes(method) && dataScope(user).type === 'stores') {
+    return { ok: false, status: 403, message: 'Store creation and deletion require company-wide store access' };
+  }
+  return access;
 }
 
 function normalizePhone(value) {
@@ -262,7 +271,7 @@ function isEnabledStatus(value) {
 
 function storeScopeIds(user) {
   if (!user) return [];
-  const ids = Array.isArray(user.storeScopeIds) ? user.storeScopeIds : [];
+  const ids = Array.isArray(user.storeScopeIds) ? [...user.storeScopeIds] : [];
   if (user.storeId) ids.push(user.storeId);
   return Array.from(new Set(ids.map(Number).filter((id) => Number.isFinite(id))));
 }
@@ -279,7 +288,7 @@ function dataScope(user) {
   }
   if (role === 'store_manager' || role === 'store_staff') {
     const ids = storeScopeIds(user);
-    return ids.length ? { type: 'stores', storeIds: [ids[0]] } : { type: 'none', storeIds: [] };
+    return ids.length ? { type: 'stores', storeIds: [Number(user.storeId)||ids[0]] } : { type: 'none', storeIds: [] };
   }
   return { type: 'none', storeIds: [] };
 }
@@ -301,9 +310,14 @@ function canAccessRecord(user, resource, record) {
   const role = canonicalRole(user && user.role);
   if (role === 'boss') return true;
   if (resource === 'accounts') return canManageAccountRecord(user, record);
+  // 门店记录的主键就是门店 ID；此前误按 storeId 字段判断，导致店长能看列表却无法读取/保存本店。
+  if (resource === 'stores') return canAccessModule(user, resource).ok && canAccessStore(user, record && record.id);
   if (!STORE_SCOPED_RESOURCES.has(resource)) return canAccessModule(user, resource).ok;
 
-  const storeId = recordStoreId(record);
+  if (resource==='demands' && role==='store_staff' && Number(record.assignedOperatorId)!==Number(user.id)) return false;
+  if (resource === 'appointments' && role === 'store_staff' &&
+      Number(record.currentOwnerAccountId ?? record.createdByAccountId) !== Number(user.id)) return false;
+  const storeId = ['demands', 'appointments'].includes(resource) ? record.currentStoreId : recordStoreId(record);
   if (storeId) return canAccessStore(user, storeId);
 
   if (role === 'operator') return dataScope(user).type === 'all';
@@ -374,7 +388,7 @@ function validateAccountCreate(actor, payload = {}) {
       throw Object.assign(new Error('Cannot create account outside store scope'), { status: 403 });
     }
   }
-  if (actorRole === 'store_manager' && Number(targetStoreId) !== Number(actor.storeId)) {
+  if (actorRole === 'store_manager' && (Number(targetStoreId) !== Number(actor.storeId) || (payload.storeScopeIds || []).some(id=>!canAccessStore(actor,id)))) {
     throw Object.assign(new Error('Store manager can only create staff in own store'), { status: 403 });
   }
 }
@@ -388,13 +402,23 @@ function scopePayloadForCreate(user, resource, payload = {}) {
     if (!canAccessModule(user, resource).ok) {
       throw Object.assign(new Error('Permission denied'), { status: 403 });
     }
+    if (resource === 'appointments' && dataScope(user).type === 'none') {
+      throw Object.assign(new Error('Store assignment required'), { status: 403 });
+    }
     if (STORE_SCOPED_RESOURCES.has(resource) && dataScope(user).type === 'stores') {
       const scope = dataScope(user);
       const targetStoreId = payload.storeId || payload.store_id;
       if (targetStoreId && !scope.storeIds.includes(Number(targetStoreId))) {
         throw Object.assign(new Error('Cannot create record outside store scope'), { status: 403 });
       }
-      if (resource === 'ayis') return Object.assign({}, payload, { storeId: Number(targetStoreId || scope.storeIds[0]) });
+      if (resource === 'ayis') return Object.assign({}, payload, {
+        storeId: Number(targetStoreId || scope.storeIds[0]),
+        ...(role === 'store_staff' ? { currentOwnerAccountId: user.id } : {})
+      });
+      if (resource === 'appointments') return Object.assign({}, payload, {
+        createdByAccountId: user.id, updatedByAccountId: user.id,
+        currentOwnerAccountId: user.id, currentStoreId: Number(user.storeId || scope.storeIds[0])
+      });
     }
     return payload;
   }
@@ -411,10 +435,18 @@ function scopePayloadForCreate(user, resource, payload = {}) {
 }
 
 function scopePayloadForUpdate(user, resource, payload = {}, before = null) {
+  if (resource === 'appointments' && dataScope(user).type === 'stores') {
+    const { currentStoreId, sourceStoreId, currentOwnerAccountId, createdByAccountId, ...editable } = payload;
+    payload = editable;
+  }
   const role = canonicalRole(user && user.role);
   if (resource === 'accounts') {
     if (!canManageAccountRecord(user, before || payload)) throw Object.assign(new Error('Permission denied'), { status: 403 });
     if (role !== 'boss') {
+      if (role === 'store_manager' && ((payload.storeId !== undefined && !canAccessStore(user,payload.storeId))
+        || (payload.storeScopeIds || []).some(id=>!canAccessStore(user,id)))) {
+        throw Object.assign(new Error('Cannot move staff outside store'), {status:403});
+      }
       if (payload.role && canonicalRole(payload.role) !== canonicalRole(before && before.role)) {
         throw Object.assign(new Error('Cannot change role'), { status: 403 });
       }
@@ -448,6 +480,12 @@ function listFilterForUser(user, resource) {
     const scope = dataScope(user);
     if (scope.type === 'all') return null;
     if (scope.type === 'none') return { clause: '1 = 0', params: [] };
+    if (resource==='demands') return role==='store_staff'
+      ? {clause:'current_store_id=ANY($1::int[]) AND assigned_operator_id=$2',params:[scope.storeIds,user.id]}
+      : {clause:'current_store_id=ANY($1::int[])',params:[scope.storeIds]};
+    if (resource==='appointments') return role==='store_staff'
+      ? {clause:'current_store_id=ANY($1::int[]) AND COALESCE(current_owner_account_id,created_by_account_id)=$2',params:[scope.storeIds,user.id]}
+      : {clause:'current_store_id=ANY($1::int[])',params:[scope.storeIds]};
     if (resource === 'stores') return { clause: `id = ANY($1::int[])`, params: [scope.storeIds] };
     if (resource === 'ayis') return { clause: `store_id = ANY($1::int[])`, params: [scope.storeIds] };
     if (resource === 'accounts') return { clause: `store_id = ANY($1::int[])`, params: [scope.storeIds] };

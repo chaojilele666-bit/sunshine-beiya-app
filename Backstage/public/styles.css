@@ -1,12 +1,40 @@
+/* 视觉第一轮：统一后台的颜色、字体、圆角和阴影变量。 */
+:root {
+  --yg-bg: #f5f7fa;
+  --yg-surface: #ffffff;
+  --yg-surface-2: #f8fafc;
+  --yg-text: #0f172a;
+  --yg-text-2: #475569;
+  --yg-muted: #64748b;
+  --yg-line: #e6edf3;
+  --yg-line-strong: #d5e0e8;
+  --yg-brand: #0f766e;
+  --yg-brand-strong: #115e59;
+  --yg-brand-soft: #e6f4f1;
+  --yg-brand-wash: #f7fbfa;
+  --yg-warn: #b45309;
+  --yg-warn-soft: #fff4e5;
+  --yg-danger: #b91c1c;
+  --yg-danger-soft: #fef2f2;
+  --yg-info: #0369a1;
+  --yg-info-soft: #e0f2fe;
+  --yg-violet: #6d28d9;
+  --yg-violet-soft: #f3e8ff;
+  --yg-radius: 12px;
+  --yg-radius-sm: 8px;
+  --yg-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 10px 28px rgba(15, 23, 42, .04);
+  --yg-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+}
+
 * {
   box-sizing: border-box;
 }
 
 body {
   margin: 0;
-  background: #f4f6f8;
-  color: #1f2933;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: var(--yg-bg);
+  color: var(--yg-text);
+  font-family: var(--yg-font);
 }
 
 .app-shell {
@@ -39,7 +67,7 @@ body.is-authed main.app-shell {
   align-items: center;
   justify-content: center;
   padding: 32px;
-  background: linear-gradient(135deg, #e8f8f1, #f7f9fb 58%, #fff5f7);
+  background: linear-gradient(135deg, #eaf6f2, #f7f9fb 58%, #eef2f6);
 }
 
 body.is-authed .login-view {
@@ -119,6 +147,31 @@ body.is-authed .login-view {
   color: #374151;
   background: #f9fafb;
   font-weight: 700;
+}
+
+/* 验收修复：账号表列较多，保持单行并由容器横向滚动。 */
+.v6-table.staff-accounts-table table {
+  min-width: 1440px;
+}
+
+.v6-table.staff-accounts-table th,
+.v6-table.staff-accounts-table td {
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.v6-table.staff-accounts-table td:nth-child(6) {
+  white-space: normal;
+  min-width: 190px;
+}
+
+.v6-table.staff-accounts-table .record-actions {
+  flex-wrap: wrap;
+}
+
+.v6-table.staff-accounts-table .permission-list,
+.v6-table.staff-accounts-table .status-badge {
+  margin-top: 0;
 }
 
 .permission-list.compact {

@@ -77,6 +77,7 @@ const resourceConfigs = {
       storeId: 'store_id',
       featured: 'featured',
       featuredTitle: 'featured_title',
+      businessStatus: 'business_status',
       status: 'status',
       idCardImage: 'id_card_image',
       healthCertImage: 'health_cert_image',
@@ -117,6 +118,7 @@ const resourceConfigs = {
       familyInfo: 'family_info',
       consultant: 'consultant',
       followNote: 'follow_note',
+      lostReason: 'lost_reason',
       status: 'status',
       assignedOperatorId: 'assigned_operator_id',
       assignedAt: 'assigned_at',
@@ -304,6 +306,7 @@ function toNumber(value) {
 }
 
 function normalizeValue(key, value) {
+  if (['businessStatus','lostReason'].includes(key)) return value === '' || value === undefined ? null : value;
   if (['permissions', 'skills', 'tags'].includes(key)) return toArray(value);
   if (['visible', 'canStay', 'featured'].includes(key)) return toBoolean(value);
   if ([
@@ -479,6 +482,9 @@ function operationActionType(action, resource) {
 function attributionPayload(resource, payload = {}, actor = {}) {
   if (!['ayis', 'demands', 'appointments'].includes(resource)) return payload;
   const next = Object.assign({}, payload);
+  if (resource === 'demands') {
+    for (const key of ['assignedOperatorId','assignedAt','assignedBy','currentOwnerAccountId','currentStoreId']) delete next[key];
+  }
   const accountId = actor.id ? Number(actor.id) : null;
   const storeId = actorStoreId(actor);
   if (accountId) {
@@ -497,6 +503,9 @@ function attributionPayload(resource, payload = {}, actor = {}) {
 function updateAttributionPayload(resource, payload = {}, actor = {}) {
   if (!['ayis', 'demands', 'appointments'].includes(resource)) return payload;
   const next = Object.assign({}, payload);
+  if (resource === 'demands') {
+    for (const key of ['assignedOperatorId','assignedAt','assignedBy','currentOwnerAccountId','currentStoreId']) delete next[key];
+  }
   if (actor.id) next.updatedByAccountId = Number(actor.id);
   delete next.createdByAccountId;
   delete next.sourceStoreId;
@@ -505,19 +514,22 @@ function updateAttributionPayload(resource, payload = {}, actor = {}) {
 
 async function upsertCustomerFromDemand(client, demand, actor = {}) {
   if (!demand || !demand.phone) return null;
+  const {rows:[normalized]} = await client.query('SELECT ops_normalized_phone($1) AS phone',[demand.phone]);
+  const customerPhone = normalized.phone?.length >= 7 ? normalized.phone : demand.phone;
+  if (normalized.phone?.length >= 7) {
+    const existing = await client.query('SELECT 1 FROM customers WHERE ops_normalized_phone(phone)=$1 LIMIT 1',[normalized.phone]);
+    if (existing.rowCount) return null;
+  }
   const result = await client.query(
     `INSERT INTO customers (
        name, phone, source, created_by_account_id, source_store_id,
        current_owner_account_id, current_store_id, updated_by_account_id
      ) VALUES ($1,$2,$3,$4,$5,$4,$5,$4)
-     ON CONFLICT (phone) DO UPDATE
-       SET updated_by_account_id = EXCLUDED.updated_by_account_id,
-           current_owner_account_id = COALESCE(customers.current_owner_account_id, EXCLUDED.current_owner_account_id),
-           current_store_id = COALESCE(customers.current_store_id, EXCLUDED.current_store_id)
-     RETURNING *, (xmax = 0) AS inserted`,
+     ON CONFLICT (phone) DO NOTHING
+     RETURNING *, true AS inserted`,
     [
       demand.customerName || demand.customer_name || 'customer',
-      demand.phone,
+      customerPhone,
       demand.source || 'backstage',
       actor.id ? Number(actor.id) : null,
       actorStoreId(actor)
@@ -533,6 +545,42 @@ async function upsertCustomerFromDemand(client, demand, actor = {}) {
     }, actor);
   }
   return row;
+}
+
+async function phoneExists(resource, phone, client = db, excludedId = null, foreignStore = null) {
+  if (!['ayis','demands'].includes(resource)) return false;
+  const { rows:[key] } = await client.query('SELECT ops_normalized_phone($1) AS phone',[phone || '']);
+  if (!key.phone || key.phone.length < 7) return false;
+  const sql = resource === 'ayis'
+    ? 'SELECT 1 FROM ayis WHERE ops_normalized_phone(phone)=$1 AND ($2::int IS NULL OR id<>$2)'
+    : `SELECT 1 FROM demands WHERE ops_normalized_phone(phone)=$1 AND ($2::int IS NULL OR id<>$2)
+       AND ($3::int IS NULL OR current_store_id IS DISTINCT FROM $3)
+       UNION ALL SELECT 1 FROM customers WHERE ops_normalized_phone(phone)=$1
+       AND ($3::int IS NULL OR current_store_id IS DISTINCT FROM $3)`;
+  return (await client.query(sql+' LIMIT 1',resource==='ayis'?[key.phone,excludedId]:[key.phone,excludedId,foreignStore])).rowCount>0;
+}
+
+async function guardPhone(client, resource, phone, actor, id = null) {
+  if (!phone || !['ayis','demands'].includes(resource)) return;
+  const {rows:[key]}=await client.query('SELECT ops_normalized_phone($1) AS phone',[phone]);
+  if (!key.phone || key.phone.length<7) return;
+  await client.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))',[resource,key.phone]);
+  if ((resource==='ayis' || actorStoreId(actor)) &&
+      await phoneExists(resource,phone,client,id,resource==='demands'?actorStoreId(actor):null)) {
+    throw Object.assign(new Error('手机号已存在，请联系总部核对'),{status:409,safe:true});
+  }
+}
+
+async function guardSignedOrder(client, id, payload, remove = false) {
+  const {rows:[order]}=await client.query(
+    `SELECT o.price,o.contract_status,o.pay_status,o.order_no,
+       EXISTS(SELECT 1 FROM ops_deals d WHERE d.order_id=o.id) AS linked
+       FROM orders o WHERE id=$1 FOR UPDATE`,[id]);
+  if (!order || (!order.linked && !['已签单','已签约','已签合同'].includes(order.contract_status))) return;
+  if (remove || Object.entries({price:'price',contractStatus:'contract_status',payStatus:'pay_status',orderNo:'order_no'})
+    .some(([field,column])=>payload[field]!==undefined && String(payload[field]??'')!==String(order[column]??''))) {
+    throw Object.assign(new Error('已签单订单的金额及收款状态已锁定，请使用业务台账'),{status:409,safe:true});
+  }
 }
 
 function serviceModuleAuditResource(item) {
@@ -595,6 +643,7 @@ async function writeAudit(client, action, resource, id, before, after, actor = {
 async function create(resource, payload, actor) {
   const config = getConfig(resource);
   return db.transaction(async (client) => {
+    await guardPhone(client, resource, payload.phone, actor);
     const attributedPayload = attributionPayload(resource, payload, actor);
     const normalized = normalizePayload(config, attributedPayload, false);
     const columns = Object.keys(normalized);
@@ -610,6 +659,9 @@ async function create(resource, payload, actor) {
       await upsertCustomerFromDemand(client, created, actor);
     }
     await writeAudit(client, 'create', auditResourceName(resource, created), created.id, null, created, actor);
+    if (resource === 'ayis' && created.businessStatus) {
+      await writeAudit(client,'ayi_business_status','ayiBusinessStatus',created.id,null,{业务状态:created.businessStatus},actor);
+    }
     return created;
   });
 }
@@ -617,8 +669,21 @@ async function create(resource, payload, actor) {
 async function update(resource, id, payload, actor) {
   const config = getConfig(resource);
   return db.transaction(async (client) => {
+    if (resource === 'ayis' && payload.businessStatus !== undefined) {
+      await client.query('SELECT id FROM ayis WHERE id=$1 FOR UPDATE',[id]);
+    }
+    if (resource === 'orders') await guardSignedOrder(client,id,payload);
+    if (resource === 'ayis' && actor?.role === 'store_staff') {
+      const {rows:[ayi]}=await client.query('SELECT current_owner_account_id FROM ayis WHERE id=$1 FOR UPDATE',[id]);
+      if (ayi?.current_owner_account_id && Number(ayi.current_owner_account_id)!==Number(actor.id)) {
+        throw Object.assign(new Error('阿姨档案由其他老师维护'),{status:403,safe:true});
+      }
+    }
     const before = await findById(resource, id, client);
     if (!before) return null;
+    if (payload.phone !== undefined && payload.phone !== before.phone) {
+      await guardPhone(client, resource, payload.phone, actor, Number(id));
+    }
 
     const attributedPayload = updateAttributionPayload(resource, payload, actor);
     const normalized = normalizePayload(config, attributedPayload, true);
@@ -634,6 +699,9 @@ async function update(resource, id, payload, actor) {
     );
     const updated = rowToResource(config, result.rows[0]);
     await writeAudit(client, 'update', auditResourceName(resource, updated), updated.id, before, updated, actor);
+    if (resource === 'ayis' && before.businessStatus !== updated.businessStatus) {
+      await writeAudit(client,'ayi_business_status','ayiBusinessStatus',id,{业务状态:before.businessStatus},{业务状态:updated.businessStatus},actor);
+    }
     return updated;
   });
 }
@@ -641,6 +709,7 @@ async function update(resource, id, payload, actor) {
 async function remove(resource, id, actor) {
   const config = getConfig(resource);
   return db.transaction(async (client) => {
+    if (resource === 'orders') await guardSignedOrder(client,id,{},true);
     const before = await findById(resource, id, client);
     if (!before) return false;
 
@@ -672,6 +741,7 @@ async function syncSequence(client, table) {
 
 module.exports = {
   create,
+  phoneExists,
   findById,
   list,
   listWhere,

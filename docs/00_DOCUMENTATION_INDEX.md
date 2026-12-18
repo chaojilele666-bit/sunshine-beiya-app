@@ -16,6 +16,7 @@
 - `09_CHANGELOG.md`：V2、V3、V3.1、需求匹配、后台路由、首页和服务中心开发历史。
 - `10_ROADMAP.md`：正式微信登录、订单闭环、服务器、大模型、一键识别、OCR 等计划。
 - `11_TESTING_CHECKLIST.md`：自动测试和人工验收清单。
+- `16_SERVICE_CONFIG_CONTRACT.md`：公司服务配置字段与小程序实际读取值的对应关系、默认值初始化和验收。
 
 ## 兼容入口
 
@@ -23,3 +24,12 @@
 - `AUTH_AND_PERMISSIONS.md` -> `08_AUTH_AND_PERMISSIONS.md`
 - `DATA_JSON_MIGRATION.md` -> `07_DATABASE_AND_MIGRATIONS.md`
 - `PROJECT_LOG.md` -> `09_CHANGELOG.md`
+
+
+## 2026-12-16 · V12 管理工作台（独立分支）
+
+[使用、接口、权限、迁移与验收说明](15_OPERATIONS.md)。新增客户公池、分配留痕、跨店调用、签单收款及员工考核。先在副本执行 V021。
+
+Backstage/public/operations.js、operations.css 负责工作台和导航，repositories/operations.js 负责事务及汇总，tests/operations.test.js 验证权限和金额。database/init/V021__operations.sql 保存操作、签单、私有收款凭证。
+
+第一阶段权限、离职交接、财务审批、手机号查重和提醒见 [15 运营工作台](15_OPERATIONS.md#第一阶段--交接财务和客户跟进)。结构修复由 V028 管理。

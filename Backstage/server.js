@@ -1,6 +1,9 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const { gzip } = require('zlib');
+const { promisify } = require('util');
+const gzipAsync = promisify(gzip);
 const db = require('./db');
 const accessControl = require('./accessControl');
 const authRepository = require('./repositories/authRepository');
@@ -45,14 +48,15 @@ function getServiceModuleTypeFromQuery(req) {
   return SERVICE_MODULE_TYPES.has(moduleType) ? moduleType : '__invalid__';
 }
 
-function send(res, status, body, type = 'application/json; charset=utf-8') {
+function send(res, status, body, type = 'application/json; charset=utf-8', extraHeaders = {}) {
   res.writeHead(status, {
     'Content-Type': type,
     'X-Content-Type-Options': 'nosniff',
     'Cache-Control': 'no-store',
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Demand-Access-Token'
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Demand-Access-Token',
+    ...extraHeaders
   });
   if (Buffer.isBuffer(body) || typeof body === 'string') {
     res.end(body);
@@ -532,7 +536,7 @@ async function emitResourceNotifications(resource, record, before = null) {
       }
     });
   } catch (error) {
-    console.warn(`[notifications] emit failed: ${error.message}`);
+    console.warn('[notifications] emit failed');
   }
 }
 
@@ -550,6 +554,17 @@ function requireBackstageResource(user, resource, method = 'GET') {
     const error = new Error(authz.message || 'Permission denied');
     error.status = authz.status || 403;
     throw error;
+  }
+}
+
+async function requireScopedRecord(user, resource, id, write = false) {
+  const record = await resourceRepository.findById(resource, id);
+  if (!accessControl.canAccessRecord(user, resource, record)) {
+    throw Object.assign(new Error('Permission denied'), { status: 403 });
+  }
+  if (write && resource === 'ayis' && user.role === 'store_staff' &&
+      record.currentOwnerAccountId && Number(record.currentOwnerAccountId) !== Number(user.id)) {
+    throw Object.assign(new Error('阿姨档案由其他老师维护'), { status: 403, safe: true });
   }
 }
 
@@ -764,6 +779,16 @@ async function handleAuth(req, res, parts, currentUser) {
         return;
       }
 
+      if (parts.length === 5 && ['approve', 'reject', 'resubmit'].includes(operation)) {
+        const body = await readBody(req, 8192);
+        if (!body || typeof body !== 'object' || Array.isArray(body)) return sendError(res, 400, '审批表单格式有误');
+        const account = operation === 'resubmit'
+          ? await authRepository.updateStaffAccount(targetUserId, body, currentUser, true)
+          : await authRepository.decideStaffApproval(targetUserId, operation === 'approve' ? 'approved' : 'rejected', body.reason, currentUser);
+        send(res, 200, { ok: true, account });
+        return;
+      }
+
       if (operation === 'reset-password') {
         const account = await authRepository.resetStaffPassword(targetUserId, currentUser);
         send(res, 200, { ok: true, account });
@@ -795,6 +820,10 @@ async function handleAuth(req, res, parts, currentUser) {
       sendAuthError(res, error);
       return;
     }
+    if (action === 'staff-accounts' && [400, 403].includes(error.status)) {
+      sendError(res, error.status, error.status === 403 ? '无权管理该账号' : '员工资料不完整');
+      return;
+    }
     sendError(res, 500, '登录服务暂时不可用');
   }
 }
@@ -811,7 +840,7 @@ async function handleMiniBusiness(req, res, parts, user) {
     const body = await readBody(req, 32768);
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new mini.MiniError('表单格式有误');
     if (action === 'demands') {
-      const result = await demandMatchRepository.createCustomerDemand(mini.demandInput(user, body), user);
+      const result = await demandMatchRepository.createCustomerDemand(mini.demandInput(user, body), user, body.requestKey);
       return send(res, 201, { ok: true, demandId: result.demand.id, ...result });
     }
     if (action === 'appointments') return send(res, 201, await mini.createAppointment(user, body));
@@ -853,7 +882,18 @@ async function handleApi(req, res) {
   const allowed = ['accounts', 'ayis', 'demands', 'appointments', 'applications', 'orders', 'stores', 'serviceModules', 'banners', 'orderDispatches', 'companyProfile'];
   if (resource === 'miniprogram' && req.method === 'GET' && parts.length === 2) {
     try {
-      send(res, 200, expandMiniprogramImages(req, await backstageRepository.getMiniprogramData()));
+      const catalog = expandMiniprogramImages(req, await backstageRepository.getMiniprogramData());
+      const gzipAccepted = String(req.headers['accept-encoding'] || '').split(',').some((entry) => {
+        const [encoding, quality] = entry.trim().toLowerCase().split(';');
+        return encoding.trim() === 'gzip' && (!quality || !/^\s*q\s*=\s*0(?:\.0*)?\s*$/.test(quality));
+      });
+      const headers = { Vary: 'Accept-Encoding' };
+      if (gzipAccepted) {
+        headers['Content-Encoding'] = 'gzip';
+        send(res, 200, await gzipAsync(JSON.stringify(catalog)), undefined, headers);
+      } else {
+        send(res, 200, catalog, undefined, headers);
+      }
     } catch (error) {
       send(res, 503, { ok: false, code: 'CATALOG_UNAVAILABLE', error: '服务暂时不可用，请稍后重试' });
     }
@@ -874,6 +914,48 @@ async function handleApi(req, res) {
       error: 'Password change required'
     });
     return;
+  }
+
+  if (resource === 'operations') {
+    if (!currentUser) return send(res,401,{error:'请先登录'});
+    const ops = require('./repositories/operations');
+    try {
+      const daily = require('./repositories/operationsDaily');
+      if (parts[2] === 'daily' && req.method === 'GET') {
+        return send(res,200,await daily.daily(currentUser,Object.fromEntries(new URL(req.url,'http://localhost').searchParams)));
+      }
+      if (parts[2] === 'aftercare' && parts.length === 4 && ['GET','POST'].includes(req.method)) {
+        const body=req.method==='POST'?await readBody(req,8192):undefined;
+        if (req.method==='POST' && (!body || typeof body!=='object' || Array.isArray(body))) return sendError(res,400,'售后表单无效');
+        return send(res,200,await daily.aftercare(currentUser,parts[3],body));
+      }
+      const risk = require('./repositories/operationsRisk');
+      if (req.method === 'POST' && parts[2] === 'phone-check') {
+        const body = await readBody(req, 2048);
+        const target = body.resource;
+        if (!['ayis','demands'].includes(target) || !accessControl.canAccessModule(currentUser,target).ok) {
+          return send(res,403,{error:'无权查询该资料'});
+        }
+        return send(res,200,{exists:await resourceRepository.phoneExists(target,String(body.phone || ''))});
+      }
+      if (parts[2] === 'handoff' && req.method === 'POST') return send(res,200,await risk.handoff(currentUser,await readBody(req,8192)));
+      if (parts[2] === 'adjustments') {
+        if (req.method === 'GET' && parts.length === 4) return send(res,200,await risk.listAdjustments(currentUser,parts[3]));
+        if (req.method === 'POST' && ['request','approve','reject'].includes(parts[3])) {
+          return send(res,200,await risk.adjustment(currentUser,parts[3],await readBody(req,8192)));
+        }
+        return send(res,404,{error:'无此操作'});
+      }
+      if (req.method === 'GET' && parts.length === 2) return send(res,200,await ops.overview(currentUser));
+      if (req.method === 'GET' && parts[2] === 'receipt') return send(res,200,await ops.receipt(currentUser,Number(parts[3])));
+      if (req.method === 'POST') return send(res,200,await ops.change(currentUser,parts[2],await readBody(req,4500000)));
+      return send(res,404,{error:'无此操作'});
+    } catch (err) {
+      if (err.safe) return send(res,err.status,{error:err.message});
+      if (err.code==='23505') return send(res,409,{error:'合同号或收款请求重复，请刷新核对'});
+      if (err.code==='42P01') return send(res,503,{error:'请先在后台数据库执行 V021 迁移'});
+      return send(res,500,{error:'操作未完成，请刷新核对后再试'});
+    }
   }
 
   if (resource === 'health' && parts[2] === 'database' && req.method === 'GET') {
@@ -1002,6 +1084,11 @@ async function handleApi(req, res) {
     try {
       const query = new URL(req.url, `http://${req.headers.host || `localhost:${PORT}`}`).searchParams;
       const view = parts[2] || 'overview';
+      if (currentUser.role === 'store_staff' && view !== 'my') {
+        return send(res,403,{error:'老师仅可查看本人业绩'});
+      }
+      if (view !== 'my' && !accessControl.canAccessModule(currentUser,'dashboard').ok)
+        return send(res,403,{error:'没有经营报表权限'});
       const result = await backstageRepository.getAnalytics(currentUser, Object.fromEntries(query.entries()), view);
       send(res, 200, Object.assign({ ok: true, view }, result));
     } catch (error) {
@@ -1015,6 +1102,9 @@ async function handleApi(req, res) {
     if (!authz.ok) {
       send(res, authz.status, { ok: false, error: authz.message });
       return;
+    }
+    if (accessControl.dataScope(currentUser).type !== 'all') {
+      return send(res,403,{error:'请查看授权范围内的工作台业绩'});
     }
     try {
       const query = new URL(req.url, `http://${req.headers.host || `localhost:${PORT}`}`).searchParams;
@@ -1143,7 +1233,7 @@ async function handleApi(req, res) {
     try {
       await handleMiniBusiness(req, res, parts, currentUser);
     } catch (error) {
-      if (error instanceof mini.MiniError) {
+      if (error instanceof mini.MiniError || error.safe === true) {
         sendError(res, error.status, error.message);
       } else if (error.code === '23505') {
         sendError(res, 409, '记录已存在，请联系顾问核对');
@@ -1180,6 +1270,7 @@ async function handleApi(req, res) {
       return;
     }
     try {
+      await requireScopedRecord(currentUser, 'ayis', id, req.method !== 'GET');
       if (req.method === 'GET') {
         send(res, 200, { ok: true, profile: await ayiAvailabilityRepository.getProfile(id) });
         return;
@@ -1203,6 +1294,7 @@ async function handleApi(req, res) {
       return;
     }
     try {
+      await requireScopedRecord(currentUser, 'ayis', id, true);
       if (req.method !== 'PUT' && req.method !== 'POST') {
         send(res, 405, { error: 'Method not allowed' });
         return;
@@ -1222,7 +1314,14 @@ async function handleApi(req, res) {
       return;
     }
     try {
-      send(res, 200, { ok: true, history: await ayiAvailabilityRepository.listHistory(id, currentUser) });
+      await requireScopedRecord(currentUser, 'ayis', id);
+      const history = await ayiAvailabilityRepository.listHistory(id, currentUser);
+      const {rows} = await db.query(
+        `SELECT occurred_at AS "createdAt", actor_name_snapshot AS "changedByName",
+          '业务状态' AS "changeType", after_data AS "afterData", before_data AS "beforeData"
+         FROM audit_logs WHERE entity_type='ayiBusinessStatus' AND resource_id_text=$1
+         ORDER BY id DESC LIMIT 100`, [String(id)]);
+      send(res, 200, { ok: true, history: [...history,...rows].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)) });
     } catch (error) {
       sendError(res, error.status || 400, 'Load ayi history failed', error.message);
     }
@@ -1253,7 +1352,7 @@ async function handleApi(req, res) {
     try {
       send(res, 200, {
         ok: true,
-        operators: await demandFollowUpRepository.listAssignableOperators()
+        operators: await demandFollowUpRepository.listAssignableOperators(currentUser)
       });
     } catch (error) {
       sendError(res, error.status || 400, 'Load assignable operators failed', error.message);
@@ -1313,13 +1412,13 @@ async function handleApi(req, res) {
         send(res, 200, {
           ok: true,
           demandId: id,
-          matches: await demandMatchRepository.listBackstageMatches(id)
+          matches: await demandMatchRepository.listBackstageMatches(id, currentUser)
         });
         return;
       }
       if (req.method === 'POST') {
         const body = await readBody(req);
-        const match = await demandMatchRepository.createBackstageMatch(id, body, getActor(req, currentUser));
+        const match = await demandMatchRepository.createBackstageMatch(id, body, getActor(req, currentUser), currentUser);
         send(res, 201, { ok: true, match });
         return;
       }
@@ -1368,7 +1467,7 @@ async function handleApi(req, res) {
   if (resource === 'demandMatches' && id && parts[3] === 'expire' && req.method === 'POST') {
     try {
       requireBackstageResource(currentUser, 'demands', req.method);
-      const match = await demandMatchRepository.expireBackstageMatch(id, getActor(req, currentUser));
+      const match = await demandMatchRepository.expireBackstageMatch(id, getActor(req, currentUser), currentUser);
       send(res, 200, { ok: true, match });
     } catch (error) {
       sendApiError(res, error, 'Expire match failed');
@@ -1389,6 +1488,9 @@ async function handleApi(req, res) {
       }
       if (req.method === 'POST') {
         const body = await readBody(req);
+        if (accessControl.dataScope(currentUser).type !== 'all') {
+          return sendError(res, 403, '该派单入口仅支持全局权限账号');
+        }
         const payload = accessControl.scopePayloadForCreate(currentUser, resource, body);
         send(res, 201, await backstageRepository.createDispatch(payload, getActor(req, currentUser)));
         return;
@@ -1433,11 +1535,22 @@ async function handleApi(req, res) {
       }
       send(res, 405, { error: 'Method not allowed' });
     } catch (error) {
-      sendError(res, 400, 'Order dispatch failed', error.message);
+      sendError(res, error.status || 400, error.safe ? error.message : 'Order dispatch failed');
     }
     return;
   }
 
+  if (resource === 'accounts' && req.method !== 'GET') {
+    if (!requireAccountsAccess(res, currentUser)) return;
+    if (currentUser?.role === 'store_manager') return sendError(res, 403, '请通过员工账号管理提交审批');
+    if (id) {
+      const { rowCount } = await db.query(
+        `SELECT 1 FROM user_accounts u WHERE u.related_profile_type='backstage_accounts' AND u.related_profile_id=$1
+         AND COALESCE((SELECT ap.state FROM staff_account_approvals ap WHERE ap.account_id=u.id ORDER BY ap.id DESC LIMIT 1),'approved')<>'approved'`,
+        [String(id)]);
+      if (rowCount) return sendError(res, 403, '请通过员工账号管理完成审批');
+    }
+  }
   if (!allowed.includes(resource)) {
     send(res, 404, { error: 'Unknown resource' });
     return;
@@ -1507,6 +1620,9 @@ async function handleApi(req, res) {
         return;
       }
       const payload = accessControl.scopePayloadForCreate(currentUser, resource, body);
+      if (resource === 'appointments' && payload.demandId) {
+        await requireScopedRecord(currentUser, 'demands', payload.demandId);
+      }
       if (resource === 'serviceModules') {
         if (!serviceModuleType) {
           send(res, 400, { ok: false, error: 'moduleType query is required' });
@@ -1523,7 +1639,7 @@ async function handleApi(req, res) {
       await emitResourceNotifications(resource, record, null);
       send(res, 201, expandResourceImages(req, resource, record));
     } catch (error) {
-      sendError(res, error.status || 400, 'Create failed', error.message);
+      sendError(res, error.status || 400, error.safe ? error.message : 'Create failed');
     }
     return;
   }
@@ -1550,6 +1666,13 @@ async function handleApi(req, res) {
         return;
       }
       const payload = accessControl.scopePayloadForUpdate(currentUser, resource, body, before);
+      if (resource === 'appointments' && payload.demandId && Number(payload.demandId) !== Number(before.demandId)) {
+        await requireScopedRecord(currentUser, 'demands', payload.demandId);
+      }
+      if (resource === 'ayis' && currentUser.role === 'store_staff') {
+        await requireScopedRecord(currentUser, resource, id, true);
+        delete payload.currentOwnerAccountId;
+      }
       if (resource === 'serviceModules') {
         payload.moduleType = before.moduleType;
       }
@@ -1566,7 +1689,7 @@ async function handleApi(req, res) {
       await emitResourceNotifications(resource, record, before);
       send(res, 200, expandResourceImages(req, resource, record));
     } catch (error) {
-      sendError(res, error.status || 400, 'Update failed', error.message);
+      sendError(res, error.status || 400, error.safe ? error.message : 'Update failed');
     }
     return;
   }
@@ -1591,6 +1714,7 @@ async function handleApi(req, res) {
         send(res, 403, { ok: false, error: 'Cannot delete service module across type pages' });
         return;
       }
+      if (resource === 'ayis') await requireScopedRecord(currentUser, resource, id, true);
       const deleted = await resourceRepository.remove(resource, id, getActor(req, currentUser));
       if (!deleted) {
         send(res, 404, { error: 'Record not found' });
@@ -1598,7 +1722,7 @@ async function handleApi(req, res) {
       }
       send(res, 200, { ok: true });
     } catch (error) {
-      sendError(res, 400, 'Delete failed', error.message);
+      sendError(res, error.status || 400, error.safe ? error.message : 'Delete failed');
     }
     return;
   }
@@ -1626,6 +1750,7 @@ if (require.main === module) {
   server.listen(PORT, HOST, () => {
     console.log(`北京阳光北亚家政后台已启动 ${HOST}:${PORT}`);
     notificationRepository.startScheduler();
+    notificationRepository.startFollowUpReminderScheduler();
   });
 }
 module.exports = server;
@@ -1635,11 +1760,10 @@ async function shutdown() {
   server.close(() => process.exit(0));
 }
 
-function sendError(res, status, message, detail) {
+function sendError(res, status, message) {
   send(res, status, {
     ok: false,
-    error: message,
-    detail
+    error: message
   });
 }
 

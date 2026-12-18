@@ -476,6 +476,37 @@ async function processDueDeliveries(limit = 50) {
   }
 }
 
+async function sendOverdueFollowUpReminders(minutes) {
+  if (!Number.isInteger(minutes) || minutes < 0 || minutes > 10080) return 0;
+  return db.transaction(async client => {
+    const { rows: [lock] } = await client.query('SELECT pg_try_advisory_xact_lock(20261217,28) AS acquired');
+    if (!lock.acquired) return 0;
+    const { rows } = await client.query(
+      `SELECT d.id,d.current_store_id,u.id AS recipient,u.role,k.key
+       FROM demands d JOIN user_accounts u ON u.id=d.assigned_operator_id
+       CROSS JOIN LATERAL (SELECT 'follow-up-overdue:'||d.id||':'||u.id||':'||extract(epoch FROM d.next_follow_up_at)::text AS key) k
+       WHERE d.next_follow_up_at <= now() - $1::int * interval '1 minute'
+       AND d.status NOT IN ('已成交','已关闭','已取消','已签单')
+       AND u.status='active' AND u.role IN ('boss','operator','management','store_manager','store_staff')
+       AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.dedupe_key=k.key)
+       ORDER BY d.next_follow_up_at LIMIT 100`,[minutes]);
+    for (const row of rows) await createNotification(client,{
+      recipientUserId:row.recipient,recipientRole:row.role,storeId:row.current_store_id,
+      messageType:'follow_up_overdue',title:'客户跟进已超时',summary:'请到客户工作台查看待跟进需求。',
+      entityType:'demands',entityId:row.id,channels:['in_app'],dedupeKey:row.key
+    });
+    return rows.length;
+  });
+}
+
+function startFollowUpReminderScheduler() {
+  const value = process.env.FOLLOW_UP_OVERDUE_MINUTES;
+  if (!/^\d+$/.test(value || '') || Number(value)>10080) return;
+  const run = () => sendOverdueFollowUpReminders(Number(value)).catch(() => console.warn('[notifications] follow-up reminder failed'));
+  run();
+  setInterval(run, SCAN_INTERVAL_MS).unref();
+}
+
 function startScheduler() {
   if (schedulerStarted || process.env.NOTIFICATION_SCHEDULER_ENABLED === 'false') return;
   schedulerStarted = true;
@@ -540,6 +571,8 @@ module.exports = {
   processDueDeliveries,
   scheduleInterviewReminders,
   startScheduler,
+  startFollowUpReminderScheduler,
+  sendOverdueFollowUpReminders,
   subscriptionConfig,
   unreadCount
 };

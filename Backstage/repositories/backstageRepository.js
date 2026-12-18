@@ -555,6 +555,14 @@ async function createDispatch(payload, actor) {
   }
 
   return db.transaction(async (client) => {
+    const requests = require('./writeRequests');
+    const { requestKey, ...input } = payload;
+    const request = await requests.reserve(client, actor.id, 'order_dispatch', requestKey, input);
+    if (request?.resultId) {
+      const existing = await resourceRepository.findById('orderDispatches', request.resultId, client);
+      if (!existing) throw requests.requestError('原派单记录不存在', 409);
+      return existing;
+    }
     let orderId = payload.orderId ? Number(payload.orderId) : null;
     if (!orderId && payload.orderNo) {
       const order = await client.query('SELECT id FROM orders WHERE order_no = $1', [payload.orderNo]);
@@ -579,6 +587,7 @@ async function createDispatch(payload, actor) {
 
     const dispatch = result.rows[0];
     await resourceRepository.writeAudit(client, 'dispatch', 'order_dispatches', dispatch.id, null, dispatch, actor);
+    await requests.complete(client, request, dispatch.id);
     return {
       id: dispatch.id,
       orderId: dispatch.order_id,
@@ -810,11 +819,8 @@ function addActorScopeWhere(where, params, user, alias, { detail = false, storeI
     return;
   }
   if (role === 'store_manager') {
-    if (detail || storeId) {
-      const ownStore = Number(user.storeId);
-      params.push(ownStore);
-      where.push(`${alias}.actor_store_id_snapshot = $${params.length}`);
-    }
+    params.push(scope.storeIds);
+    where.push(`${alias}.actor_store_id_snapshot = ANY($${params.length}::int[])`);
     return;
   }
   if (role === 'store_staff') {
