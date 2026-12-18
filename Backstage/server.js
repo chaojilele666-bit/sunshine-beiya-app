@@ -920,6 +920,15 @@ async function handleApi(req, res) {
     if (!currentUser) return send(res,401,{error:'请先登录'});
     const ops = require('./repositories/operations');
     try {
+      const daily = require('./repositories/operationsDaily');
+      if (parts[2] === 'daily' && req.method === 'GET') {
+        return send(res,200,await daily.daily(currentUser,Object.fromEntries(new URL(req.url,'http://localhost').searchParams)));
+      }
+      if (parts[2] === 'aftercare' && parts.length === 4 && ['GET','POST'].includes(req.method)) {
+        const body=req.method==='POST'?await readBody(req,8192):undefined;
+        if (req.method==='POST' && (!body || typeof body!=='object' || Array.isArray(body))) return sendError(res,400,'售后表单无效');
+        return send(res,200,await daily.aftercare(currentUser,parts[3],body));
+      }
       const risk = require('./repositories/operationsRisk');
       if (req.method === 'POST' && parts[2] === 'phone-check') {
         const body = await readBody(req, 2048);

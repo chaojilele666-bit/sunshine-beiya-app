@@ -203,7 +203,7 @@ const workbench = (() => {
       paged(rows,rs=>table('合同 / 签约时间|客户 / 服务|成交人 / 门店|签单额|实收|待收|操作',rs.map(x=>{
         const r=data.rows.find(r=>r.id===x.demand_id);
         const due=Number((x.amount-sum(x.payments)).toFixed(2));
-        return tr(h(x.contract_no)+'<small>订单 #'+x.order_id+' · '+date(x.signed_at)+'</small>',h(r?.customer_name||'#'+x.demand_id)+'<small>'+h(x.service)+'</small>',h(x.closer)+'<small>'+store(x.store_id)+'</small>',cash(x.amount),cash(sum(x.payments)),cash(due),(due>0?btn('收款','pay',x.demand_id,'solid'):'已结清')+btn('明细','payments',x.demand_id)+btn('退款/冲减','adjustments',x.demand_id));
+        return tr(h(x.contract_no)+'<small>订单 #'+x.order_id+' · '+date(x.signed_at)+'</small>',h(r?.customer_name||'#'+x.demand_id)+'<small>'+h(x.service)+'</small>',h(x.closer)+'<small>'+store(x.store_id)+'</small>',cash(x.amount),cash(sum(x.payments)),cash(due),(due>0?btn('收款','pay',x.demand_id,'solid'):'已结清')+btn('明细','payments',x.demand_id)+btn('售后','aftercare',x.demand_id)+btn('退款/冲减','adjustments',x.demand_id));
       }),'op-num-4-6')))+card('待签客户',btn('去客户公池','go','pool','link'),table('客户|负责人|操作',openRows().filter(x=>x.editable).slice(0,6).map(r=>tr(client(r),h(r.owner_name||'未分配'),btn('登记签单','sign',r.id)))));
   }
   function calls(){
@@ -245,7 +245,7 @@ const workbench = (() => {
         <div class="op-kpi"><span>收款笔数</span><strong>${paid.length}</strong></div>
         <div class="op-kpi"><span>实收额</span><strong>${cash(sum(paid))}</strong></div>
       </div>`):'';
-    return leader+totals+(data.team?card('门店汇总','',
+    return card('经营日报',btn('查看日报','go-daily',''), '')+leader+totals+(data.team?card('门店汇总','',
       storeRows.length?coreTable('stores')+expanded('stores','门店'):empty('本周期暂无门店数据')):'');
   }
   function logs(){
@@ -349,6 +349,73 @@ const workbench = (() => {
       finally{if(submit)submit.disabled=false;}
     };
   }
+  function businessDialog(title,content){
+    if(dialog?.open)dialog.close();
+    const node=document.createElement('dialog');
+    node.className='op';
+    node.innerHTML=`<div><header><h3>${h(title)}</h3><button type="button" data-close>关闭</button></header>${content}<p role="alert"></p></div>`;
+    dialog=node;document.body.append(node);
+    node.onclose=()=>{node.remove();if(dialog===node)dialog=null;};
+    node.querySelector('[data-close]').onclick=()=>node.close();
+    node.showModal();
+    return node;
+  }
+
+  async function openAftercare(id){
+    const epochAtOpen=epoch;
+    const {items}=await api('operations/aftercare/'+id);
+    if(epochAtOpen!==epoch)return;
+    const labels={complaint:'投诉',replacement:'换人',followup:'服务跟进'};
+    const node=businessDialog('订单售后',items.map(item=>`<section><h4>${labels[item.kind]} · ${h(item.ayi_name||item.ayi_id)}</h4>
+      <p>${h(item.description)} · ${h(date(item.created_at))}</p>
+      ${item.history.map(entry=>`<p>${h(date(entry.handled_at))} · ${h(person(entry.handled_by))} · ${h(entry.result)}</p>`).join('')}
+      <form data-case="${Number(item.id)}"><label>处理结果<input required maxlength="1000" name="result"></label><button>登记结果</button></form></section>`).join('')
+      +`<form><label>类型<select name="kind"><option value="complaint">投诉</option><option value="replacement">换人</option><option value="followup">服务跟进</option></select></label>
+      <label>关联阿姨编号<input required type="number" min="1" name="ayiId"></label><label>情况说明<input required maxlength="1000" name="description"></label><button>新增售后</button></form>
+      <button type="button" data-refund>退款/冲减审批</button>`);
+    node.querySelector('[data-refund]').onclick=()=>openAdjustments(id).catch(error=>alert(error.message));
+    for(const form of node.querySelectorAll('form')){
+      const key=crypto.randomUUID();
+      form.onsubmit=async event=>{
+        event.preventDefault();
+        const button=event.submitter;
+        button.disabled=true;
+        try{
+          await api('operations/aftercare/'+id,{method:'POST',body:JSON.stringify({...Object.fromEntries(new FormData(form)),key,caseId:form.dataset.case})});
+          if(node.open)await openAftercare(id);
+        }catch(error){node.querySelector('[role=alert]').textContent=error.message;}
+        finally{button.disabled=false;}
+      };
+    }
+  }
+
+  function openDaily(){
+    const node=businessDialog('经营日报（北京时间）',`<form><label>日期<select name="period"><option value="today">今日</option><option value="yesterday">昨日</option><option value="week">本周</option><option value="month">本月</option><option value="custom">自定义</option></select></label>
+      <label>开始<input name="start" type="date"></label><label>结束<input name="end" type="date"></label><button>查询</button></form><div data-report></div>`);
+    const form=node.querySelector('form');
+    let sequence=0;
+    async function load(){
+      const current=++sequence;
+      try{
+        const params=new URLSearchParams(new FormData(form));
+        if(params.get('period')!=='custom'){params.delete('start');params.delete('end');}
+        const {rows,finance}=await api('operations/daily?'+params);
+        if(current!==sequence||!node.open)return;
+        const days=new Map();
+        for(const row of rows){
+          if(!days.has(row.day))days.set(row.day,{});
+          days.get(row.day)[row.metric]=Number(row.value);
+        }
+        node.querySelector('[role=alert]').textContent='';
+        node.querySelector('[data-report]').innerHTML=days.size?[...days].map(([day,r])=>`<section><h4>${h(day)}</h4>
+          <p>新增客户 ${r.customers||0} · 阿姨 ${r.ayis||0} · 需求 ${r.demands||0} · 跟进 ${r.followups||0} · 面试 ${r.interviews||0}</p>
+          ${finance?`<p>签单 ${r.deals||0} · 成交额 ${cash(r.sales||0)} · 实收 ${cash(r.received||0)} · 退款 ${cash(r.refund||0)} · 冲减 ${cash(r.reversal||0)} · 净收入 ${cash((r.received||0)-(r.refund||0)-(r.reversal||0))}</p>`:''}</section>`).join(''):empty('该时段暂无记录');
+      }catch(error){if(current===sequence){node.querySelector('[data-report]').replaceChildren();node.querySelector('[role=alert]').textContent=error.message;}}
+    }
+    form.onsubmit=e=>{e.preventDefault();load();};
+    load();
+  }
+
   async function openAdjustments(id){
     const result=await api('operations/adjustments/'+id);
     if(dialog?.open)dialog.close();
@@ -393,6 +460,11 @@ const workbench = (() => {
     if(!b)return;
     const {do:a,id}=b.dataset;
     if(a==='go')return setRoute(id);
+    if(a==='go-daily')return openDaily();
+    if(a==='aftercare'){
+      try{await openAftercare(Number(id));}catch(e){alert(e.message);}
+      return;
+    }
     if(a==='close')return dialog.close();
     if(a==='more')return moreActions(Number(id));
     if(a==='adjustments'){
