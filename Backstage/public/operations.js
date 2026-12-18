@@ -417,7 +417,9 @@ const workbench = (() => {
   }
 
   async function openAdjustments(id){
+    const epochAtOpen=epoch;
     const result=await api('operations/adjustments/'+id);
+    if(epochAtOpen!==epoch)return;
     if(dialog?.open)dialog.close();
     const node=document.createElement('dialog');
     node.className='op';

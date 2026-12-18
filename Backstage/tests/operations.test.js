@@ -41,7 +41,9 @@ async function exercise(){
   assert.equal(accessControl.canAccessResource(scopedOperator,'stores','POST').ok,false);
   assert.equal(accessControl.canAccessResource(scopedOperator,'stores','DELETE').ok,false);
   const demand=(name,service,store)=>one("INSERT INTO demands(customer_name,phone,service_type,current_store_id) VALUES($1,'00000000000',$2,$3) RETURNING id",name,service,store);
-  const id=await demand('刘女士','育儿嫂',null);
+  const resources=require('../repositories/resourceRepository');
+  const main=await resources.create('demands',{customerName:'刘女士',phone:'13909995550',serviceType:'育儿嫂'},admin);
+  const id=main.id;
   assert.ok((await overview(tech)).limited);
   await assert.rejects(change(c,'claim',{id}),{status:403});
   const assign={id,target:manager.id,key:randomUUID()};
@@ -57,6 +59,14 @@ async function exercise(){
   const ayi=await one("INSERT INTO ayis(name,phone,store_id,status) VALUES('陈阿姨','00000000000',$1,'已认证') RETURNING id",west);
   await change(a,'call',{id,ayi});
   assert.equal((await db.query('SELECT store_id FROM ayis WHERE id=$1',[ayi])).rows[0].store_id,west);
+  await db.query("UPDATE ayis SET service_type='育儿嫂',visible=true WHERE id=$1",[ayi]);
+  const availability=require('../repositories/ayiAvailabilityRepository');
+  await availability.updateAvailability(ayi,{serviceStatus:'available',serviceWeekdays:[1,2,3,4,5,6,7],serviceTimeSlots:['day']},admin);
+  const recommendation=await require('../repositories/demandMatchRepository').createBackstageMatch(id,{ayiId:ayi},a,a);
+  assert(recommendation.id);
+  const interview=await resources.create('appointments',{customerName:'刘女士',demandId:id,ayiId:ayi,
+    interviewMethod:'视频',currentOwnerAccountId:a.id},a);
+  assert.equal(interview.demandId,id);
   const time=new Date().toISOString();
   const sign={id,time,amount:'8600.50',contract:'YG-2026-001',service:'育儿嫂',target:b.id,key:randomUUID()};
   await assert.rejects(change(a,'sign',sign),{status:403});
@@ -201,6 +211,12 @@ async function exercise(){
     const daily=await (await get('operations/daily?period=today',leader)).json();
     assert.equal(daily.rows.find(r=>r.metric==='received').value,'2600.00');
     assert.equal(daily.rows.find(r=>r.metric==='refund').value,'100.00');
+    const reversal=await send('operations/adjustments/request',leader,{id,kind:'reversal',amount:'50',reason:'验收冲减',key:randomUUID()});
+    assert.equal(reversal.status,200);
+    assert.equal((await send('operations/adjustments/approve',head,{id,adjustmentId:(await reversal.json()).id,reason:'通过'})).status,200);
+    const adjustedDaily=(await (await get('operations/daily?period=today',leader)).json()).rows;
+    const amountOf=metric=>Number(adjustedDaily.find(r=>r.metric===metric).value);
+    assert.equal(amountOf('received')-amountOf('refund')-amountOf('reversal'),2450);
     const mineDaily=await (await get('operations/daily?period=today',teacher)).json();
     assert(!mineDaily.rows.some(r=>r.metric==='received'));
     assert.equal((await get('operations/daily?period=custom&start=2026-02-30&end=2026-03-01',head)).status,400);
