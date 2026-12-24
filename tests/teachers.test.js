@@ -78,6 +78,14 @@ test('store gallery zoom, manager priority, featured booking and HQ phone', asyn
   await page.loadStoreDetail();
   assert.deepEqual(page.data.store.team.map(t=>t.id),[2,1]);
   assert.deepEqual(page.data.featuredAyis.map(a=>a.id),[5]);
+  page.stepSlide({currentTarget:{dataset:{step:-1}}});
+  assert.equal(page.data.slide,1);
+  page.stepSlide({currentTarget:{dataset:{step:1}}});
+  assert.equal(page.data.slide,0);
+  page.togglePlay();
+  assert.equal(page.data.playing,false);
+  page.toggleIntro();
+  assert.equal(page.data.expanded,false);
   page.zoom({currentTarget:{dataset:{index:1}}});
   const event={currentTarget:{dataset:{id:5}}};
   page.goAyiDetail(event);
@@ -88,7 +96,7 @@ test('store gallery zoom, manager priority, featured booking and HQ phone', asyn
 });
 
 test('directory groups real avatars with the manager first and links to the selected team', async t=>{
-  const store={id:4,name:'A',district:'东城区',image:'cover',team:[
+  const store={id:4,name:'A',district:'东城区',tags:['家政'],image:'cover',team:[
     {id:1,display:'T',photo:'portrait'},{id:2,manager:true,display:'M',photo:'manager'}
   ]};
   const app={globalData:{backendStores:[store,{id:5,district:'朝阳区'}]},
@@ -96,6 +104,9 @@ test('directory groups real avatars with the manager first and links to the sele
   let url;
   const page=loadPage('stores',t,app,{navigateTo:o=>{url=o.url;}});
   await page.refreshStores();
+  page.updateQuery({detail:{value:'家政'}});
+  assert.deepEqual(page.data.visibleStores.map(s=>s.id),[4]);
+  page.updateQuery({detail:{value:''}});
   page.toggleDistricts();
   page.chooseDistrict({currentTarget:{dataset:{district:'东城区'}}});
   assert.equal(page.data.menuOpen,false);

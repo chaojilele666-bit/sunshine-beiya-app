@@ -22,7 +22,7 @@ async function renderTeachers(list, active) {
     button.onclick = async () => {
       try {
         const {code} = await api('team-preview/issue',{method:'POST'});
-        message.textContent = code + ' · 2 分钟内在开发者工具「门店 → 区域 → 总部预览」输入，仅限一次';
+        message.textContent = code + ' · 2 分钟内在开发者工具「门店 → 定位选区 → 总部预览」输入，仅限一次';
         setTimeout(()=>{ if (message.textContent.startsWith(code)) message.textContent=''; },120000);
       } catch {
         message.textContent = '请重新登录总部账号';

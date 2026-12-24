@@ -26,25 +26,33 @@
     "backgroundColor": "#f6f7f9"
   },
   "tabBar": {
-    "color": "#7a7f87",
-    "selectedColor": "#1f8a70",
+    "color": "#748981",
+    "selectedColor": "#008571",
     "backgroundColor": "#ffffff",
     "borderStyle": "white",
     "list": [
       {
         "pagePath": "pages/home/home",
+        "iconPath": "assets/tabs/home.png",
+        "selectedIconPath": "assets/tabs/home-active.png",
         "text": "首页"
       },
       {
         "pagePath": "pages/service/service",
+        "iconPath": "assets/tabs/service.png",
+        "selectedIconPath": "assets/tabs/service-active.png",
         "text": "服务"
       },
       {
         "pagePath": "pages/stores/stores",
+        "iconPath": "assets/tabs/stores.png",
+        "selectedIconPath": "assets/tabs/stores-active.png",
         "text": "门店"
       },
       {
         "pagePath": "pages/mine/mine",
+        "iconPath": "assets/tabs/mine.png",
+        "selectedIconPath": "assets/tabs/mine-active.png",
         "text": "我的"
       }
     ]

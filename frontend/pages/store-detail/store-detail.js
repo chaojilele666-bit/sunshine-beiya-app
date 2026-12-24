@@ -9,6 +9,8 @@ Page({
     store: null,
     featuredAyis: [],
     slide: 0,
+    expanded:true,
+    playing:true,
     notFound: false,
     loading: true,
     backendError: ''
@@ -94,6 +96,19 @@ Page({
   bookAyi(event) {
     const id = event.currentTarget.dataset.id;
     if (id) wx.navigateTo({url:'/pages/booking/booking?id='+id});
+  },
+
+  toggleIntro() {
+    this.setData({expanded:!this.data.expanded});
+  },
+
+  togglePlay() {
+    this.setData({playing:!this.data.playing});
+  },
+
+  stepSlide(event) {
+    const count = this.data.store?.gallery.length;
+    if (count) this.setData({slide:(this.data.slide + count + Number(event.currentTarget.dataset.step)) % count});
   },
 
   changeSlide(event) {

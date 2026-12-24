@@ -1,0 +1,5 @@
+.pin { width:23rpx; height:23rpx; flex:none; box-sizing:border-box; border:2.6rpx solid currentColor; border-radius:50% 50% 50% 0; transform:rotate(-45deg); position:relative; margin:0 13rpx 5rpx 2rpx; }
+.pin::after { content:""; position:absolute; width:6rpx; height:6rpx; border:2rpx solid currentColor; border-radius:50%; top:50%; left:50%; transform:translate(-50%,-50%); }
+.address { display:flex; align-items:center; margin-top:10rpx; font-size:23rpx; color:#587b72; line-height:1.45; }
+.address .pin { width:19rpx; height:19rpx; margin-right:12rpx; border-width:2rpx; }
+.address .pin::after { width:5rpx; height:5rpx; }

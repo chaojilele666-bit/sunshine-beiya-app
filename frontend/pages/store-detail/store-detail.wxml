@@ -6,61 +6,68 @@
   </view>
   <block wx:else>
     <view class="hero" wx:if="{{store.gallery.length}}">
-      <swiper autoplay="{{store.gallery.length > 1}}" circular="{{store.gallery.length > 1}}" interval="4000"
+      <swiper autoplay="{{playing && store.gallery.length > 1}}" circular="{{store.gallery.length > 1}}" interval="4000"
         current="{{slide}}" bindchange="changeSlide">
         <swiper-item wx:for="{{store.gallery}}" wx:key="*this">
           <image src="{{item}}" mode="aspectFill" data-index="{{index}}" bindtap="zoom"/>
         </swiper-item>
       </swiper>
+      <view class="fade"></view>
+      <block wx:if="{{store.gallery.length > 1}}">
+        <view class="prev" data-step="-1" bindtap="stepSlide">‹</view>
+        <view class="next" data-step="1" bindtap="stepSlide">›</view>
+        <view class="dots"><view wx:for="{{store.gallery}}" wx:key="*this" class="dot {{slide===index?'active':''}}"></view></view>
+      </block>
       <view class="pager">{{slide + 1}} / {{store.gallery.length}}</view>
     </view>
     <view class="identity">
-      <view class="name">{{store.name}}</view>
-      <view class="copy">{{store.address || '地址待补充'}}</view>
+      <view class="identity-text">
+        <view class="name">{{store.name}}</view>
+        <view class="address"><view class="pin"></view>{{store.address || '地址待补充'}}</view>
+      </view>
+      <view class="play" wx:if="{{store.gallery.length > 1}}" bindtap="togglePlay">{{playing?'暂停轮播':'播放照片'}}</view>
     </view>
-    <view class="panel">
-      <view class="heading">公司介绍</view>
-      <view class="copy">{{companyIntro || '暂无公司介绍'}}</view>
+    <view class="intro" bindtap="toggleIntro">
+      <view class="heading">{{expanded?'▾':'▸'}} 公司介绍</view>
+      <view wx:if="{{expanded}}" class="description">{{companyIntro || '暂无公司介绍'}}</view>
     </view>
-    <view id="team" class="panel">
-      <view class="heading">本店老师</view>
+    <view id="team">
+      <view class="section-head">本店老师<text wx:if="{{store.team.length}}">{{store.team.length}} 位 · 点头像看名片</text></view>
       <scroll-view wx:if="{{store.team.length}}" scroll-x class="rail">
         <navigator wx:for="{{store.team}}" wx:key="id" class="member" url="/pages/teacher/teacher?id={{item.id}}">
           <image wx:if="{{item.photo}}" mode="aspectFill" src="{{item.photo}}"/>
           <view wx:else class="blank">暂无照片</view>
           <view class="person">{{item.display}}</view>
-          <view class="role">{{item.manager ? '店长' : item.position}}</view>
+          <view class="role {{item.manager?'manager':''}}">{{item.manager ? '店长' : item.position}}</view>
         </navigator>
       </scroll-view>
       <view wx:else class="muted">暂无可展示的老师</view>
     </view>
-    <view class="panel">
-      <view class="heading">本店金牌阿姨</view>
+    <view>
+      <view class="section-head">本店金牌阿姨<text wx:if="{{featuredAyis.length}}">点击查看详情</text></view>
       <view wx:if="{{!featuredAyis.length}}" class="muted">暂无金牌阿姨</view>
       <scroll-view wx:else scroll-x class="rail">
-        <view class="ayi" wx:for="{{featuredAyis}}" wx:key="id">
-          <view class="bio" bindtap="goAyiDetail" data-id="{{item.id}}">
-            <view class="initial">{{item.avatarText}}</view>
-            <view class="person">{{item.name}} ›</view>
-            <view class="service">{{item.serviceType}}</view>
-          </view>
-          <button wx:if="{{item.recommendable !== false}}" bindtap="bookAyi" data-id="{{item.id}}">预约</button>
-          <text wx:else class="muted">暂不可约</text>
+        <view class="member ayi" wx:for="{{featuredAyis}}" wx:key="id" bindtap="goAyiDetail" data-id="{{item.id}}">
+          <view class="initial" style="background:{{item.avatarColor}}">{{item.avatarText}}</view>
+          <view class="person">{{item.name}}</view>
+          <view class="service">{{item.serviceType}}<text wx:if="{{item.experience}}"> · {{item.experience}}年经验</text></view>
+          <view class="price">{{item.salary}}</view>
+          <view wx:if="{{item.recommendable === false}}" class="muted">暂不可约</view>
         </view>
       </scroll-view>
     </view>
     <view class="panel">
       <view class="heading">服务范围</view>
-      <view class="copy">{{store.area || '待补充'}}</view>
-      <view class="hint" wx:for="{{store.tags}}" wx:key="*this">{{item}}</view>
-    </view>
-    <view class="panel">
-      <view class="heading">营业时间</view>
-      <view class="copy">{{store.businessHours || '待补充'}}</view>
+      <view class="copy" wx:for="{{store.tags}}" wx:key="*this">{{item}}</view>
+      <view class="copy" wx:if="{{store.area}}">{{store.area}}</view>
+      <view class="copy" wx:if="{{!store.area && !store.tags.length}}">待补充</view>
+      <view class="heading hours">地址及营业时间</view>
+      <view class="copy">{{store.address || '地址待补充'}}</view>
+      <view class="copy">{{store.businessHours || '营业时间待补充'}}</view>
     </view>
     <view class="dock">
       <button bindtap="navigateStore">导航</button>
-      <button class="contact" bindtap="callStore">总部客服</button>
+      <button class="contact" bindtap="callStore">咨询客服</button>
     </view>
   </block>
 </view>

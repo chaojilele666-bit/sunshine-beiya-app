@@ -1,27 +1,33 @@
-.directory { background:linear-gradient(#e4f4eb,#f4f7f5 420rpx); color:#173b30; padding:18rpx 26rpx 48rpx; }
-.toolbar,.search,.identity,.line,.team,.faces { display:flex; align-items:center; }
-.toolbar { position:relative; z-index:4; gap:18rpx; height:88rpx; }
-.location,.region { font-size:27rpx; font-weight:600; color:#125d45; }
-.search { flex:1; min-width:0; background:white; border-radius:50rpx; padding:0 22rpx; height:74rpx; gap:12rpx; font-size:36rpx; color:#608373; }
-.search input { flex:1; min-width:0; font-size:26rpx; }
+@import "../../utils/branch.wxss";
+.directory { background:#f4f8f7; color:#173630; padding:34rpx 24rpx 40rpx; }
+.toolbar,.region,.search,.identity,.line,.team,.faces { display:flex; align-items:center; }
+.toolbar,.team,.line { justify-content:space-between; }
+.toolbar { position:relative; z-index:4; height:55rpx; }
+.title,.name { font-size:32rpx; font-weight:700; }
+.region { color:#057b68; font-size:23rpx; padding:14rpx 0 14rpx 20rpx; }
+.region text { margin-left:9rpx; font-size:22rpx; }
+.search { background:white; border-radius:48rpx; padding:0 28rpx; height:76rpx; gap:28rpx; margin-top:26rpx; }
+.search input { flex:1; font-size:25rpx; }
+.placeholder { color:#777; }
+.lens { width:23rpx; height:23rpx; border:2.6rpx solid #768c86; border-radius:50%; position:relative; margin-bottom:5rpx; }
+.lens::after { content:""; position:absolute; width:13rpx; height:3rpx; background:#768c86; transform:rotate(45deg); right:-10rpx; bottom:-5rpx; border-radius:4rpx; }
+.scope { color:#5c7e76; font-size:22rpx; margin:18rpx 4rpx 30rpx; }
 .shade { position:fixed; inset:0; z-index:2; background:rgba(12,40,32,.15); }
-.menu { position:absolute; top:108rpx; right:24rpx; z-index:5; padding:12rpx; width:280rpx; background:white; border-radius:24rpx; box-shadow:0 12rpx 50rpx rgba(12,45,33,.14); }
+.menu { position:absolute; top:100rpx; right:24rpx; z-index:5; padding:12rpx; width:280rpx; background:white; border-radius:24rpx; box-shadow:0 12rpx 50rpx rgba(12,45,33,.14); }
 .options { height:440rpx; }
 .option { padding:18rpx 24rpx; font-size:27rpx; border-radius:14rpx; }
-.active,.open { background:#e6f6ee; color:#106a4b; font-weight:600; }
+.active { background:#e6f6ee; color:#106a4b; font-weight:600; }
 .access { color:#137454; border-top:1rpx solid #edf3ef; padding:24rpx; font-weight:600; }
-.branch,.empty { background:white; padding:26rpx; margin-top:24rpx; border-radius:28rpx; box-shadow:0 6rpx 28rpx rgba(19,62,45,.05); }
+.branch,.empty { background:white; padding:24rpx; margin-top:22rpx; border-radius:32rpx; box-shadow:0 6rpx 30rpx rgba(19,62,45,.04); }
 .empty { text-align:center; color:#64776e; line-height:2; }
-.identity { gap:24rpx; }
-.cover { width:190rpx; height:162rpx; border-radius:20rpx; flex-shrink:0; }
-.none { color:#678679; font-size:23rpx; text-align:center; line-height:162rpx; background:#eef5f1; }
+.identity { gap:18rpx; }
+.cover { width:156rpx; height:110rpx; border-radius:20rpx; flex-shrink:0; }
+.none { color:#638075; font-size:21rpx; text-align:center; line-height:110rpx; background:#eef5f1; }
 .info { flex:1; min-width:0; }
-.line,.team { justify-content:space-between; gap:12rpx; }
-.name { font-size:34rpx; font-weight:700; }
-.distance { font-size:23rpx; color:#137454; white-space:nowrap; }
-.address { font-size:25rpx; line-height:1.5; margin-top:10rpx; color:#586b63; }
-.leader { font-size:24rpx; margin-top:12rpx; color:#187251; }
-.team { border-top:1rpx solid #edf2ef; margin-top:22rpx; padding-top:20rpx; }
-.faces image { width:60rpx; height:60rpx; border-radius:50%; margin-right:-14rpx; border:4rpx solid white; }
-.faces text { margin-left:26rpx; font-size:24rpx; color:#64776e; }
-.open { font-size:25rpx; padding:14rpx 22rpx; border-radius:44rpx; }
+.distance { font-size:21rpx; color:#147662; white-space:nowrap; }
+.arrow { font-size:38rpx; color:#92aaa4; }
+.team { border-top:1rpx solid #e9f0ed; margin-top:20rpx; padding-top:20rpx; gap:12rpx; }
+.faces { flex:1; min-width:0; }
+.faces image { width:66rpx; height:66rpx; box-sizing:border-box; border-radius:50%; margin-right:-12rpx; border:3rpx solid white; flex:none; }
+.faces text { margin-left:30rpx; font-size:22rpx; }
+.open { font-size:23rpx; font-weight:700; color:#007e68; }

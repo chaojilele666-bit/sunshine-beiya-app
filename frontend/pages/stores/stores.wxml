@@ -1,12 +1,14 @@
 <view class="page directory">
   <view class="toolbar">
-    <view bindtap="locate" class="location">⌖ {{city}}</view>
-    <view class="search"><text>⌕</text><input placeholder="搜索门店、地址、老师" value="{{query}}" bindinput="updateQuery" /></view>
-    <view class="region" bindtap="toggleDistricts">{{activeDistrict==='全市区'?'区域':activeDistrict}} {{menuOpen?'▴':'▾'}}</view>
+    <view class="title">{{city}}门店</view>
+    <view class="region" bindtap="toggleDistricts"><view class="pin"></view>定位选区 <text>{{menuOpen?'⌃':'⌄'}}</text></view>
   </view>
+  <view class="search"><view class="lens"></view><input placeholder="搜索门店、地址或服务" placeholder-class="placeholder" value="{{query}}" bindinput="updateQuery" /></view>
+  <view class="scope">{{city}} · {{activeDistrict==='全市区'?'全部门店':activeDistrict}}</view>
   <block wx:if="{{menuOpen}}">
     <view class="shade" bindtap="toggleDistricts"></view>
     <view class="menu">
+      <view class="option access" bindtap="locate">重新定位</view>
       <scroll-view scroll-y class="options">
         <view wx:for="{{districts}}" wx:key="name" class="option {{item.activeClass}}" data-district="{{item.name}}" bindtap="chooseDistrict">{{item.name}}</view>
       </scroll-view>
@@ -23,18 +25,18 @@
       <view class="cover none" wx:else>暂无门店照片</view>
       <view class="info">
         <view class="line"><text class="name">{{item.name}}</text><text class="distance">{{item.distanceText}}</text></view>
-        <view class="address">{{item.address || '地址待补充'}}</view>
-        <view class="leader" wx:if="{{item.managerName}}">店长 · {{item.managerName}}</view>
+        <view class="address"><view class="pin"></view><text>{{item.address || item.district || '地址待补充'}}</text></view>
       </view>
+      <view class="arrow">›</view>
     </view>
     <view class="team" catchtap="showStore" data-id="{{item.id}}" data-team="true">
       <view class="faces">
         <block wx:for="{{item.avatars}}" wx:for-item="face" wx:key="id">
           <image wx:if="{{face.src}}" src="{{face.src}}" mode="aspectFill"/>
         </block>
-        <text>{{item.team.length}} 位老师</text>
+        <text wx:if="{{item.managerName}}">{{item.managerName}} · 店长</text>
       </view>
-      <view class="open">查看团队 ›</view>
+      <view class="open">查看团队 ({{item.team.length}}) ›</view>
     </view>
   </view>
 </view>

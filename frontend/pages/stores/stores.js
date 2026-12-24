@@ -144,7 +144,7 @@ Page({
       };
       const team = (store.team || []).slice().sort((a,b)=>Number(!!b.manager)-Number(!!a.manager));
       const manager = team.find(person=>person.manager);
-      const avatars = await Promise.all(team.slice(0,4).map(async person=>({
+      const avatars = await Promise.all(team.slice(0,3).map(async person=>({
         id:person.id,src:await photo(person.photo)
       })));
       return {...store,team,avatars,managerName:manager?.display || '',displayImage:await photo(store.image)};
@@ -188,6 +188,7 @@ Page({
   },
 
   locate() {
+    if (this.data.menuOpen) this.setData({menuOpen:false});
     wx.getLocation({
       type:'gcj02',
       success: point => {
@@ -217,7 +218,7 @@ Page({
       const distance = this.distance(store);
       return {...store,distance,distanceText:distance===null?'':distance.toFixed(1)+' km'};
     }).sort((a,b)=>(a.distance ?? Infinity)-(b.distance ?? Infinity));
-    const list = stores.filter(store => [store.name,store.address,store.area,store.district,
+    const list = stores.filter(store => [store.name,store.address,store.area,store.district,...(store.tags || []),
       ...(store.team || []).map(person => [person.display,person.area,person.skills,person.position].join(' '))
     ].join(' ').includes(keyword));
     this.setData({
