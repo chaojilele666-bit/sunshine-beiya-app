@@ -1,18 +1,13 @@
 <view class="page stores-page">
   <view wx:if="{{canPreview}}" class="preview-bar" bindtap="togglePreview">
-    {{preview?'总部预览 · 含待审核资料 · 点击退出':'5188 验收 · 总部预览'}}
+    {{preview?'总部预览 · 含待审核资料 · 点击退出':'公开列表 · 点击输入总部预览码'}}
   </view>
   <view wx:if="{{storeFilterConfig.visible !== false}}">
-    <view class="finder">
-      <button class="{{mode==='stores'?'selected':''}}" data-mode="stores" bindtap="chooseMode">找门店</button>
-      <button class="{{mode==='teachers'?'selected':''}}" data-mode="teachers" bindtap="chooseMode">找老师</button>
-      <button bindtap="locate">按距离排序</button>
-    </view>
     <view class="search-row">
-      <view class="city">{{city}}</view>
+      <view class="city" bindtap="locate">⌖ {{city}}</view>
       <view class="search-box">
         <text class="search-icon">⌕</text>
-        <input placeholder="{{mode==='teachers'?'搜索老师、门店、擅长业务':storeFilterConfig.searchPlaceholder}}" value="{{query}}" bindinput="updateQuery" />
+        <input placeholder="搜索门店、地址、老师或业务" value="{{query}}" bindinput="updateQuery" />
       </view>
     </view>
 
@@ -35,17 +30,7 @@
     </view>
   </view>
 
-  <navigator wx:for="{{teachers}}" wx:key="id" class="store-card card store-header" url="/pages/teacher/teacher?id={{item.id}}">
-    <image wx:if="{{item.photo}}" class="store-image store-image-photo" src="{{item.photo}}" mode="aspectFill"/>
-    <view wx:else class="store-image store-image-placeholder">暂无照片</view>
-    <view class="store-title">
-      <view class="store-name">{{item.display}} · {{item.position}}</view>
-      <view class="store-district">{{item.storeName}} {{item.distanceText}}</view>
-      <view>{{item.skills}}</view>
-    </view>
-  </navigator>
-  <view wx:if="{{teacherEmpty}}" class="empty card">{{teacherMessage || '暂无符合条件的老师'}}</view>
-  <view wx:if="{{mode==='stores' && emptyText}}" class="empty card">
+  <view wx:if="{{emptyText}}" class="empty card">
     <view class="empty-icon">⌕</view>
     <view class="empty-text">{{emptyText}}</view>
   </view>
@@ -70,7 +55,7 @@
       />
       <view wx:else class="store-image store-image-placeholder" style="background: {{item.color}};">阳光</view>
       <view class="store-title">
-        <view class="store-name" bindtap="showStore" data-id="{{item.id}}">{{item.name}}</view>
+        <view class="store-name">{{item.name}}</view>
         <view class="store-district">{{item.district}} {{item.distanceText}}</view>
       </view>
       <view wx:if="{{item.canStay}}" class="stay-tag">可住宿</view>
@@ -105,8 +90,7 @@
         wx:if="{{storeActionConfig.showPhoneButton}}"
         class="call-button"
         catchtap="callStore"
-        data-phone="{{item.phone}}"
-      >{{storeActionConfig.phoneButtonText}}</button>
+      >咨询客服</button>
     </view>
   </view>
 </view>

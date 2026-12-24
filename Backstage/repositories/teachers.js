@@ -109,4 +109,4 @@ async function recordIntent(client,teacherId,customerId,demandId=null) {
   if (demandId) await client.query('UPDATE demands SET source_store_id=$1 WHERE id=$2',[intent.store_id,demandId]);
 }
 
-module.exports = {list,save,recordIntent};
+module.exports = {list,save,recordIntent,validatePhoto};

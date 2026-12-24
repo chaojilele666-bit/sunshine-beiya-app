@@ -3740,11 +3740,69 @@ function isSignedOrder(record) {
   return currentResource === 'orders' && ['已签单','已签约','已签合同'].includes(record?.contractStatus);
 }
 
+function bindStoreGallery(entry,row,button,status) {
+  const list = entry.querySelector('.slides');
+  const input = entry.querySelector('input[type=file]');
+  function draw() {
+    list.innerHTML = row.photos.map((src,i)=>`
+      <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0">
+        <img width="86" height="64" style="object-fit:cover;border-radius:10px" alt="轮播图" src="${escapeHtml(src)}">
+        <strong>${i===0?'封面':i+1}</strong>
+        <button type="button" data-index="${i}" data-step="-1" ${i?'':'disabled'}>上移</button>
+        <button type="button" data-index="${i}" data-step="1" ${i+1===row.photos.length?'disabled':''}>下移</button>
+        <button type="button" data-index="${i}" data-step="0">删除</button>
+      </div>`).join('');
+  }
+  function dirty() {
+    draw();
+    for (const box of entry.querySelectorAll('input[type=checkbox]')) {
+      box.checked = false;
+      box.disabled = true;
+    }
+    status.textContent = '照片已调整，保存后需重新审核和授权';
+  }
+  list.onclick = event => {
+    const action = event.target.closest('button[data-step]');
+    if (!action || button.disabled) return;
+    const index = Number(action.dataset.index);
+    const step = Number(action.dataset.step);
+    const [src] = row.photos.splice(index,1);
+    if (step) row.photos.splice(index+step,0,src);
+    dirty();
+  };
+  input.onchange = async () => {
+    const files = Array.from(input.files);
+    input.value = '';
+    if (!files.length || button.disabled) return;
+    if (files.length+row.photos.length>12 || files.some(f=>f.size>4194304 || !['image/jpeg','image/png'].includes(f.type)) ||
+        files.reduce((n,f)=>n+Math.ceil(f.size/3)*4,row.photos.reduce((n,p)=>n+p.length,0))>11*1024*1024) {
+      status.textContent = '最多 12 张 JPEG/PNG，单张 ≤4MB，合计约 8MB';
+      return;
+    }
+    button.disabled = true;
+    try {
+      const batch = await Promise.all(files.map(file=>new Promise((resolve,reject)=>{
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      })));
+      row.photos = [...new Set(row.photos.concat(batch))];
+      dirty();
+    } catch {
+      status.textContent = '照片读取失败，请重试';
+    } finally {
+      button.disabled = false;
+    }
+  };
+  draw();
+}
+
 async function showRegistrations(storeId, panel) {
   try {
     const rows = await api('registrations/' + storeId);
     if (!panel.isConnected) return;
-    panel.textContent = rows.length ? '线上登记 · 单独保存' : '暂无线上登记';
+    panel.textContent = rows.length ? '门店轮播与登记 · 单独保存' : '暂无线上登记';
     const labels = {display:'对外称呼', skills:'擅长业务', area:'服务范围', years:'从业年限',
       intro:'介绍', district:'区域', address:'地址', phone:'服务电话', hours:'营业时间'};
     for (const row of rows) {
@@ -3754,13 +3812,16 @@ async function showRegistrations(storeId, panel) {
       const keys = row.kind === 'store' ? ['district','address','phone','hours','area','skills','intro']
         : ['display','skills','area','years','intro'];
       entry.innerHTML = `<summary>${escapeHtml(title)}</summary>
-        ${row.photos.map(src => `<img width="110" alt="登记照片" src="${escapeHtml(src)}">`).join('')}
-        ${keys.map(key => `<label>${labels[key]}<textarea data-field="${key}">${escapeHtml(data[key])}</textarea></label>`).join('')}
+        <div class="slides"></div>
+        <label>添加轮播照片（首张为封面）<input type="file" accept="image/jpeg,image/png" multiple></label>
+        ${keys.map(key => `<label>${labels[key]}<textarea data-field="${key}">${escapeHtml(data[key] || '')}</textarea></label>`).join('')}
         <label><input type="checkbox" class="reviewed" ${row.reviewed?'checked':''}>审核通过</label>
         <label><input type="checkbox" class="authorized" ${row.authorized?'checked':''}>已获公开授权</label>
         <button type="button">保存本条登记</button><span role="status"></span>`;
       const button = entry.querySelector('button');
       const status = entry.querySelector('span');
+      bindStoreGallery(entry,row,button,status);
+      if (!row.id) entry.querySelectorAll('input[type=checkbox]').forEach(box=>{box.disabled=true;});
       entry.oninput = event => {
         if (event.target.dataset.field) {
           entry.querySelector('.reviewed').checked = false;
@@ -3772,11 +3833,13 @@ async function showRegistrations(storeId, panel) {
         const details = {};
         entry.querySelectorAll('textarea').forEach(input => { details[input.dataset.field] = input.value; });
         try {
-          const result = await api('registrations/' + row.id, {method:'PUT',body:JSON.stringify({
-            details, revision:row.revision, reviewed:entry.querySelector('.reviewed').checked,
+          const result = await api('registrations/' + (row.id || storeId), {method:row.id?'PUT':'POST',body:JSON.stringify({
+            photos:row.photos, details, revision:row.revision, reviewed:entry.querySelector('.reviewed').checked,
             authorized:entry.querySelector('.authorized').checked
           })});
           row.revision = result.revision;
+          row.id = result.id || row.id;
+          entry.querySelectorAll('input[type=checkbox]').forEach(box=>{box.disabled=false;});
           status.textContent = '已保存';
         } catch {
           status.textContent = '保存失败，请重新打开并核对资料';

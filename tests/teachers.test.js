@@ -34,10 +34,8 @@ test('distance sort keeps missing coordinates last and searches teacher skills',
   page.locate();
   assert.deepEqual(page.data.visibleStores.map(s=>s.id),[1,2,3]);
   assert.equal(page.data.visibleStores[2].distanceText,'');
-  page.chooseMode({currentTarget:{dataset:{mode:'teachers'}}});
-  assert.deepEqual(page.data.teachers.map(p=>p.id),[10,20]);
   page.updateQuery({detail:{value:'保洁'}});
-  assert.deepEqual(page.data.teachers.map(p=>p.id),[20]);
+  assert.deepEqual(page.data.visibleStores.map(p=>p.id),[2]);
 });
 
 test('teacher contact only dials the headquarters response and keeps intent on consultation', async t=>{
@@ -64,4 +62,27 @@ test('teacher contact only dials the headquarters response and keeps intent on c
   app.globalData.companyProfile.customerServicePhone='';
   await tap('call');
   assert.equal(requests.length,1);
+});
+
+test('store gallery zoom, manager priority, featured booking and HQ phone', async t=>{
+  const calls = [];
+  const app = {loadBackendData:async()=>{},resolveImageForDisplay:async value=>value,
+    globalData:{companyProfile:{customerServicePhone:'010-12345678'},
+      backendStores:[{id:8,image:'a',gallery:['b'],phone:'private',team:[{id:1},{id:2,manager:true}]}],
+      ayis:[{id:5,featured:true,storeId:8,status:'approved'},{id:6,featured:false,storeId:8,status:'approved'},
+        {id:7,featured:true,storeId:9,status:'approved'}]}};
+  const page=loadPage('store-detail',t,app,{
+    navigateTo:o=>calls.push(o.url),makePhoneCall:o=>calls.push(o.phoneNumber),previewImage:o=>calls.push(o)
+  });
+  page.onLoad({id:8});
+  await page.loadStoreDetail();
+  assert.deepEqual(page.data.store.team.map(t=>t.id),[2,1]);
+  assert.deepEqual(page.data.featuredAyis.map(a=>a.id),[5]);
+  page.zoom({currentTarget:{dataset:{index:1}}});
+  const event={currentTarget:{dataset:{id:5}}};
+  page.goAyiDetail(event);
+  page.bookAyi(event);
+  page.callStore();
+  assert.deepEqual(calls,[{urls:['a','b'],current:'b'},'/pages/ayi-detail/ayi-detail?id=5',
+    '/pages/booking/booking?id=5','01012345678']);
 });

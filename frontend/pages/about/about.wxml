@@ -40,7 +40,6 @@
       <view class="store-name">{{item.name}}</view>
       <view class="muted">覆盖：{{item.area}}</view>
       <view class="muted">{{item.address}}</view>
-      <view wx:if="{{item.phone}}" class="muted">电话：{{item.phone}}</view>
     </view>
   </view>
 

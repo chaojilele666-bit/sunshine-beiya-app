@@ -1,3 +1,4 @@
+const preview = require('../../utils/team-preview');
 const DEFAULT_COMPANY_PROFILE = {
   companyName: '北京阳光北亚家政',
   shortName: '阳光北亚',
@@ -82,15 +83,22 @@ Page({
     backendError: ''
   },
 
-  onShow() {
+  async onShow() {
     const app = getApp();
-    this.refreshPage();
-    app.loadBackendData().then(() => {
-      this.refreshPage();
-    });
+    this.setData({stores:[]});
+    await app.loadBackendData({force:true});
+    if (!preview.active()) return this.refreshPage();
+    try {
+      const stores = await preview.stores();
+      if (preview.active()) this.refreshPage(stores);
+    } catch {
+      preview.clear();
+      this.refreshPage([]);
+      wx.showToast({title:'预览已结束',icon:'none'});
+    }
   },
 
-  refreshPage() {
+  refreshPage(previewStores) {
     const app = getApp();
     const profile = Object.assign({}, DEFAULT_COMPANY_PROFILE, app.globalData.companyProfile || {});
     const modules = app.globalData.serviceModules || [];
@@ -104,7 +112,7 @@ Page({
       && item.targetType === 'about_service_guarantee');
     const customerServiceModule = modules.find((item) => item && item.moduleType === 'highlight'
       && item.targetType === 'about_customer_service');
-    const sourceStores = app.globalData.backendStores || [];
+    const sourceStores = previewStores || app.globalData.backendStores || [];
 
     this.setData({
       companyProfile: profile,
@@ -114,6 +122,7 @@ Page({
         id: item.id,
         title: item.title
       })),
+      preview: Boolean(previewStores && preview.active()),
       stores: sourceStores.filter((store) => store && store.visible !== false),
       process: buildStepModules(flowModules, []),
       guarantees: guaranteeModules.map((item) => ({

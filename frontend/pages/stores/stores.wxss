@@ -17,7 +17,7 @@
   align-items: center;
   height: 74rpx;
   padding: 0 22rpx;
-  border: 2rpx solid #f0b3c0;
+  border: 2rpx solid #9cd4bc;
   border-radius: 38rpx;
   background: #ffffff;
 }
@@ -65,9 +65,9 @@
 }
 
 .district.active {
-  border: 2rpx solid #f0b3c0;
-  background: #fff4f7;
-  color: #d95e7a;
+  border: 2rpx solid #9cd4bc;
+  background: #e5f5ed;
+  color: #12664e;
   font-weight: 800;
 }
 
@@ -97,8 +97,8 @@
 }
 
 .stay-check.checked {
-  border-color: #f0b3c0;
-  background: #fff4f7;
+  border-color: #9cd4bc;
+  background: #e5f5ed;
   color: #1f8a70;
   font-weight: 800;
 }
@@ -213,8 +213,8 @@
   margin-bottom: 10rpx;
   padding: 6rpx 16rpx;
   border-radius: 22rpx;
-  background: #fff4f7;
-  color: #d95e7a;
+  background: #e5f5ed;
+  color: #12664e;
   font-size: 24rpx;
 }
 
@@ -242,8 +242,8 @@
 }
 
 .call-button {
-  background: #fff4f7;
-  color: #d95e7a;
+  background: #e5f5ed;
+  color: #12664e;
 }
 
 .empty {
@@ -261,7 +261,4 @@
   color: #5d6873;
   font-size: 30rpx;
 }
-.finder { display:flex; gap:12rpx; margin:12rpx 0 22rpx; }
-.finder button { flex:1; padding:0; line-height:76rpx; min-height:76rpx; border-radius:38rpx; font-size:26rpx; background:#e5f4ec; color:#175d48; }
-.finder .selected { color:white; background:#167656; }
 .preview-bar {text-align:center;background:#e8f5ec;color:#14654f;padding:16rpx;font-size:24rpx;border-radius:18rpx;margin-bottom:16rpx}

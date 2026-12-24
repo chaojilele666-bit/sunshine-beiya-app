@@ -93,8 +93,7 @@ Page({
   data: {
     city: DEFAULT_CITY,
     query: '',
-    mode: 'stores',
-    teachers: [],
+
     storeFilterConfig: DEFAULT_FILTER_CONFIG,
     storeActionConfig: DEFAULT_ACTION_CONFIG,
     districtNames: DEFAULT_DISTRICTS,
@@ -111,6 +110,7 @@ Page({
   onLoad() {
     this.setData({canPreview:preview.config().local});
     this.refreshDistricts();
+    if (wx.getLocation) this.locate();
   },
 
   togglePreview() {
@@ -124,7 +124,8 @@ Page({
         if (!result.confirm || !result.content) return;
         try {
           await preview.start(result.content);
-          this.setData({mode:'teachers',query:'',activeDistrict:DEFAULT_ALL_DISTRICT,canStayOnly:false});
+          this.setData({preview:true,stores:[],visibleStores:[],emptyText:'正在加载总部预览…',
+            query:'',activeDistrict:DEFAULT_ALL_DISTRICT,canStayOnly:false,stayClass:'',stayMark:''});
           await this.refreshStores();
         } catch {
           wx.showToast({title:'请重新生成预览码',icon:'none'});
@@ -151,12 +152,14 @@ Page({
     const currentDistrict = filterConfig.districts.includes(this.data.activeDistrict)
       ? this.data.activeDistrict
       : DEFAULT_ALL_DISTRICT;
+    const request = this.latest = {};
     let nextStores = app.globalData.backendStores || [];
     if (preview.active()) {
       try { nextStores = await preview.stores(); }
       catch {
+        if (request !== this.latest) return;
         preview.clear();
-        wx.showToast({title:'预览已结束',icon:'none'});
+        return this.setData({stores:[],visibleStores:[],emptyText:'预览加载失败，请重新进入总部预览'});
       }
     }
     const reviewing = preview.active();
@@ -168,9 +171,6 @@ Page({
         const displayImage = await resolve(store.image, { storeId: store.id });
         console.info(`[store-image] storeId=${store.id} source=${store.imageType || 'unknown'} urlLength=${store.imageLength || 0} status=${displayImage ? 'display-ready' : 'placeholder'}`);
         return Object.assign({}, store, {
-          team: await Promise.all((store.team || []).map(async teacher => ({
-            ...teacher, photo:await resolve(teacher.photo,{storeId:store.id})
-          }))),
           displayImage,
           imageLoadFailed: false
         });
@@ -182,7 +182,7 @@ Page({
         });
       }
     }));
-    if (reviewing!==preview.active()) return;
+    if (request !== this.latest || reviewing!==preview.active()) return;
     this.setData({
       preview:reviewing,
       city: (app.globalData.companyProfile || {}).defaultCity || DEFAULT_CITY,
@@ -229,11 +229,6 @@ Page({
     this.setData({ districts });
   },
 
-  chooseMode(event) {
-    this.setData({mode:event.currentTarget.dataset.mode,query:''});
-    this.applyFilters();
-  },
-
   locate() {
     wx.getLocation({
       type:'gcj02',
@@ -266,31 +261,19 @@ Page({
       const distance = this.distance(store);
       return {...store,distance,distanceText:distance===null?'':distance.toFixed(1)+' km'};
     }).sort((a,b)=>(a.distance ?? Infinity)-(b.distance ?? Infinity));
-    const list = stores.filter(store=>[store.name,store.address,store.area].join(' ').includes(keyword));
-    const teachers = [];
-    for (const store of stores) {
-      for (const person of store.team || []) {
-        if ([store.name,person.display,person.area,person.skills,person.position].join(' ').includes(keyword)) {
-          teachers.push({...person,storeName:store.name,distanceText:store.distanceText});
-        }
-      }
-    }
-
+    const list = stores.filter(store => [store.name,store.address,store.area,store.district,
+      ...(store.team || []).map(person => [person.display,person.area,person.skills,person.position].join(' '))
+    ].join(' ').includes(keyword));
     this.setData({
-      teachers: this.data.mode==='teachers' ? teachers : [],
-      visibleStores: this.data.storeFilterConfig.visible === false || this.data.mode==='teachers' ? [] : list,
-      teacherEmpty:this.data.mode==='teachers' && !teachers.length,
-      teacherMessage:this.data.preview ? '' : getApp().globalData.backendError || '',
-      emptyText: getApp().globalData.backendError || (this.data.storeFilterConfig.visible === false
+      visibleStores: this.data.storeFilterConfig.visible === false ? [] : list,
+      emptyText: (!this.data.preview && getApp().globalData.backendError) || (this.data.storeFilterConfig.visible === false
         ? this.data.storeFilterConfig.emptyText
         : (list.length ? '' : this.data.storeFilterConfig.emptyText))
     });
   },
 
-  callStore(event) {
-    wx.makePhoneCall({
-      phoneNumber: event.currentTarget.dataset.phone
-    });
+  callStore() {
+    require('../../utils/store-contact')();
   },
 
   showStore(event) {

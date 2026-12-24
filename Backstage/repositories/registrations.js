@@ -33,13 +33,13 @@ function project(stores,rows,photoPath) {
           name:profile.branch, district:safe(data.district), address:safe(data.address),
           phone:safe(data.phone), businessHours:safe(data.hours), area:safe(data.area),
           intro:safe(data.intro), tags:[safe(data.skills)].filter(Boolean),
-          image:photos[0] || store.image, gallery:photos.slice(1)
+          image:photos[0] || '', gallery:photos.slice(1)
         });
       } else {
         const display = safe(data.display);
         if (!display) continue;
         result.team ||= [];
-        result.team.push({id:profile.id,display, position:safe(data.position), skills:safe(data.skills),
+        result.team.push({id:profile.id,manager:profile.kind==='manager',display, position:safe(data.position), skills:safe(data.skills),
           years:safe(data.years), area:safe(data.area), intro:safe(data.intro), photo:photos[0]});
       }
     }
@@ -62,26 +62,49 @@ function decodePhoto(image) {
 async function manage(user, method, id, body, client = db) {
   if (user?.role !== 'boss') return [user ? 403 : 401,{error:'仅总部负责人可审核'}];
   if (method==='GET') {
-    const {rows} = await client.query(`SELECT p.id,p.kind,p.details,p.photos,p.reviewed,p.authorized,p.revision
-      FROM registration_profiles p JOIN registration_branches b USING(branch)
-      WHERE b.store_id=$1 AND p.kind='store' ORDER BY p.id`,[id]);
+    const {rows} = await client.query(`SELECT p.id,'store' AS kind,
+      COALESCE(p.details,jsonb_build_object('branch',b.branch,'address',s.address,'district',s.district,
+        'area',s.area,'hours',s.business_hours,'intro',s.intro)) AS details,
+      COALESCE(p.photos,'{}') AS photos,p.reviewed,p.authorized,p.revision
+      FROM registration_branches b JOIN stores s ON s.id=b.store_id
+      LEFT JOIN registration_profiles p ON p.branch=b.branch AND p.kind='store'
+      WHERE b.store_id=$1`,[id]);
     return [200,rows];
   }
-  if (method!=='PUT') return [405,{}];
-  const {rows:[row]} = await client.query("SELECT details,kind FROM registration_profiles WHERE id=$1 AND kind='store'",[id]);
+  const create = method==='POST';
+  if (!create && method!=='PUT') return [405,{}];
+  if (!body?.details) return [400,{}];
+  const {rows:[row]} = await client.query(create
+    ? "SELECT branch FROM registration_branches WHERE store_id=$1"
+    : "SELECT details,photos FROM registration_profiles WHERE id=$1 AND kind='store'",[id]);
   if (!row) return [404,{}];
-  const fields = row.kind==='store' ? ['district','address','phone','hours','area','skills','intro']
-    : ['display','skills','area','years','intro'];
-  const details = {...row.details};
+  const photos = body.photos === undefined ? row.photos || [] : body.photos;
+  if (!Array.isArray(photos) || photos.length>12 || new Set(photos).size!==photos.length)
+    return [400,{error:'请选用最多 12 张不同照片'}];
+  try {
+    for (const src of photos) require('./teachers').validatePhoto(src);
+  } catch {
+    return [400,{error:'请上传单张 4MB 以内的 JPEG 或 PNG'}];
+  }
+  const fields = ['district','address','phone','hours','area','skills','intro'];
+  const details = create ? {branch:row.branch} : {...row.details};
   for (const key of fields) {
     const value = body.details?.[key];
     if (typeof value!=='string' || value.length>4000) return [400,{error:'请核对登记字段'}];
     details[key] = value.trim();
   }
-  const updated = await client.query(`UPDATE registration_profiles SET details=$2,reviewed=$3,
+  if (create) {
+    const inserted = await client.query(`INSERT INTO registration_profiles
+      (source_id,branch,kind,details,photos,editor,edited_at)
+      VALUES ($1,$2,'store',$3,$4,$5,now()) ON CONFLICT DO NOTHING RETURNING id,revision`,
+      ['local-store:'+id,row.branch,details,photos,user.id]);
+    return inserted.rowCount ? [201,inserted.rows[0]] : [409,{error:'登记已存在，请刷新'}];
+  }
+  const changed = photos.length!==row.photos.length || photos.some((src,i)=>src!==row.photos[i]);
+  const updated = await client.query(`UPDATE registration_profiles SET details=$2,photos=$7,reviewed=$3,
     authorized=$4,revision=revision+1,editor=$5,edited_at=now()
     WHERE id=$1 AND revision=$6 RETURNING revision`,
-    [id,details,body.reviewed===true,body.authorized===true,user.id,body.revision]);
+    [id,details,!changed && body.reviewed===true,!changed && body.authorized===true,user.id,body.revision,photos]);
   return updated.rowCount ? [200,updated.rows[0]] : [409,{error:'资料已更新，请重新打开'}];
 }
 

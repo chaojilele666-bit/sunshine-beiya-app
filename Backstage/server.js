@@ -977,7 +977,8 @@ async function handleApi(req, res) {
   }
   if (resource === 'registrations') {
     if (!Number.isSafeInteger(id)) return send(res,400,{});
-    const body = req.method === 'PUT' ? await readBody(req,65536) : null;
+    if (currentUser?.role !== 'boss') return send(res,currentUser ? 403 : 401,{});
+    const body = ['PUT','POST'].includes(req.method) ? await readBody(req) : null;
     const [status,data] = await registrations.manage(currentUser,req.method,id,body);
     return send(res,status,data);
   }
