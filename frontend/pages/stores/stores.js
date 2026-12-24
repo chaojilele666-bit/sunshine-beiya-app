@@ -92,6 +92,8 @@ Page({
   data: {
     city: DEFAULT_CITY,
     query: '',
+    mode: 'stores',
+    teachers: [],
     storeFilterConfig: DEFAULT_FILTER_CONFIG,
     storeActionConfig: DEFAULT_ACTION_CONFIG,
     districtNames: DEFAULT_DISTRICTS,
@@ -111,7 +113,7 @@ Page({
 
   async onShow() {
     const app = getApp();
-    await app.loadBackendData();
+    await app.loadBackendData({force:true});
     await this.refreshStores();
   },
 
@@ -135,6 +137,9 @@ Page({
         const displayImage = await app.resolveImageForDisplay(store.image, { storeId: store.id });
         console.info(`[store-image] storeId=${store.id} source=${store.imageType || 'unknown'} urlLength=${store.imageLength || 0} status=${displayImage ? 'display-ready' : 'placeholder'}`);
         return Object.assign({}, store, {
+          team: await Promise.all((store.team || []).map(async teacher => ({
+            ...teacher, photo:await app.resolveImageForDisplay(teacher.photo,{storeId:store.id})
+          }))),
           displayImage,
           imageLoadFailed: false
         });
@@ -191,21 +196,57 @@ Page({
     this.setData({ districts });
   },
 
+  chooseMode(event) {
+    this.setData({mode:event.currentTarget.dataset.mode,query:''});
+    this.applyFilters();
+  },
+
+  locate() {
+    wx.getLocation({
+      type:'gcj02',
+      success: point => {
+        this.location = point;
+        this.applyFilters();
+      },
+      fail: () => wx.showToast({title:'未获取位置，可按区域查找',icon:'none'})
+    });
+  },
+
+  distance(store) {
+    const lat = Number(store.latitude);
+    const lng = Number(store.longitude);
+    if (!this.location || !lat || !lng || Math.abs(lat)>90 || Math.abs(lng)>180) return null;
+    const rad = Math.PI/180;
+    const a = Math.sin((lat-this.location.latitude)*rad/2)**2 +
+      Math.cos(lat*rad)*Math.cos(this.location.latitude*rad)*Math.sin((lng-this.location.longitude)*rad/2)**2;
+    return 12742*Math.asin(Math.sqrt(Math.min(1,a)));
+  },
+
   applyFilters() {
     const keyword = this.data.query.trim();
     const district = this.data.activeDistrict;
-    const list = this.data.stores.filter((store) => {
+    const stores = this.data.stores.filter((store) => {
       const matchDistrict = district === DEFAULT_ALL_DISTRICT || store.district === district;
       const matchStay = !this.data.canStayOnly || store.canStay;
-      const matchKeyword = !keyword ||
-        store.name.indexOf(keyword) >= 0 ||
-        store.address.indexOf(keyword) >= 0 ||
-        store.area.indexOf(keyword) >= 0;
-      return matchDistrict && matchStay && matchKeyword;
-    });
+      return matchDistrict && matchStay;
+    }).map(store=>{
+      const distance = this.distance(store);
+      return {...store,distance,distanceText:distance===null?'':distance.toFixed(1)+' km'};
+    }).sort((a,b)=>(a.distance ?? Infinity)-(b.distance ?? Infinity));
+    const list = stores.filter(store=>[store.name,store.address,store.area].join(' ').includes(keyword));
+    const teachers = [];
+    for (const store of stores) {
+      for (const person of store.team || []) {
+        if ([store.name,person.display,person.area,person.skills,person.position].join(' ').includes(keyword)) {
+          teachers.push({...person,storeName:store.name,distanceText:store.distanceText});
+        }
+      }
+    }
 
     this.setData({
-      visibleStores: this.data.storeFilterConfig.visible === false ? [] : list,
+      teachers: this.data.mode==='teachers' ? teachers : [],
+      visibleStores: this.data.storeFilterConfig.visible === false || this.data.mode==='teachers' ? [] : list,
+      teacherEmpty:this.data.mode==='teachers' && !teachers.length,
       emptyText: getApp().globalData.backendError || (this.data.storeFilterConfig.visible === false
         ? this.data.storeFilterConfig.emptyText
         : (list.length ? '' : this.data.storeFilterConfig.emptyText))

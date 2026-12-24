@@ -63,7 +63,11 @@ function contact(body) {
 
 function demandInput(user, body) {
   requireRole(user, 'customer');
+  if (body.teacherId != null && (!Number.isSafeInteger(body.teacherId) || body.teacherId<=0)) {
+    throw new MiniError('老师编号无效');
+  }
   return {
+    ...(body.teacherId ? {teacherId:body.teacherId} : {}),
     ...contact(body),
     serviceType: text(body.serviceType, '服务类型', 80, true),
     startTime: text(body.startTime, '上户时间', 120, true),

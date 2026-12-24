@@ -194,6 +194,14 @@ dialog.op img{max-width:100%;border-radius:8px}
  .config-group .home-grid{grid-template-columns:1fr}
 }
 .role-workbench-nav{display:none}
+.teacher-admin details,.teacher-admin header{background:white;border-radius:14px;padding:16px;margin-bottom:10px}
+.teacher-admin summary,.teacher-admin header,.teacher-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;cursor:pointer}
+.teacher-admin summary img{width:46px;height:56px;object-fit:cover;border-radius:9px}
+.teacher-admin summary strong,.teacher-admin header strong{flex:1;color:var(--yg-brand-strong)}
+.teacher-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:12px;margin:16px 0}
+.teacher-fields label{display:grid;gap:6px;min-width:0}
+.teacher-fields :is(input,textarea,select){width:100%;min-width:0;border:1px solid var(--yg-line-strong);border-radius:8px;padding:9px;background:white}
+.teacher-admin [role=alert]{color:#a43124}
 body.role-workbench .sidebar .tabs{display:none}
 body.role-workbench .role-workbench-nav{display:grid;gap:6px;align-content:start;flex:1;padding:12px}
 .role-workbench-nav a{display:flex;align-items:center;gap:10px;min-height:44px;padding:8px 12px;border-radius:8px;text-decoration:none;color:var(--yg-text);font-weight:600}

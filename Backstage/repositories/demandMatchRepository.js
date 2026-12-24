@@ -167,6 +167,9 @@ async function createCustomerDemand(payload, user, requestKey) {
       ]
     );
     const demand = demandRowToPublic(result.rows[0]);
+    if (payload.teacherId) {
+      await require('./teachers').recordIntent(client,payload.teacherId,user.id,demand.id);
+    }
     await resourceRepository.writeAudit(client, 'create', 'demands', demand.id, null, { id: demand.id, status: demand.status }, {
       id: user.id,
       name: 'mini-program-customer',

@@ -6,6 +6,7 @@ const { promisify } = require('util');
 const gzipAsync = promisify(gzip);
 const db = require('./db');
 const registrations = require('./repositories/registrations');
+const teachers = require('./repositories/teachers');
 const accessControl = require('./accessControl');
 const authRepository = require('./repositories/authRepository');
 const backstageRepository = require('./repositories/backstageRepository');
@@ -840,6 +841,15 @@ async function handleMiniBusiness(req, res, parts, user) {
     if (!user) throw new mini.MiniError('请先登录', 401);
     const body = await readBody(req, 32768);
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new mini.MiniError('表单格式有误');
+    if (action === 'teacher-call') {
+      if (user.role !== 'customer') throw new mini.MiniError('请使用客户账号',403);
+      if (!Number.isSafeInteger(body.teacherId)) throw new mini.MiniError('老师编号无效');
+      const {rows:[company]} = await db.query('SELECT customer_service_phone FROM company_profile WHERE id=1');
+      const phone = await registrations.servicePhone(company?.customer_service_phone);
+      if (!phone) throw new mini.MiniError('总部电话暂未配置',409);
+      await teachers.recordIntent(db,body.teacherId,user.id);
+      return send(res,201,{ok:true,phone});
+    }
     if (action === 'demands') {
       const result = await demandMatchRepository.createCustomerDemand(mini.demandInput(user, body), user, body.requestKey);
       return send(res, 201, { ok: true, demandId: result.demand.id, ...result });
@@ -891,6 +901,7 @@ async function handleApi(req, res) {
     try {
       const catalog = expandMiniprogramImages(req, await backstageRepository.getMiniprogramData());
       catalog.stores = await registrations.catalog(catalog.stores, getRequestOrigin(req));
+      catalog.companyProfile.customerServicePhone = await registrations.servicePhone(catalog.companyProfile.customerServicePhone);
       const gzipAccepted = String(req.headers['accept-encoding'] || '').split(',').some((entry) => {
         const [encoding, quality] = entry.trim().toLowerCase().split(';');
         return encoding.trim() === 'gzip' && (!quality || !/^\s*q\s*=\s*0(?:\.0*)?\s*$/.test(quality));
@@ -924,6 +935,22 @@ async function handleApi(req, res) {
     return;
   }
 
+  if (resource === 'teachers') {
+    try {
+      if (!currentUser) return send(res,401,{error:'请登录'});
+      if (req.method==='GET' && parts.length===2) return send(res,200,await teachers.list(currentUser));
+      const create = req.method==='POST' && parts.length===2;
+      if (!create && !(req.method==='PUT' && parts.length===3 && Number.isSafeInteger(id) && id>0)) {
+        return send(res,405,{});
+      }
+      const body = await readBody(req,6*1024*1024);
+      const result = await db.transaction(client=>teachers.save(client,currentUser,id,body));
+      return send(res,create?201:200,result);
+    } catch (error) {
+      if (error.code==='23505') return send(res,409,{error:'手机号或员工账号已经关联老师'});
+      return send(res,error.status||400,{error:error.safe ? error.message : '老师资料处理失败'});
+    }
+  }
   if (resource === 'registrations') {
     if (!Number.isSafeInteger(id)) return send(res,400,{});
     const body = req.method === 'PUT' ? await readBody(req,65536) : null;

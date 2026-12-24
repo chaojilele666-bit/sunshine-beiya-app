@@ -18,6 +18,10 @@ Page({
     }
   },
 
+  onLoad(options) {
+    this.teacherId = Number(options?.teacherId) || null;
+  },
+
   onShow() {
     const app = getApp();
     this.refreshServiceTypes();
@@ -85,6 +89,7 @@ Page({
     this.submitting = true;
     wx.showLoading({ title: '提交中', mask: true });
     app.addDemand(Object.assign({
+      ...(this.teacherId ? {teacherId:this.teacherId} : {}),
       customerName: form.name,
       serviceType,
       area: form.address,

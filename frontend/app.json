@@ -1,10 +1,13 @@
 {
+  "permission": {"scope.userLocation":{"desc":"根据当前位置按距离排列附近的门店和老师"}},
+  "requiredPrivateInfos": ["getLocation"],
   "pages": [
     "pages/home/home",
     "pages/login/login",
     "pages/service/service",
     "pages/stores/stores",
     "pages/store-detail/store-detail",
+    "pages/teacher/teacher",
     "pages/ayi-detail/ayi-detail",
     "pages/booking/booking",
     "pages/demand/demand",

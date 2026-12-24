@@ -1,5 +1,6 @@
 const workbench = (() => {
   const titles={home:'工作台',pool:'客户公池',mine:'我的客户',calls:'跨店调用',deals:'签单收款',scores:'业绩考核',logs:'业务操作记录',business:'业务', 'store-management':'门店管理'};
+  titles.teachers = '老师管理';
   const groups=[
     ['工作台','M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z','home','todos'],
     ['客户管理','M16 21v-2a6 6 0 0 0-12 0v2 M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M18 4q5 3 0 6 M18 14q4 1 4 6','pool','mine','demands-list'],
@@ -11,10 +12,12 @@ const workbench = (() => {
   const icon=path=>`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${path}"/></svg>`;
   const compact = () => ['store_manager', 'store_staff'].includes(currentUser?.role);
   const manager = () => currentUser?.role === 'store_manager';
+  groups.push(['老师管理','M4 21v-3a8 8 0 0 1 16 0v3 M16 6a4 4 0 1 1-8 0 4 4 0 0 1 8 0','teachers']);
   const compactNav = [
     ['首页','home',0,['home']],
     ['客户','pool',1,['pool','mine','demands','demands-list','todos']],
     ['阿姨','ayis',2,['ayis','calls']],
+    ['老师','teachers',groups.length-1,['teachers']],
     ['业务','business',3,['business','appointments','demands-interviews','deals','applications','logs']],
     ['门店管理','store-management',5,['store-management','stores','accounts']],
     ['我的','profile',4,['profile','scores','change-password']]
@@ -24,6 +27,7 @@ const workbench = (() => {
     'store-management': [['本店员工','accounts','accounts'],['门店资料','stores','stores'],['本店业绩','scores','demands']]
   };
   function compactRouteAllowed(route) {
+    if (route==='teachers') return ['boss','management','store_manager','store_staff'].includes(currentUser?.role);
     if (route === 'change-password' || route === 'home' || route === 'profile') return true;
     if (!compact()) return !Object.hasOwn(hubActions, route);
     const group = compactNav.find(([, , , routes]) => routes.includes(route));
@@ -78,6 +82,7 @@ const workbench = (() => {
     for(const btn of nav.querySelectorAll('.tab'))if(!groupedRoutes.has(btn.dataset.route))btn.hidden=true;
     for(const btn of nav.querySelectorAll('.tab')){
       const r=btn.dataset.route;
+      if(r==='teachers'){btn.hidden=!compactRouteAllowed(r);continue;}
       if(titles[r]) btn.hidden=r!=='home'&&(!allowed.has('demands')||(r==='calls'&&!allowed.has('ayis'))||(r==='deals'&&!allowed.has('orders')));
       if(r==='profile') btn.hidden=true;
     }
@@ -104,7 +109,8 @@ const workbench = (() => {
   const active=r=>!data.closed.includes(r.status);
   const overdue=r=>active(r)&&r.due&&new Date(r.due)<=new Date();
   const eventTone={签单:'success',收款:'success',分配:'info',转派:'info',领取:'info',跟进:'warn',跨店调用:'violet',退回:'muted'};
-  const client=r=>`<b>${h(r.customer_name)}</b><small>#${r.id} · ${h(r.service_type||'待确认服务')}</small>`;
+  const client=r=>`<b>${h(r.customer_name)}</b><small>#${r.id} · ${h(r.service_type||'待确认服务')}</small>
+    ${r.preferred_teacher ? `<small>意向 · ${h(r.source_branch)} / ${h(r.preferred_teacher)}</small>` : ''}`;
   const openRows=()=>data.rows.filter(active);
   // 视觉第一轮：每行只保留一个主操作，其余收进“更多”。
   function actionPlan(r,compact=false){
@@ -126,6 +132,12 @@ const workbench = (() => {
           if(data.cross&&r.store_id)more.push(['调用','call']);
           if(data.finance)more.push(['签单','sign']);
         }
+      }
+    }
+    if (r.preferred_teacher && !['boss','management'].includes(currentUser.role)) {
+      if (['assign','claim'].includes(primary?.action)) primary=null;
+      for (let i=more.length-1;i>=0;i--) {
+        if (['assign','claim'].includes(more[i][1])) more.splice(i,1);
       }
     }
     const link=r.editable?{label:'记录',action:'history'}:null;
@@ -268,6 +280,7 @@ const workbench = (() => {
     const version=++epoch;
     route=r;
     document.body.classList.add('ops-mode');
+    if (r==='teachers') return renderTeachers(list,()=>version===epoch);
     if (Object.hasOwn(hubActions, r)) {
       const links = hubActions[r].filter(([, target]) => compactRouteAllowed(target));
       list.innerHTML = '<div class="op">' + card(titles[r], '', links.length

@@ -1,0 +1,7 @@
+.profile {padding:42rpx 32rpx;line-height:1.7;overflow-wrap:anywhere;background:linear-gradient(#dbf3e7,#fff 380rpx)}
+.profile image {display:block;width:224rpx;height:280rpx;border:6rpx solid white;border-radius:32rpx;margin:auto}
+.name,.role {text-align:center;color:#14563f}
+.name {font-size:42rpx;font-weight:700;margin-top:18rpx}
+.profile text {display:block;color:#317759;margin:28rpx 0 6rpx;font-weight:600}
+.actions {display:flex;gap:16rpx;margin-top:42rpx}
+.actions button {flex:1;font-size:26rpx;padding:0;border-radius:38rpx}

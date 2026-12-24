@@ -1,10 +1,15 @@
 <view class="page stores-page">
   <view wx:if="{{storeFilterConfig.visible !== false}}">
+    <view class="finder">
+      <button class="{{mode==='stores'?'selected':''}}" data-mode="stores" bindtap="chooseMode">找门店</button>
+      <button class="{{mode==='teachers'?'selected':''}}" data-mode="teachers" bindtap="chooseMode">找老师</button>
+      <button bindtap="locate">按距离排序</button>
+    </view>
     <view class="search-row">
       <view class="city">{{city}}</view>
       <view class="search-box">
         <text class="search-icon">⌕</text>
-        <input placeholder="{{storeFilterConfig.searchPlaceholder}}" value="{{query}}" bindinput="updateQuery" />
+        <input placeholder="{{mode==='teachers'?'搜索老师、门店、擅长业务':storeFilterConfig.searchPlaceholder}}" value="{{query}}" bindinput="updateQuery" />
       </view>
     </view>
 
@@ -27,7 +32,16 @@
     </view>
   </view>
 
-  <view wx:if="{{emptyText}}" class="empty card">
+  <navigator wx:for="{{teachers}}" wx:key="id" class="store-card card store-header" url="/pages/teacher/teacher?id={{item.id}}">
+    <image class="store-image store-image-photo" src="{{item.photo}}" mode="aspectFill"/>
+    <view class="store-title">
+      <view class="store-name">{{item.display}} · {{item.position}}</view>
+      <view class="store-district">{{item.storeName}} {{item.distanceText}}</view>
+      <view>{{item.skills}}</view>
+    </view>
+  </navigator>
+  <view wx:if="{{teacherEmpty}}" class="empty card">暂无符合条件的老师</view>
+  <view wx:if="{{mode==='stores' && emptyText}}" class="empty card">
     <view class="empty-icon">⌕</view>
     <view class="empty-text">{{emptyText}}</view>
   </view>
@@ -53,7 +67,7 @@
       <view wx:else class="store-image store-image-placeholder" style="background: {{item.color}};">阳光</view>
       <view class="store-title">
         <view class="store-name" bindtap="showStore" data-id="{{item.id}}">{{item.name}}</view>
-        <view class="store-district">{{item.district}}</view>
+        <view class="store-district">{{item.district}} {{item.distanceText}}</view>
       </view>
       <view wx:if="{{item.canStay}}" class="stay-tag">可住宿</view>
     </view>

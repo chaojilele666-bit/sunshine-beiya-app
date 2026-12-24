@@ -45,7 +45,12 @@
     <view wx:if="{{store.gallery.length}}" class="section-card card">
       <image wx:for="{{store.gallery}}" wx:key="*this" class="store-hero-image" src="{{item}}" mode="aspectFill"/>
     </view>
-    <view wx:for="{{store.team}}" wx:key="photo" class="section-card card">
+    <view wx:if="{{companyIntro}}" class="section-card card">
+      <view class="manager-name">公司介绍</view>
+      <view class="manager-intro">{{companyIntro}}</view>
+    </view>
+    <view wx:if="{{store.team.length}}" class="manager-name">门店团队</view>
+    <navigator wx:for="{{store.team}}" wx:key="id" class="section-card card" url="/pages/teacher/teacher?id={{item.id}}">
       <view class="manager-card">
         <image wx:if="{{item.photo}}" class="manager-image" src="{{item.photo}}" mode="aspectFill"/>
         <view class="manager-main">
@@ -55,8 +60,8 @@
           <view class="manager-intro">{{item.intro}}</view>
         </view>
       </view>
-    </view>
-    <view wx:if="{{store.managerName || store.managerIntro}}" class="section-card card">
+    </navigator>
+    <view wx:if="{{!store.team.length && (store.managerName || store.managerIntro)}}" class="section-card card">
       <view class="section-title">店长介绍</view>
       <view class="manager-card">
         <image

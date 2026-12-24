@@ -80,7 +80,7 @@ Page({
     const id = this.data.storeId;
     this.setData({ loading: true });
 
-    await app.loadBackendData();
+    await app.loadBackendData({force:true});
 
     const storeList = app.globalData.backendStores || [];
     const store = normalizeStore(storeList.find((item) => normalizeId(item.id) === id));
@@ -107,6 +107,7 @@ Page({
 
     this.setData({
       store: displayStore,
+      companyIntro:app.globalData.companyProfile?.introduction || '',
       featuredAyis: ayiSource,
       notFound: !displayStore,
       loading: false,

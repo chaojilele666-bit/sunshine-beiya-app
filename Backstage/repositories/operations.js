@@ -36,12 +36,14 @@ async function overview(user) {
   const query = async (sql, values=args) => (await db.query(sql,values)).rows;
   const rows = await query(`SELECT d.id,CASE WHEN $2 OR d.assigned_operator_id=$3 THEN d.customer_name ELSE left(d.customer_name,1)||'**' END customer_name,d.service_type,d.created_at,d.status,
     d.assigned_operator_id owner,d.current_store_id store_id,
+    i.display_name AS preferred_teacher,i.branch AS source_branch,
     CASE WHEN $2 OR d.assigned_operator_id=$3 THEN d.next_follow_up_at END due,
 
     coalesce(b.name,'账号 '||u.id) owner_name,
     CASE WHEN $2 OR d.assigned_operator_id=$3 THEN d.phone ELSE '尾号 '||right(d.phone,4) END phone,
     ($2 OR d.assigned_operator_id=$3) editable
-    FROM demands d LEFT JOIN user_accounts u ON u.id=d.assigned_operator_id
+    FROM demands d LEFT JOIN teacher_intents i ON i.demand_id=d.id
+    LEFT JOIN user_accounts u ON u.id=d.assigned_operator_id
     LEFT JOIN backstage_accounts b ON u.related_profile_type='backstage_accounts' AND u.related_profile_id=b.id::text
     WHERE ($1::int[] IS NULL OR d.current_store_id=ANY($1))
       AND ($2 OR d.assigned_operator_id IS NULL OR d.assigned_operator_id=$3 OR $1::int[] IS NOT NULL) ORDER BY d.id DESC`);
@@ -171,6 +173,9 @@ async function change(user,action,p) {
       check(!closed.includes(d.status) && !(await one('SELECT 1 FROM ops_deals WHERE demand_id=$1',[d.id])),'该需求已结束或已签单',409);
     }
     if (['assign','claim'].includes(action)) {
+      const intent = await one('SELECT store_id FROM teacher_intents WHERE demand_id=$1',[d.id]);
+      check(!intent || boss(user),'意向老师咨询由总部统一派单');
+      if (intent && !owner) source = intent.store_id;
       if (action==='claim') check(!owner,'客户已被领取，请刷新',409);
       else check(leads(user));
       validate(action==='claim'||p.target===null||Number(p.target)>0,'请选择老师或店长');

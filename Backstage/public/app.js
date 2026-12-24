@@ -4972,7 +4972,7 @@ boot();
         document.body.classList.add('must-change-password');
         if (getRouteFromHash() !== 'change-password') setRoute('change-password');
       }
-      if (path.startsWith('operations') && payload?.error) throw new Error(payload.error);
+      if ((path.startsWith('operations') || path.startsWith('teachers')) && payload?.error) throw new Error(payload.error);
       const isAuthApi = path.startsWith('auth/');
       if (response.status === 409 && ['orders','ayis','demands'].includes(path.split('/')[0]) && payload?.error) {
         throw new Error(payload.error);

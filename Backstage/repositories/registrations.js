@@ -3,7 +3,8 @@ const db = require('../db');
 const published = ` FROM registration_profiles p
   JOIN registration_branches b USING(branch)
   JOIN stores s ON s.id=b.store_id
-  WHERE s.visible AND p.authorized AND p.reviewed`;
+  WHERE s.visible AND p.authorized AND p.reviewed AND
+    (p.kind='store' OR EXISTS(SELECT 1 FROM published_teachers t WHERE t.id=p.id))`;
 
 function safe(value) {
   const text = String(value || '').normalize('NFKC');
@@ -12,7 +13,7 @@ function safe(value) {
 
 async function catalog(stores, origin, client = db) {
   const {rows} = await client.query(`SELECT b.store_id,b.branch,p.id,p.kind,p.revision,p.details,
-    cardinality(p.photos) AS count ${published} ORDER BY p.id`);
+    cardinality(p.photos) AS count ${published} ORDER BY p.kind,p.id`);
   const pending = await client.query(`SELECT b.store_id FROM registration_branches b
     JOIN registration_profiles p USING(branch)
     WHERE p.kind='store' AND NOT (p.reviewed AND p.authorized)`);
@@ -34,7 +35,7 @@ async function catalog(stores, origin, client = db) {
         const display = safe(data.display);
         if (!display) continue;
         result.team ||= [];
-        result.team.push({display, position:safe(data.position), skills:safe(data.skills),
+        result.team.push({id:profile.id,display, position:safe(data.position), skills:safe(data.skills),
           years:safe(data.years), area:safe(data.area), intro:safe(data.intro), photo:photos[0]});
       }
     }
@@ -56,11 +57,11 @@ async function manage(user, method, id, body, client = db) {
   if (method==='GET') {
     const {rows} = await client.query(`SELECT p.id,p.kind,p.details,p.photos,p.reviewed,p.authorized,p.revision
       FROM registration_profiles p JOIN registration_branches b USING(branch)
-      WHERE b.store_id=$1 ORDER BY p.kind,p.id`,[id]);
+      WHERE b.store_id=$1 AND p.kind='store' ORDER BY p.id`,[id]);
     return [200,rows];
   }
   if (method!=='PUT') return [405,{}];
-  const {rows:[row]} = await client.query('SELECT details,kind FROM registration_profiles WHERE id=$1',[id]);
+  const {rows:[row]} = await client.query("SELECT details,kind FROM registration_profiles WHERE id=$1 AND kind='store'",[id]);
   if (!row) return [404,{}];
   const fields = row.kind==='store' ? ['district','address','phone','hours','area','skills','intro']
     : ['display','skills','area','years','intro'];
@@ -77,4 +78,12 @@ async function manage(user, method, id, body, client = db) {
   return updated.rowCount ? [200,updated.rows[0]] : [409,{error:'资料已更新，请重新打开'}];
 }
 
-module.exports = {catalog,photo,manage};
+async function servicePhone(value,client=db) {
+  const phone = String(value || '').normalize('NFKC').replace(/[\s()-]/g,'');
+  if (!/^\+?\d{7,15}$/.test(phone)) return '';
+  const conflict = await client.query('SELECT 1 FROM registration_profiles WHERE private_phone=$1',
+    [phone.replace(/^(?:\+86|0086|86)(?=1\d{10}$)/,'')]);
+  return conflict.rowCount ? '' : phone;
+}
+
+module.exports = {catalog,photo,manage,servicePhone};

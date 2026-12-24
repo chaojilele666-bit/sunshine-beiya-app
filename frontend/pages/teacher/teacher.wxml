@@ -1,0 +1,17 @@
+<view class="page">
+  <view wx:if="{{loading}}" class="card">正在读取名片…</view>
+  <view wx:elif="{{!person}}" class="card">名片暂不可用</view>
+  <view wx:else class="card profile">
+    <image src="{{photo}}" mode="aspectFill"/>
+    <view class="name">{{person.display}}</view>
+    <view class="role">{{person.position}} · {{branch}}</view>
+    <view wx:if="{{person.years}}"><text>从业年限</text>{{person.years}}</view>
+    <view wx:if="{{person.skills}}"><text>擅长业务</text>{{person.skills}}</view>
+    <view wx:if="{{person.area}}"><text>服务区域</text>{{person.area}}</view>
+    <view wx:if="{{person.intro}}"><text>个人介绍</text>{{person.intro}}</view>
+    <view class="actions">
+      <button bindtap="contact" data-action="call">拨打总部电话</button>
+      <button bindtap="contact" class="primary-button">向总部咨询</button>
+    </view>
+  </view>
+</view>
