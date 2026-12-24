@@ -14,23 +14,22 @@
       </swiper>
       <view class="pager">{{slide + 1}} / {{store.gallery.length}}</view>
     </view>
-    <view class="panel">
+    <view class="identity">
       <view class="name">{{store.name}}</view>
       <view class="copy">{{store.address || '地址待补充'}}</view>
-      <view class="hint" wx:if="{{preview}}">总部预览 · 仅供核对</view>
     </view>
     <view class="panel">
       <view class="heading">公司介绍</view>
       <view class="copy">{{companyIntro || '暂无公司介绍'}}</view>
     </view>
-    <view class="panel">
+    <view id="team" class="panel">
       <view class="heading">本店老师</view>
       <scroll-view wx:if="{{store.team.length}}" scroll-x class="rail">
         <navigator wx:for="{{store.team}}" wx:key="id" class="member" url="/pages/teacher/teacher?id={{item.id}}">
           <image wx:if="{{item.photo}}" mode="aspectFill" src="{{item.photo}}"/>
           <view wx:else class="blank">暂无照片</view>
           <view class="person">{{item.display}}</view>
-          <view class="role">{{item.position}}</view>
+          <view class="role">{{item.manager ? '店长' : item.position}}</view>
         </navigator>
       </scroll-view>
       <view wx:else class="muted">暂无可展示的老师</view>
@@ -38,14 +37,17 @@
     <view class="panel">
       <view class="heading">本店金牌阿姨</view>
       <view wx:if="{{!featuredAyis.length}}" class="muted">暂无金牌阿姨</view>
-      <view class="ayi" wx:for="{{featuredAyis}}" wx:key="id">
-        <view class="bio" bindtap="goAyiDetail" data-id="{{item.id}}">
-          <view class="person">{{item.name}} · {{item.serviceType}}</view>
-          <view class="role">查看详情 ›</view>
+      <scroll-view wx:else scroll-x class="rail">
+        <view class="ayi" wx:for="{{featuredAyis}}" wx:key="id">
+          <view class="bio" bindtap="goAyiDetail" data-id="{{item.id}}">
+            <view class="initial">{{item.avatarText}}</view>
+            <view class="person">{{item.name}} ›</view>
+            <view class="service">{{item.serviceType}}</view>
+          </view>
+          <button wx:if="{{item.recommendable !== false}}" bindtap="bookAyi" data-id="{{item.id}}">预约</button>
+          <text wx:else class="muted">暂不可约</text>
         </view>
-        <button wx:if="{{item.recommendable !== false}}" bindtap="bookAyi" data-id="{{item.id}}">预约</button>
-        <text wx:else class="muted">暂不可约</text>
-      </view>
+      </scroll-view>
     </view>
     <view class="panel">
       <view class="heading">服务范围</view>
@@ -58,7 +60,7 @@
     </view>
     <view class="dock">
       <button bindtap="navigateStore">导航</button>
-      <button class="contact" bindtap="callStore">咨询客服</button>
+      <button class="contact" bindtap="callStore">总部客服</button>
     </view>
   </block>
 </view>

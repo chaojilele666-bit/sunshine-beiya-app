@@ -921,7 +921,7 @@ async function handleApi(req, res) {
   if (resource === 'miniprogram' && req.method === 'GET' && parts.length === 2) {
     try {
       const catalog = expandMiniprogramImages(req, await backstageRepository.getMiniprogramData());
-      catalog.stores = await registrations.catalog(catalog.stores, getRequestOrigin(req));
+      catalog.stores = await registrations.catalog(catalog.stores, getRequestOrigin(req), db, teamPreview.enabled());
       catalog.companyProfile.customerServicePhone = await registrations.servicePhone(catalog.companyProfile.customerServicePhone);
       const gzipAccepted = String(req.headers['accept-encoding'] || '').split(',').some((entry) => {
         const [encoding, quality] = entry.trim().toLowerCase().split(';');

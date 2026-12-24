@@ -4,20 +4,9 @@ const DEFAULT_ALL_DISTRICT = '全市区';
 const DEFAULT_DISTRICTS = [DEFAULT_ALL_DISTRICT, '东城区', '朝阳区', '海淀区', '丰台区', '通州区', '西城区'];
 const DEFAULT_FILTER_CONFIG = {
   visible: true,
-  searchPlaceholder: '搜索门店/小区/大厅名称',
   districts: DEFAULT_DISTRICTS,
-  showCanStayFilter: true,
   emptyText: '没有符合条件的门店，换个条件试试'
 };
-const DEFAULT_ACTION_CONFIG = {
-  navigationButtonText: '导航',
-  phoneButtonText: '电话',
-  detailHint: '',
-  navigationUnavailableText: '当前门店暂未配置地图坐标。',
-  showNavigationButton: true,
-  showPhoneButton: true
-};
-
 function parseConfig(value) {
   if (!value || typeof value !== 'string') return {};
   try {
@@ -55,23 +44,8 @@ function buildFilterConfig(module) {
   const districts = uniqueList([DEFAULT_ALL_DISTRICT].concat(configuredDistricts.length ? configuredDistricts : DEFAULT_DISTRICTS.slice(1)));
   return Object.assign({}, DEFAULT_FILTER_CONFIG, {
     visible: module ? visible(module.visible) : DEFAULT_FILTER_CONFIG.visible,
-    searchPlaceholder: config.searchPlaceholder || config.placeholder || (module && module.title) || DEFAULT_FILTER_CONFIG.searchPlaceholder,
     districts,
-    showCanStayFilter: config.showCanStayFilter !== false && config.showStayFilter !== false,
     emptyText: config.emptyText || (module && module.description) || DEFAULT_FILTER_CONFIG.emptyText
-  });
-}
-
-function buildActionConfig(module) {
-  const config = module ? parseConfig(module.targetValue) : {};
-  return Object.assign({}, DEFAULT_ACTION_CONFIG, {
-    visible: module ? visible(module.visible) : true,
-    navigationButtonText: config.navigationButtonText || config.navText || (module && module.title) || DEFAULT_ACTION_CONFIG.navigationButtonText,
-    phoneButtonText: config.phoneButtonText || config.callText || (module && module.iconText) || DEFAULT_ACTION_CONFIG.phoneButtonText,
-    detailHint: config.detailHint || (module && module.description) || DEFAULT_ACTION_CONFIG.detailHint,
-    navigationUnavailableText: config.navigationUnavailableText || config.noLocationText || (module && module.targetValue && !Object.keys(config).length ? module.targetValue : '') || DEFAULT_ACTION_CONFIG.navigationUnavailableText,
-    showNavigationButton: config.showNavigationButton !== false && config.showNavButton !== false,
-    showPhoneButton: config.showPhoneButton !== false && config.showCallButton !== false
   });
 }
 
@@ -95,13 +69,9 @@ Page({
     query: '',
 
     storeFilterConfig: DEFAULT_FILTER_CONFIG,
-    storeActionConfig: DEFAULT_ACTION_CONFIG,
     districtNames: DEFAULT_DISTRICTS,
     districts: [],
     activeDistrict: DEFAULT_ALL_DISTRICT,
-    canStayOnly: false,
-    stayClass: '',
-    stayMark: '',
     stores: [],
     visibleStores: [],
     emptyText: ''
@@ -113,7 +83,12 @@ Page({
     if (wx.getLocation) this.locate();
   },
 
+  toggleDistricts() {
+    this.setData({menuOpen:!this.data.menuOpen});
+  },
+
   togglePreview() {
+    this.setData({menuOpen:false});
     if (this.data.preview) {
       preview.clear();
       return this.refreshStores();
@@ -125,7 +100,7 @@ Page({
         try {
           await preview.start(result.content);
           this.setData({preview:true,stores:[],visibleStores:[],emptyText:'正在加载总部预览…',
-            query:'',activeDistrict:DEFAULT_ALL_DISTRICT,canStayOnly:false,stayClass:'',stayMark:''});
+            query:'',activeDistrict:DEFAULT_ALL_DISTRICT});
           await this.refreshStores();
         } catch {
           wx.showToast({title:'请重新生成预览码',icon:'none'});
@@ -145,13 +120,7 @@ Page({
     const modules = app.globalData.serviceModules || [];
     const filterModule = modules.find((item) => item && item.moduleType === 'highlight'
       && item.targetType === 'stores_page_filter');
-    const actionModule = modules.find((item) => item && item.moduleType === 'highlight'
-      && item.targetType === 'stores_page_actions');
     const filterConfig = buildFilterConfig(filterModule);
-    const actionConfig = buildActionConfig(actionModule);
-    const currentDistrict = filterConfig.districts.includes(this.data.activeDistrict)
-      ? this.data.activeDistrict
-      : DEFAULT_ALL_DISTRICT;
     const request = this.latest = {};
     let nextStores = app.globalData.backendStores || [];
     if (preview.active()) {
@@ -159,35 +128,32 @@ Page({
       catch {
         if (request !== this.latest) return;
         preview.clear();
-        return this.setData({stores:[],visibleStores:[],emptyText:'预览加载失败，请重新进入总部预览'});
+        return this.setData({error:true,loaded:true,stores:[],visibleStores:[],emptyText:'预览加载失败，请重新进入总部预览'});
       }
     }
     const reviewing = preview.active();
     const resolve = reviewing ? preview.photo : app.resolveImageForDisplay.bind(app);
-    console.info(`[stores-page] backendReady=${app.globalData.backendReady} source=${app.globalData.backendSource || 'unknown'} count=${nextStores.length}`);
-    const visibleStoreSource = sortStores(nextStores.filter((store) => store && store.visible !== false));
-    const storesWithImages = await Promise.all(visibleStoreSource.map(async (store) => {
-      try {
-        const displayImage = await resolve(store.image, { storeId: store.id });
-        console.info(`[store-image] storeId=${store.id} source=${store.imageType || 'unknown'} urlLength=${store.imageLength || 0} status=${displayImage ? 'display-ready' : 'placeholder'}`);
-        return Object.assign({}, store, {
-          displayImage,
-          imageLoadFailed: false
-        });
-      } catch (error) {
-        console.warn(`[store-image] storeId=${store.id} status=resolve-failed error=${error && error.message ? error.message : 'unknown'}`);
-        return Object.assign({}, store, {
-          displayImage: '',
-          imageLoadFailed: true
-        });
-      }
+    const visibleStoreSource = sortStores(nextStores.filter(store => store && store.visible !== false));
+    filterConfig.districts = uniqueList([...filterConfig.districts,...visibleStoreSource.map(store=>store.district)]);
+    const currentDistrict = filterConfig.districts.includes(this.data.activeDistrict)
+      ? this.data.activeDistrict : DEFAULT_ALL_DISTRICT;
+    const storesWithImages = await Promise.all(visibleStoreSource.map(async store => {
+      const photo = async src => {
+        if (!src) return '';
+        try { return await resolve(src,{storeId:store.id}); } catch { return ''; }
+      };
+      const team = (store.team || []).slice().sort((a,b)=>Number(!!b.manager)-Number(!!a.manager));
+      const manager = team.find(person=>person.manager);
+      const avatars = await Promise.all(team.slice(0,4).map(async person=>({
+        id:person.id,src:await photo(person.photo)
+      })));
+      return {...store,team,avatars,managerName:manager?.display || '',displayImage:await photo(store.image)};
     }));
     if (request !== this.latest || reviewing!==preview.active()) return;
     this.setData({
       preview:reviewing,
       city: (app.globalData.companyProfile || {}).defaultCity || DEFAULT_CITY,
       storeFilterConfig: filterConfig,
-      storeActionConfig: actionConfig,
       districtNames: filterConfig.districts,
       activeDistrict: currentDistrict,
       stores: storesWithImages
@@ -205,20 +171,12 @@ Page({
 
   chooseDistrict(event) {
     this.setData({
+      menuOpen:false,
       activeDistrict: event.currentTarget.dataset.district
     }, () => {
       this.refreshDistricts();
       this.applyFilters();
     });
-  },
-
-  toggleStay() {
-    const canStayOnly = !this.data.canStayOnly;
-    this.setData({
-      canStayOnly,
-      stayClass: canStayOnly ? 'checked' : '',
-      stayMark: canStayOnly ? '✓' : ''
-    }, this.applyFilters);
   },
 
   refreshDistricts() {
@@ -253,11 +211,9 @@ Page({
   applyFilters() {
     const keyword = this.data.query.trim();
     const district = this.data.activeDistrict;
-    const stores = this.data.stores.filter((store) => {
-      const matchDistrict = district === DEFAULT_ALL_DISTRICT || store.district === district;
-      const matchStay = !this.data.canStayOnly || store.canStay;
-      return matchDistrict && matchStay;
-    }).map(store=>{
+    const stores = this.data.stores.filter(store =>
+      district === DEFAULT_ALL_DISTRICT || store.district === district
+    ).map(store=>{
       const distance = this.distance(store);
       return {...store,distance,distanceText:distance===null?'':distance.toFixed(1)+' km'};
     }).sort((a,b)=>(a.distance ?? Infinity)-(b.distance ?? Infinity));
@@ -265,6 +221,8 @@ Page({
       ...(store.team || []).map(person => [person.display,person.area,person.skills,person.position].join(' '))
     ].join(' ').includes(keyword));
     this.setData({
+      loaded:true,
+      error:!this.data.preview && !!getApp().globalData.backendError,
       visibleStores: this.data.storeFilterConfig.visible === false ? [] : list,
       emptyText: (!this.data.preview && getApp().globalData.backendError) || (this.data.storeFilterConfig.visible === false
         ? this.data.storeFilterConfig.emptyText
@@ -272,51 +230,8 @@ Page({
     });
   },
 
-  callStore() {
-    require('../../utils/store-contact')();
-  },
-
   showStore(event) {
-    const id = event.currentTarget.dataset.id;
-    if (!id) return;
-    wx.navigateTo({
-      url: `/pages/store-detail/store-detail?id=${id}`
-    });
-  },
-
-  navigateStore(event) {
-    const latitude = Number(event.currentTarget.dataset.latitude);
-    const longitude = Number(event.currentTarget.dataset.longitude);
-    const name = event.currentTarget.dataset.name;
-    const address = event.currentTarget.dataset.address;
-
-    if (Number.isFinite(latitude) && Number.isFinite(longitude) && latitude && longitude) {
-      wx.openLocation({
-        latitude,
-        longitude,
-        name,
-        address
-      });
-      return;
-    }
-
-    wx.showModal({
-      title: '门店导航',
-      content: `${this.data.storeActionConfig.navigationUnavailableText}\n\n门店：${name}\n地址：${address}`,
-      showCancel: false,
-      confirmText: '知道了'
-    });
-  },
-
-  handleStoreImageError(event) {
-    const id = event.currentTarget.dataset.id;
-    const type = event.currentTarget.dataset.imageType || 'unknown';
-    const length = event.currentTarget.dataset.imageLength || 0;
-    console.warn(`[stores-page] image load failed storeId=${id} imageType=${type} imageLength=${length}`, event.detail || {});
-
-    const storesList = this.data.stores.map((store) => (
-      String(store.id) === String(id) ? Object.assign({}, store, { imageLoadFailed: true }) : store
-    ));
-    this.setData({ stores: storesList }, this.applyFilters);
+    const {id,team} = event.currentTarget.dataset;
+    if (id) wx.navigateTo({url:'/pages/store-detail/store-detail?id='+id+(team?'&section=team':'')});
   }
 });

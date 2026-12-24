@@ -7,14 +7,18 @@
 .copy { color:#475f55; line-height:1.75; white-space:pre-line; word-break:break-all; }
 .heading { border-left:7rpx solid #159369; padding-left:14rpx; font-size:31rpx; font-weight:700; margin-bottom:22rpx; }
 .hint,.role { color:#167655; font-size:25rpx; margin-top:8rpx; }
-.rail { white-space:nowrap; }
+.rail { width:100%; white-space:nowrap; }
 .member { display:inline-block; vertical-align:top; width:182rpx; margin-right:16rpx; text-align:center; background:#f3f9f6; border-radius:20rpx; padding:18rpx 6rpx; white-space:normal; }
 .member image,.blank { width:124rpx; height:124rpx; border-radius:50%; margin:0 auto 12rpx; }
 .blank { line-height:124rpx; font-size:23rpx; color:#657a71; }
 .person { font-weight:600; }
-.ayi,.dock { display:flex; align-items:center; gap:20rpx; }
-.ayi { padding:16rpx 0; border-top:1rpx solid #edf3ef; }
-.bio,.dock button { flex:1; }
+.identity { padding:28rpx 12rpx 6rpx; }
+.ayi { display:inline-block; vertical-align:top; width:212rpx; margin-right:16rpx; padding:18rpx; border-radius:20rpx; background:#f9f7f0; text-align:center; }
+.initial { background:#f4e8c7; color:#805c12; font-size:36rpx; font-weight:600; width:84rpx; line-height:84rpx; border-radius:50%; margin:0 auto 14rpx; }
+.service { color:#726344; overflow:hidden; text-overflow:ellipsis; font-size:23rpx; margin:8rpx 0 16rpx; }
+.branch .ayi button { background:white; font-size:25rpx; line-height:60rpx; }
+.dock { display:flex; align-items:center; gap:20rpx; }
+.dock button { flex:1; }
 .branch button { color:#14674f; background:#e2f4eb; border-radius:48rpx; font-size:28rpx; margin:0; }
 .dock { position:fixed; z-index:5; bottom:0; left:0; right:0; background:white; box-shadow:0 -6rpx 30rpx rgba(10,60,35,.06); padding:18rpx 28rpx calc(18rpx + env(safe-area-inset-bottom)); }
 .dock button { line-height:88rpx; }

@@ -1,96 +1,40 @@
-<view class="page stores-page">
-  <view wx:if="{{canPreview}}" class="preview-bar" bindtap="togglePreview">
-    {{preview?'总部预览 · 含待审核资料 · 点击退出':'公开列表 · 点击输入总部预览码'}}
+<view class="page directory">
+  <view class="toolbar">
+    <view bindtap="locate" class="location">⌖ {{city}}</view>
+    <view class="search"><text>⌕</text><input placeholder="搜索门店、地址、老师" value="{{query}}" bindinput="updateQuery" /></view>
+    <view class="region" bindtap="toggleDistricts">{{activeDistrict==='全市区'?'区域':activeDistrict}} {{menuOpen?'▴':'▾'}}</view>
   </view>
-  <view wx:if="{{storeFilterConfig.visible !== false}}">
-    <view class="search-row">
-      <view class="city" bindtap="locate">⌖ {{city}}</view>
-      <view class="search-box">
-        <text class="search-icon">⌕</text>
-        <input placeholder="搜索门店、地址、老师或业务" value="{{query}}" bindinput="updateQuery" />
-      </view>
+  <block wx:if="{{menuOpen}}">
+    <view class="shade" bindtap="toggleDistricts"></view>
+    <view class="menu">
+      <scroll-view scroll-y class="options">
+        <view wx:for="{{districts}}" wx:key="name" class="option {{item.activeClass}}" data-district="{{item.name}}" bindtap="chooseDistrict">{{item.name}}</view>
+      </scroll-view>
+      <view wx:if="{{canPreview}}" class="option access" bindtap="togglePreview">{{preview?'退出总部预览':'总部预览'}}</view>
     </view>
-
-    <view class="filter-panel">
-      <view class="district-row">
-        <view
-          wx:for="{{districts}}"
-          wx:key="name"
-          class="district {{item.activeClass}}"
-          bindtap="chooseDistrict"
-          data-district="{{item.name}}"
-        >
-          {{item.name}}
-        </view>
-      </view>
-      <view wx:if="{{storeFilterConfig.showCanStayFilter}}" class="stay-check {{stayClass}}" bindtap="toggleStay">
-        <view class="box">{{stayMark}}</view>
-        <text>可住宿</text>
-      </view>
-    </view>
+  </block>
+  <view wx:if="{{!visibleStores.length}}" class="empty">
+    <view>{{!loaded?'正在加载门店…':(!stores.length && !preview && !query && !error?'暂无已公开的门店':emptyText)}}</view>
+    <view wx:if="{{canPreview && loaded && !preview && !stores.length}}" class="access" bindtap="togglePreview">进入总部预览 ›</view>
   </view>
-
-  <view wx:if="{{emptyText}}" class="empty card">
-    <view class="empty-icon">⌕</view>
-    <view class="empty-text">{{emptyText}}</view>
-  </view>
-
-  <view
-    wx:for="{{visibleStores}}"
-    wx:key="id"
-    class="store-card card"
-    bindtap="showStore"
-    data-id="{{item.id}}"
-  >
-    <view class="store-header">
-      <image
-        wx:if="{{item.displayImage && !item.imageLoadFailed}}"
-        class="store-image store-image-photo"
-        src="{{item.displayImage}}"
-        mode="aspectFill"
-        binderror="handleStoreImageError"
-        data-id="{{item.id}}"
-        data-image-type="{{item.imageType}}"
-        data-image-length="{{item.imageLength}}"
-      />
-      <view wx:else class="store-image store-image-placeholder" style="background: {{item.color}};">阳光</view>
-      <view class="store-title">
-        <view class="store-name">{{item.name}}</view>
-        <view class="store-district">{{item.district}} {{item.distanceText}}</view>
-      </view>
-      <view wx:if="{{item.canStay}}" class="stay-tag">可住宿</view>
-    </view>
-
-    <view class="store-main">
-      <view class="store-line">
-        <text class="line-label">地址</text>
-        <text class="line-text">{{item.address}}</text>
-      </view>
-      <view class="store-line">
-        <text class="line-label">覆盖</text>
-        <text class="line-text">{{item.area}}</text>
-      </view>
-      <view wx:if="{{storeActionConfig.detailHint}}" class="store-hint">{{storeActionConfig.detailHint}}</view>
-      <view class="tag-row">
-        <text wx:for="{{item.tags}}" wx:key="*this" class="store-tag">{{item}}</text>
+  <view class="branch" wx:for="{{visibleStores}}" wx:key="id" bindtap="showStore" data-id="{{item.id}}">
+    <view class="identity">
+      <image wx:if="{{item.displayImage}}" class="cover" src="{{item.displayImage}}" mode="aspectFill"/>
+      <view class="cover none" wx:else>暂无门店照片</view>
+      <view class="info">
+        <view class="line"><text class="name">{{item.name}}</text><text class="distance">{{item.distanceText}}</text></view>
+        <view class="address">{{item.address || '地址待补充'}}</view>
+        <view class="leader" wx:if="{{item.managerName}}">店长 · {{item.managerName}}</view>
       </view>
     </view>
-    <view wx:if="{{!preview && (storeActionConfig.showNavigationButton || storeActionConfig.showPhoneButton)}}" class="store-actions">
-      <button
-        wx:if="{{storeActionConfig.showNavigationButton}}"
-        class="nav-button"
-        catchtap="navigateStore"
-        data-id="{{item.id}}"
-        data-name="{{item.name}}"
-        data-address="{{item.address}}"
-        data-latitude="{{item.latitude}}"
-        data-longitude="{{item.longitude}}"
-      >{{storeActionConfig.navigationButtonText}}</button>
-      <button
-        wx:if="{{storeActionConfig.showPhoneButton}}"
-        class="call-button"
-        catchtap="callStore"
-      >咨询客服</button>
+    <view class="team" catchtap="showStore" data-id="{{item.id}}" data-team="true">
+      <view class="faces">
+        <block wx:for="{{item.avatars}}" wx:for-item="face" wx:key="id">
+          <image wx:if="{{face.src}}" src="{{face.src}}" mode="aspectFill"/>
+        </block>
+        <text>{{item.team.length}} 位老师</text>
+      </view>
+      <view class="open">查看团队 ›</view>
     </view>
   </view>
 </view>

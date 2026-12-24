@@ -11,7 +11,12 @@ function safe(value) {
   return /1[3-9]\d{9}/.test(text.replace(/\D/g,'')) ? '' : text;
 }
 
-async function catalog(stores, origin, client = db) {
+async function catalog(stores, origin, client = db, registeredOnly = false) {
+  if (registeredOnly) {
+    const branches = await client.query('SELECT store_id FROM registration_branches');
+    const ids = new Set(branches.rows.map(row => row.store_id));
+    stores = stores.filter(store => ids.has(Number(store.id)));
+  }
   const {rows} = await client.query(`SELECT b.store_id,b.branch,p.id,p.kind,p.revision,p.details,
     cardinality(p.photos) AS count ${published} ORDER BY p.kind,p.id`);
   const pending = await client.query(`SELECT b.store_id FROM registration_branches b

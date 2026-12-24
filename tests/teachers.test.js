@@ -86,3 +86,24 @@ test('store gallery zoom, manager priority, featured booking and HQ phone', asyn
   assert.deepEqual(calls,[{urls:['a','b'],current:'b'},'/pages/ayi-detail/ayi-detail?id=5',
     '/pages/booking/booking?id=5','01012345678']);
 });
+
+test('directory groups real avatars with the manager first and links to the selected team', async t=>{
+  const store={id:4,name:'A',district:'东城区',image:'cover',team:[
+    {id:1,display:'T',photo:'portrait'},{id:2,manager:true,display:'M',photo:'manager'}
+  ]};
+  const app={globalData:{backendStores:[store,{id:5,district:'朝阳区'}]},
+    resolveImageForDisplay:async src=>'resolved-'+src};
+  let url;
+  const page=loadPage('stores',t,app,{navigateTo:o=>{url=o.url;}});
+  await page.refreshStores();
+  page.toggleDistricts();
+  page.chooseDistrict({currentTarget:{dataset:{district:'东城区'}}});
+  assert.equal(page.data.menuOpen,false);
+  assert.equal(page.data.visibleStores.length,1);
+  const [card]=page.data.visibleStores;
+  assert.equal(card.managerName,'M');
+  assert.equal(card.displayImage,'resolved-cover');
+  assert.deepEqual(card.avatars.map(a=>a.src),['resolved-manager','resolved-portrait']);
+  page.showStore({currentTarget:{dataset:{id:card.id,team:true}}});
+  assert.equal(url,'/pages/store-detail/store-detail?id=4&section=team');
+});

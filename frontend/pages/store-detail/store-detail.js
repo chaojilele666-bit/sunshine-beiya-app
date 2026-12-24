@@ -15,6 +15,7 @@ Page({
   },
 
   onLoad(options) {
+    this.jumpToTeam = options.section === 'team';
     this.setData({ storeId: normalizeId(options.id) });
   },
 
@@ -66,6 +67,11 @@ Page({
       notFound: !displayStore,
       loading: false,
       backendError: app.globalData.backendError || ''
+    }, () => {
+      if (this.jumpToTeam && displayStore) {
+        this.jumpToTeam = false;
+        wx.pageScrollTo({selector:'#team',duration:240});
+      }
     });
   },
 
