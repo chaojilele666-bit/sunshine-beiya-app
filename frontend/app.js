@@ -42,7 +42,8 @@ function imageExtensionFromUrl(url) {
 function imageSourceType(url) {
   const value = String(url || '');
   if (!value) return 'empty';
-  if (network.local && value.startsWith(`${network.origin}/uploads/`)) return 'http-local';
+  if (network.local && (value.startsWith(`${network.origin}/uploads/`) ||
+      value.startsWith(`${network.origin}/api/registration-photo/`))) return 'http-local';
   if (value.indexOf('https://') === 0) return 'https';
   if (value.indexOf('wxfile://') === 0 || value.indexOf('file://') === 0 || value.indexOf('http://tmp/') === 0 || value.charAt(0) === '/') return 'local-file';
   return 'other';
@@ -171,7 +172,7 @@ function resolveImageForDisplay(value, options) {
           return;
         }
 
-        const extension = imageExtensionFromUrl(imageUrl);
+        const extension = res.header?.['Content-Type'] === 'image/jpeg' ? 'jpg' : imageExtensionFromUrl(imageUrl);
         const filePath = `${wx.env.USER_DATA_PATH}/store-image-${hashString(imageUrl)}.${extension}`;
         wx.getFileSystemManager().writeFile({
           filePath,

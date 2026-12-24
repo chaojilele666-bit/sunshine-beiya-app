@@ -3740,6 +3740,57 @@ function isSignedOrder(record) {
   return currentResource === 'orders' && ['已签单','已签约','已签合同'].includes(record?.contractStatus);
 }
 
+async function showRegistrations(storeId, panel) {
+  try {
+    const rows = await api('registrations/' + storeId);
+    if (!panel.isConnected) return;
+    panel.textContent = rows.length ? '线上登记 · 单独保存' : '暂无线上登记';
+    const labels = {display:'对外称呼', skills:'擅长业务', area:'服务范围', years:'从业年限',
+      intro:'介绍', district:'区域', address:'地址', phone:'服务电话', hours:'营业时间'};
+    for (const row of rows) {
+      const entry = document.createElement('details');
+      const data = row.details;
+      const title = row.kind === 'store' ? data.branch : data.name + ' · ' + data.position;
+      const keys = row.kind === 'store' ? ['district','address','phone','hours','area','skills','intro']
+        : ['display','skills','area','years','intro'];
+      entry.innerHTML = `<summary>${escapeHtml(title)}</summary>
+        ${row.photos.map(src => `<img width="110" alt="登记照片" src="${escapeHtml(src)}">`).join('')}
+        ${keys.map(key => `<label>${labels[key]}<textarea data-field="${key}">${escapeHtml(data[key])}</textarea></label>`).join('')}
+        <label><input type="checkbox" class="reviewed" ${row.reviewed?'checked':''}>审核通过</label>
+        <label><input type="checkbox" class="authorized" ${row.authorized?'checked':''}>已获公开授权</label>
+        <button type="button">保存本条登记</button><span role="status"></span>`;
+      const button = entry.querySelector('button');
+      const status = entry.querySelector('span');
+      entry.oninput = event => {
+        if (event.target.dataset.field) {
+          entry.querySelector('.reviewed').checked = false;
+          entry.querySelector('.authorized').checked = false;
+        }
+      };
+      button.onclick = async () => {
+        button.disabled = true;
+        const details = {};
+        entry.querySelectorAll('textarea').forEach(input => { details[input.dataset.field] = input.value; });
+        try {
+          const result = await api('registrations/' + row.id, {method:'PUT',body:JSON.stringify({
+            details, revision:row.revision, reviewed:entry.querySelector('.reviewed').checked,
+            authorized:entry.querySelector('.authorized').checked
+          })});
+          row.revision = result.revision;
+          status.textContent = '已保存';
+        } catch {
+          status.textContent = '保存失败，请重新打开并核对资料';
+        } finally {
+          button.disabled = false;
+        }
+      };
+      panel.appendChild(entry);
+    }
+  } catch {
+    panel.textContent = '登记资料读取失败';
+  }
+}
+
 function renderForm(record = null) {
   delete form.dataset.dispatchRequestKey;
   delete form.dataset.mode;
@@ -3858,6 +3909,11 @@ function renderForm(record = null) {
       <button type="button" class="secondary" id="clearBtn">关闭</button>
     </div>
   `;
+  if (currentResource === 'stores' && record?.id && currentUser?.role === 'boss') {
+    const panel = document.createElement('section');
+    form.appendChild(panel);
+    showRegistrations(record.id, panel);
+  }
 }
 
 document.querySelector('.tabs').addEventListener('click', (event) => {

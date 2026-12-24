@@ -25,6 +25,8 @@ function getNetworkConfig(api) {
 function imageUrl(value, config) {
   if (typeof value !== 'string') return '';
   const src = value.trim();
+  const photo = src.match(/^(?:https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?)?(\/api\/registration-photo\/\d+\/\d+\/\d+)$/);
+  if (photo) return config.origin + photo[1];
   const path = src.replace(/^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?=\/uploads\/)/i, '');
   if (path.startsWith('/uploads/')) return config.origin + path;
   if (src.startsWith('/assets/') || /^https:\/\//i.test(src)) return src;

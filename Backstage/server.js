@@ -5,6 +5,7 @@ const { gzip } = require('zlib');
 const { promisify } = require('util');
 const gzipAsync = promisify(gzip);
 const db = require('./db');
+const registrations = require('./repositories/registrations');
 const accessControl = require('./accessControl');
 const authRepository = require('./repositories/authRepository');
 const backstageRepository = require('./repositories/backstageRepository');
@@ -879,10 +880,17 @@ async function handleApi(req, res) {
   const parts = req.url.split('?')[0].split('/').filter(Boolean);
   const resource = parts[1];
   const id = parts[2] ? Number(parts[2]) : null;
+  if (resource === 'registration-photo' && req.method === 'GET') {
+    const ids = parts.slice(2);
+    if (ids.length !== 3 || !ids.every(value => /^[1-9]\d{0,8}$/.test(value))) return send(res,404,{});
+    const image = await registrations.photo(ids);
+    return image ? send(res,200,image.bytes,image.type) : send(res,404,{});
+  }
   const allowed = ['accounts', 'ayis', 'demands', 'appointments', 'applications', 'orders', 'stores', 'serviceModules', 'banners', 'orderDispatches', 'companyProfile'];
   if (resource === 'miniprogram' && req.method === 'GET' && parts.length === 2) {
     try {
       const catalog = expandMiniprogramImages(req, await backstageRepository.getMiniprogramData());
+      catalog.stores = await registrations.catalog(catalog.stores, getRequestOrigin(req));
       const gzipAccepted = String(req.headers['accept-encoding'] || '').split(',').some((entry) => {
         const [encoding, quality] = entry.trim().toLowerCase().split(';');
         return encoding.trim() === 'gzip' && (!quality || !/^\s*q\s*=\s*0(?:\.0*)?\s*$/.test(quality));
@@ -914,6 +922,13 @@ async function handleApi(req, res) {
       error: 'Password change required'
     });
     return;
+  }
+
+  if (resource === 'registrations') {
+    if (!Number.isSafeInteger(id)) return send(res,400,{});
+    const body = req.method === 'PUT' ? await readBody(req,65536) : null;
+    const [status,data] = await registrations.manage(currentUser,req.method,id,body);
+    return send(res,status,data);
   }
 
   if (resource === 'operations') {

@@ -87,6 +87,10 @@ Page({
     const displayImage = store ? await app.resolveImageForDisplay(store.image, { storeId: store.id }) : '';
     const managerDisplayImage = store ? await app.resolveImageForDisplay(store.managerImage, { storeId: store.id }) : '';
     const displayStore = store ? Object.assign({}, store, {
+      gallery: await Promise.all((store.gallery || []).map(src => app.resolveImageForDisplay(src, {storeId:store.id}))),
+      team: await Promise.all((store.team || []).map(async member => ({
+        ...member, photo:await app.resolveImageForDisplay(member.photo, {storeId:store.id})
+      }))),
       displayImage,
       managerDisplayImage,
       imageLoadFailed: !displayImage && Boolean(store.image),
