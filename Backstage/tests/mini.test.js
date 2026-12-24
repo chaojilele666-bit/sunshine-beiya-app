@@ -112,6 +112,8 @@ test('local PostgreSQL and HTTP mini program acceptance', {
   await t.test('profile binds by account, edits stay pending and cannot change review fields', async () => {
     ayi = await api(post + 'ayi-profile', 200, worker, { ...profile, status: '已认证', featured: true });
     assert.equal(ayi.status, '待审核');
+    const pending = await api(post + 'applications', 409, worker, { demandId: 1 });
+    assert.match(pending.error, /审核通过/);
     const saved = await api(post + 'ayi-profile', 200, worker, { ...profile, experience: '4' });
     assert.equal(saved.id, ayi.id);
     assert.equal(saved.experience, 4);
@@ -231,6 +233,23 @@ test('local PostgreSQL and HTTP mini program acceptance', {
     assert.equal(again.user.id, first.user.id);
     assert.ok(!JSON.stringify(first).includes(openid));
     assert.equal((await api(post + 'me', 200, second)).applications.length, 0);
+    const submitted = await api(post+'ayi-profile',200,second,{...profile,phone:'13900000202'});
+    assert.equal(submitted.status,'待审核');
+    const vacancy = await api(post+'demands',201,first,{...job,requestKey:randomUUID()});
+    const application = {demandId:vacancy.demandId};
+    await api(post+'applications',409,second,application);
+    const review = await fetch(base+'ayis/'+submitted.id,{
+      method:'PUT',headers:{authorization:'Bearer '+boss.token,'content-type':'application/json'},
+      body:JSON.stringify({status:'已认证'})
+    });
+    assert.equal(review.status,200);
+    const receipt = await api(post+'applications',201,second,application);
+    assert.ok(receipt.id);
+    const {rows:messages} = await db.query(
+      'SELECT message_type FROM notifications WHERE recipient_user_id=$1',[second.user.id]);
+    for (const kind of ['review_result','application_submitted']) {
+      assert(messages.some(message=>message.message_type===kind),kind);
+    }
     process.env.WECHAT_MINIPROGRAM_APPID = '';
     process.env.WECHAT_MINIPROGRAM_SECRET = '';
   });

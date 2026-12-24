@@ -262,5 +262,6 @@
   font-size: 30rpx;
 }
 .finder { display:flex; gap:12rpx; margin:12rpx 0 22rpx; }
-.finder button { flex:1; padding:0; border-radius:32rpx; font-size:26rpx; background:#e5f4ec; color:#175d48; }
+.finder button { flex:1; padding:0; line-height:76rpx; min-height:76rpx; border-radius:38rpx; font-size:26rpx; background:#e5f4ec; color:#175d48; }
 .finder .selected { color:white; background:#167656; }
+.preview-bar {text-align:center;background:#e8f5ec;color:#14654f;padding:16rpx;font-size:24rpx;border-radius:18rpx;margin-bottom:16rpx}

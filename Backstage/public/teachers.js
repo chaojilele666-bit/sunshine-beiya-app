@@ -14,6 +14,21 @@ async function renderTeachers(list, active) {
   root.innerHTML = `<header><strong>老师管理 · ${data.rows.length} 人</strong>
     ${data.staff ? '' : '<button class="solid" type="button">新增老师</button>'}</header>`;
   list.replaceChildren(root);
+  if (data.canPreview) {
+    const button = document.createElement('button');
+    const message = document.createElement('p');
+    button.textContent = '生成小程序预览码';
+    root.querySelector('header').append(button,message);
+    button.onclick = async () => {
+      try {
+        const {code} = await api('team-preview/issue',{method:'POST'});
+        message.textContent = code + ' · 2 分钟内在开发者工具「门店 → 总部预览」输入，仅限一次';
+        setTimeout(()=>{ if (message.textContent.startsWith(code)) message.textContent=''; },120000);
+      } catch {
+        message.textContent = '请重新登录总部账号';
+      }
+    };
+  }
   const labels = {name:'姓名',display:'对外称呼',position:'岗位',years:'从业年限',skills:'擅长业务',area:'服务区域',intro:'个人介绍'};
   const option = (key,text,current) => `<option value="${h(key)}" ${key===current?'selected':''}>${h(text)}</option>`;
   function editor(row) {
@@ -40,6 +55,8 @@ async function renderTeachers(list, active) {
         ${row.id?'':'<label>内部核对手机号<input type="tel" required name="phone"></label>'}
         <label>职业照片<input type="file" name="photo" accept="image/png,image/jpeg"></label>
         ${data.boss ? `<label>关联员工账号<select name="accountId"><option value="">未关联</option>
+          ${row.account_id && !data.accounts.some(a=>a.id===row.account_id)
+            ? option(row.account_id,'已关联 · 暂未启用 #'+row.account_id,row.account_id) : ''}
           ${data.accounts.map(a=>option(a.id,a.name+' · #'+a.id,row.account_id)).join('')}</select></label>` : ''}
       </div><div class="teacher-actions">
         <button type="submit" class="solid">保存并送审</button>

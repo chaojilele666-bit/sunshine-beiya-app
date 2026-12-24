@@ -1,4 +1,5 @@
 <view class="page store-detail-page">
+  <view wx:if="{{preview}}" class="muted">总部预览 · 仅供核对</view>
   <view wx:if="{{loading && !store}}" class="empty card">
     <view class="empty-title">正在加载门店信息</view>
     <view class="muted">请稍候...</view>
@@ -148,7 +149,7 @@
         <text class="info-label">营业</text>
         <text class="info-value">{{store.businessHours}}</text>
       </view>
-      <view class="action-row">
+      <view wx:if="{{!preview}}" class="action-row">
         <button class="nav-button" bindtap="navigateStore">导航</button>
         <button class="call-button" bindtap="callStore">拨打电话</button>
       </view>

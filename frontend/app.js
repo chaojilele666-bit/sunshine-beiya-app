@@ -10,6 +10,7 @@ const MINIPROGRAM_GUEST_KEY = scope + 'miniprogramGuestMode';
 const LOGIN_REDIRECT_KEY = scope + 'miniprogramLoginRedirect';
 const ROLE_KEY = scope + 'role';
 const imageDisplayCache = {};
+const imageRequests = new Map();
 const DEFAULT_COMPANY_PROFILE = {
   companyName: '',
   shortName: '',
@@ -158,21 +159,24 @@ function resolveImageForDisplay(value, options) {
   if (sourceType === 'https' || sourceType === 'local-file') return Promise.resolve(imageUrl);
   if (sourceType !== 'http-local') return Promise.resolve(imageUrl);
   if (imageDisplayCache[imageUrl]) return Promise.resolve(imageDisplayCache[imageUrl]);
+  if (imageRequests.has(imageUrl)) return imageRequests.get(imageUrl);
 
-  return new Promise((resolve) => {
+  const request = new Promise((resolve) => {
     wx.request({
       url: imageUrl,
       method: 'GET',
       timeout: 12000,
       responseType: 'arraybuffer',
       success: (res) => {
-        if (res.statusCode < 200 || res.statusCode >= 300 || !res.data) {
+        const type = res.header?.['Content-Type'] || res.header?.['content-type'] || '';
+        if (res.statusCode < 200 || res.statusCode >= 300 || !res.data?.byteLength ||
+            (type && !type.startsWith('image/'))) {
           console.warn(`[store-image] storeId=${storeId} source=${sourceType} urlLength=${urlLength} status=request-failed statusCode=${res.statusCode}`);
           resolve('');
           return;
         }
 
-        const extension = res.header?.['Content-Type'] === 'image/jpeg' ? 'jpg' : imageExtensionFromUrl(imageUrl);
+        const extension = type.startsWith('image/jpeg') ? 'jpg' : imageExtensionFromUrl(imageUrl);
         const filePath = `${wx.env.USER_DATA_PATH}/store-image-${hashString(imageUrl)}.${extension}`;
         wx.getFileSystemManager().writeFile({
           filePath,
@@ -193,7 +197,9 @@ function resolveImageForDisplay(value, options) {
         resolve('');
       }
     });
-  });
+  }).finally(() => imageRequests.delete(imageUrl));
+  imageRequests.set(imageUrl, request);
+  return request;
 }
 
 function normalizeServiceModules(modules) {
@@ -710,7 +716,7 @@ App({
     return request;
   },
 
-  loadBackendData(options) {
+  loadBackendData(options = {force:true}) {
     return Promise.all([this.loadCatalog(options), this.loadMyRecords()]).then(([data]) => data);
   },
 

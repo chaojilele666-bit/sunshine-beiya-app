@@ -1,3 +1,4 @@
+const preview = require('../../utils/team-preview');
 function normalizeId(value) {
   return String(value || '');
 }
@@ -82,14 +83,23 @@ Page({
 
     await app.loadBackendData({force:true});
 
-    const storeList = app.globalData.backendStores || [];
+    const reviewing = preview.active();
+    const resolve = reviewing ? preview.photo : app.resolveImageForDisplay.bind(app);
+    let storeList = app.globalData.backendStores || [];
+    if (reviewing) {
+      try { storeList = await preview.stores(); }
+      catch {
+        preview.clear();
+        return this.setData({loading:false,notFound:true,store:null});
+      }
+    }
     const store = normalizeStore(storeList.find((item) => normalizeId(item.id) === id));
-    const displayImage = store ? await app.resolveImageForDisplay(store.image, { storeId: store.id }) : '';
-    const managerDisplayImage = store ? await app.resolveImageForDisplay(store.managerImage, { storeId: store.id }) : '';
+    const displayImage = store ? await resolve(store.image, { storeId: store.id }) : '';
+    const managerDisplayImage = store ? await resolve(store.managerImage, { storeId: store.id }) : '';
     const displayStore = store ? Object.assign({}, store, {
-      gallery: await Promise.all((store.gallery || []).map(src => app.resolveImageForDisplay(src, {storeId:store.id}))),
+      gallery: await Promise.all((store.gallery || []).map(src => resolve(src, {storeId:store.id}))),
       team: await Promise.all((store.team || []).map(async member => ({
-        ...member, photo:await app.resolveImageForDisplay(member.photo, {storeId:store.id})
+        ...member, photo:await resolve(member.photo, {storeId:store.id})
       }))),
       displayImage,
       managerDisplayImage,
@@ -105,7 +115,9 @@ Page({
 
     console.info(`[store-detail] storeId=${id} backendReady=${app.globalData.backendReady} source=${app.globalData.backendSource || 'unknown'} imageType=${store ? store.imageType : 'empty'} imageLength=${store ? store.imageLength : 0} displayImage=${displayImage ? 'ready' : 'empty'}`);
 
+    if (reviewing!==preview.active()) return this.setData({loading:false,store:null,notFound:true});
     this.setData({
+      preview:reviewing,
       store: displayStore,
       companyIntro:app.globalData.companyProfile?.introduction || '',
       featuredAyis: ayiSource,

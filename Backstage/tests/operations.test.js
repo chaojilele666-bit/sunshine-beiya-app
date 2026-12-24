@@ -220,6 +220,64 @@ async function exercise(){
     const mineDaily=await (await get('operations/daily?period=today',teacher)).json();
     assert(!mineDaily.rows.some(r=>r.metric==='received'));
     assert.equal((await get('operations/daily?period=custom&start=2026-02-30&end=2026-03-01',head)).status,400);
+    // Exercise one teacher referral through the same ledger as the headquarters workbench.
+    await db.query("INSERT INTO registration_branches(branch,store_id) VALUES('测试店',$1)",[east]);
+    const advisor = await one(`INSERT INTO registration_profiles
+      (source_id,kind,branch,private_phone,details,photos,reviewed,authorized,listed,account_id)
+      SELECT $1,'teacher','测试店',phone,'{"display":"测试顾问"}',ARRAY['fixture'],true,true,true,id
+      FROM backstage_accounts WHERE id=(SELECT related_profile_id::int FROM user_accounts WHERE id=$2)
+      RETURNING id`,randomUUID(),a.id);
+    const outside = await token(c);
+    assert.equal((await (await get('teachers',outside)).json()).rows.length,0);
+    assert.equal((await (await get('teachers',teacher)).json()).rows[0].id,advisor);
+    assert.equal((await send('teachers/'+advisor,leader,{action:'approve',revision:1},'PUT')).status,403);
+    assert.equal((await send('teachers/'+advisor,outside,{action:'save',revision:1},'PUT')).status,403);
+    const clientId = await one("INSERT INTO user_accounts(username,password_hash,role) VALUES($1,$2,'customer') RETURNING id",randomUUID(),hash);
+    const buyer = await token({id:clientId});
+    const inquiry = {teacherId:advisor,customerName:'测试',phone:'13900000881',address:'东城区',
+      serviceType:'育儿嫂',startTime:'下周',requestKey:randomUUID()};
+    const submitted = await send('miniprogram/demands',buyer,inquiry);
+    assert.equal(submitted.status,201);
+    const lead = (await submitted.json()).demandId;
+    assert.equal((await (await send('miniprogram/demands',buyer,inquiry)).json()).demandId,lead);
+    assert.equal((await overview(admin)).rows.find(row=>row.id===lead).preferred_teacher,'测试顾问');
+    assert.equal((await db.query(`SELECT count(*)::int AS total FROM notifications WHERE entity_id=$1
+      AND message_type='new_demand' AND recipient_role<>'boss'`,[lead])).rows[0].total,0);
+    assert.equal((await db.query(`SELECT count(*)::int AS total FROM notifications WHERE entity_id=$1
+      AND message_type='new_demand' AND recipient_user_id=$2`,[lead,admin.id])).rows[0].total,1);
+    await change(admin,'assign',{id:lead,target:manager.id});
+    await assert.rejects(change(manager,'assign',{id:lead,target:a.id}),{status:403});
+    await change(admin,'assign',{id:lead,target:a.id});
+    await demandFollowUps.createFollowUp(lead,{method:'phone',result:'已确认需求'},a);
+    const match = await require('../repositories/demandMatchRepository').createBackstageMatch(lead,{ayiId:ayi},a,a);
+    assert.ok(match.id);
+    const meeting = await resources.create('appointments',{customerName:'测试',demandId:lead,ayiId:ayi,
+      interviewMethod:'视频',currentOwnerAccountId:a.id},a);
+    assert.equal(meeting.demandId,lead);
+    const signed = {...sign,id:lead,contract:randomUUID(),key:randomUUID(),target:a.id,amount:'123.45'};
+    await change(manager,'sign',signed);
+    const payment = {...pay,id:lead,key:randomUUID(),amount:signed.amount};
+    await Promise.all([change(a,'pay',payment),change(a,'pay',payment)]);
+    const closed = await overview(admin);
+    const performance = closed.stats['累计'].staff.find(row=>row.id===a.id);
+    assert.equal(performance.成交额,12345);
+    assert.equal(performance.实收额,12345);
+    assert.equal(closed.deals.find(row=>row.demand_id===lead).payments.length,1);
+    assert.equal((await overview(c)).rows.some(row=>row.id===lead),false);
+    const pendingLeader = await user('store_manager','店长审批测试',east,[]);
+    await db.query("UPDATE user_accounts SET status='disabled' WHERE id=$1",[pendingLeader.id]);
+    await db.query(`UPDATE backstage_accounts SET account_status='disabled',status='disabled'
+      WHERE id::text=(SELECT related_profile_id FROM user_accounts WHERE id=$1)`,[pendingLeader.id]);
+    await db.query('INSERT INTO staff_account_approvals(account_id,requested_by,store_id) VALUES($1,$1,$2)',[pendingLeader.id,east]);
+    const decision = root+'/'+pendingLeader.id+'/reject';
+    const reason = {reason:'验收资料不完整'};
+    assert.equal((await send(decision,head,reason)).status,409);
+    await db.query(`INSERT INTO registration_profiles(source_id,branch,kind,private_phone,account_id,details,photos)
+      SELECT $1,'测试店','manager',phone,related_profile_id::int,'{}','{}'
+      FROM user_accounts WHERE id=$2`,[randomUUID(),pendingLeader.id]);
+    assert.equal((await send(decision,leader,reason)).status,403);
+    assert.equal((await send(decision,head,reason)).status,200);
+    assert.equal((await send(decision,head,reason)).status,409);
     const customer=await one("INSERT INTO customers(name,phone,current_store_id,current_owner_account_id) VALUES('验收客户','13909994444',$1,$2) RETURNING id",east,a.id);
     const duplicate=await send('operations/phone-check',teacher,{resource:'demands',phone:'+86 139-0999-4444'});
     assert.deepEqual(await duplicate.json(),{exists:true});

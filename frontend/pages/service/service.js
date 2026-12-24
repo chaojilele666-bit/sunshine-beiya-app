@@ -509,6 +509,10 @@ Page({
       return;
     }
 
+    if (!['已认证','approved'].includes(profile.status)) {
+      wx.showToast({title:'资料审核通过后才能接单',icon:'none'});
+      return;
+    }
     if (this.submitting) return;
     this.submitting = true;
     wx.showLoading({ title: '提交中', mask: true });

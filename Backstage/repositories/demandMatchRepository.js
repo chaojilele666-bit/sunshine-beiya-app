@@ -189,6 +189,7 @@ async function createCustomerDemand(payload, user, requestKey) {
     });
     await notificationRepository.notifyBackstage(client, {
       messageType: 'new_demand',
+      headquartersOnly: Boolean(payload.teacherId),
       title: '新客户需求',
       summary: `${demand.customerName || '客户'} 提交了${demand.serviceType || '家政'}需求。`,
       entityType: 'demands',

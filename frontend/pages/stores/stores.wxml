@@ -1,4 +1,7 @@
 <view class="page stores-page">
+  <view wx:if="{{canPreview}}" class="preview-bar" bindtap="togglePreview">
+    {{preview?'总部预览 · 含待审核资料 · 点击退出':'5188 验收 · 总部预览'}}
+  </view>
   <view wx:if="{{storeFilterConfig.visible !== false}}">
     <view class="finder">
       <button class="{{mode==='stores'?'selected':''}}" data-mode="stores" bindtap="chooseMode">找门店</button>
@@ -33,14 +36,15 @@
   </view>
 
   <navigator wx:for="{{teachers}}" wx:key="id" class="store-card card store-header" url="/pages/teacher/teacher?id={{item.id}}">
-    <image class="store-image store-image-photo" src="{{item.photo}}" mode="aspectFill"/>
+    <image wx:if="{{item.photo}}" class="store-image store-image-photo" src="{{item.photo}}" mode="aspectFill"/>
+    <view wx:else class="store-image store-image-placeholder">暂无照片</view>
     <view class="store-title">
       <view class="store-name">{{item.display}} · {{item.position}}</view>
       <view class="store-district">{{item.storeName}} {{item.distanceText}}</view>
       <view>{{item.skills}}</view>
     </view>
   </navigator>
-  <view wx:if="{{teacherEmpty}}" class="empty card">暂无符合条件的老师</view>
+  <view wx:if="{{teacherEmpty}}" class="empty card">{{teacherMessage || '暂无符合条件的老师'}}</view>
   <view wx:if="{{mode==='stores' && emptyText}}" class="empty card">
     <view class="empty-icon">⌕</view>
     <view class="empty-text">{{emptyText}}</view>
@@ -86,7 +90,7 @@
         <text wx:for="{{item.tags}}" wx:key="*this" class="store-tag">{{item}}</text>
       </view>
     </view>
-    <view wx:if="{{storeActionConfig.showNavigationButton || storeActionConfig.showPhoneButton}}" class="store-actions">
+    <view wx:if="{{!preview && (storeActionConfig.showNavigationButton || storeActionConfig.showPhoneButton)}}" class="store-actions">
       <button
         wx:if="{{storeActionConfig.showNavigationButton}}"
         class="nav-button"

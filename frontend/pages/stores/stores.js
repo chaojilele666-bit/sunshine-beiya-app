@@ -1,3 +1,4 @@
+const preview = require('../../utils/team-preview');
 const DEFAULT_CITY = '北京';
 const DEFAULT_ALL_DISTRICT = '全市区';
 const DEFAULT_DISTRICTS = [DEFAULT_ALL_DISTRICT, '东城区', '朝阳区', '海淀区', '丰台区', '通州区', '西城区'];
@@ -108,7 +109,28 @@ Page({
   },
 
   onLoad() {
+    this.setData({canPreview:preview.config().local});
     this.refreshDistricts();
+  },
+
+  togglePreview() {
+    if (this.data.preview) {
+      preview.clear();
+      return this.refreshStores();
+    }
+    wx.showModal({
+      title:'总部预览', editable:true, placeholderText:'输入后台老师管理生成的预览码',
+      success:async result=>{
+        if (!result.confirm || !result.content) return;
+        try {
+          await preview.start(result.content);
+          this.setData({mode:'teachers',query:'',activeDistrict:DEFAULT_ALL_DISTRICT,canStayOnly:false});
+          await this.refreshStores();
+        } catch {
+          wx.showToast({title:'请重新生成预览码',icon:'none'});
+        }
+      }
+    });
   },
 
   async onShow() {
@@ -129,16 +151,25 @@ Page({
     const currentDistrict = filterConfig.districts.includes(this.data.activeDistrict)
       ? this.data.activeDistrict
       : DEFAULT_ALL_DISTRICT;
-    const nextStores = app.globalData.backendStores || [];
+    let nextStores = app.globalData.backendStores || [];
+    if (preview.active()) {
+      try { nextStores = await preview.stores(); }
+      catch {
+        preview.clear();
+        wx.showToast({title:'预览已结束',icon:'none'});
+      }
+    }
+    const reviewing = preview.active();
+    const resolve = reviewing ? preview.photo : app.resolveImageForDisplay.bind(app);
     console.info(`[stores-page] backendReady=${app.globalData.backendReady} source=${app.globalData.backendSource || 'unknown'} count=${nextStores.length}`);
     const visibleStoreSource = sortStores(nextStores.filter((store) => store && store.visible !== false));
     const storesWithImages = await Promise.all(visibleStoreSource.map(async (store) => {
       try {
-        const displayImage = await app.resolveImageForDisplay(store.image, { storeId: store.id });
+        const displayImage = await resolve(store.image, { storeId: store.id });
         console.info(`[store-image] storeId=${store.id} source=${store.imageType || 'unknown'} urlLength=${store.imageLength || 0} status=${displayImage ? 'display-ready' : 'placeholder'}`);
         return Object.assign({}, store, {
           team: await Promise.all((store.team || []).map(async teacher => ({
-            ...teacher, photo:await app.resolveImageForDisplay(teacher.photo,{storeId:store.id})
+            ...teacher, photo:await resolve(teacher.photo,{storeId:store.id})
           }))),
           displayImage,
           imageLoadFailed: false
@@ -151,7 +182,9 @@ Page({
         });
       }
     }));
+    if (reviewing!==preview.active()) return;
     this.setData({
+      preview:reviewing,
       city: (app.globalData.companyProfile || {}).defaultCity || DEFAULT_CITY,
       storeFilterConfig: filterConfig,
       storeActionConfig: actionConfig,
@@ -247,6 +280,7 @@ Page({
       teachers: this.data.mode==='teachers' ? teachers : [],
       visibleStores: this.data.storeFilterConfig.visible === false || this.data.mode==='teachers' ? [] : list,
       teacherEmpty:this.data.mode==='teachers' && !teachers.length,
+      teacherMessage:this.data.preview ? '' : getApp().globalData.backendError || '',
       emptyText: getApp().globalData.backendError || (this.data.storeFilterConfig.visible === false
         ? this.data.storeFilterConfig.emptyText
         : (list.length ? '' : this.data.storeFilterConfig.emptyText))

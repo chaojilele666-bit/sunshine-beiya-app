@@ -1,3 +1,4 @@
+const preview = require('../../utils/team-preview');
 Page({
   data:{loading:true,person:null},
   onLoad(options) {
@@ -5,17 +6,27 @@ Page({
   },
   async onShow() {
     const app = getApp();
-    this.setData({loading:true,person:null});
+    this.setData({loading:true,person:null,photo:''});
     await app.loadBackendData({force:true});
-    const store = app.globalData.backendStores.find(s=>s.team?.some(p=>p.id===this.id));
+    const reviewing = preview.active();
+    let stores = app.globalData.backendStores;
+    if (reviewing) {
+      try { stores = await preview.stores(); }
+      catch { preview.clear(); return this.setData({loading:false}); }
+    }
+    const store = stores.find(s=>s.team?.some(p=>p.id===this.id));
     if (!store) return this.setData({loading:false});
     const person = store.team.find(p=>p.id===this.id);
-    const photo = await app.resolveImageForDisplay(person.photo,{storeId:store.id});
-    this.setData({loading:false,person,photo,branch:store.name});
+    const photo = reviewing ? await preview.photo(person.photo) : await app.resolveImageForDisplay(person.photo,{storeId:store.id});
+    if (reviewing!==preview.active()) return this.setData({loading:false});
+    this.setData({preview:reviewing,loading:false,person,photo,branch:store.name});
+  },
+  imageFailed() {
+    this.setData({photo:''});
   },
   async contact(event) {
     const app = getApp();
-    if (!this.data.person) return;
+    if (!this.data.person || this.data.preview) return;
     const call = event.currentTarget.dataset.action==='call';
     const number = String(app.globalData.companyProfile.customerServicePhone || '').replace(/[\s()-]/g,'');
     if (call && !/^\+?\d{7,15}$/.test(number)) {

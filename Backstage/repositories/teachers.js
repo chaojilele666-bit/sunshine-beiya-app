@@ -83,9 +83,9 @@ async function save(client,user,id,body) {
   ensure(/^1[3-9]\d{9}$/.test(phone),'请输入有效手机号用于去重',400);
   if (account) {
     const match = await client.query(`SELECT id FROM backstage_accounts WHERE id=$1 AND store_id=$2
-      AND account_status='active' AND status NOT IN ('停用','禁用','disabled','locked')
+      AND (id=$6 OR (account_status='active' AND status NOT IN ('停用','禁用','disabled','locked')))
       AND role=$3 AND name=$4 AND phone=$5 FOR SHARE`,
-      [account,store.store_id,kind==='manager'?'store_manager':'store_staff',details.name,phone]);
+      [account,store.store_id,kind==='manager'?'store_manager':'store_staff',details.name,phone,old?.account_id]);
     ensure(match.rowCount,'账号姓名、手机号、岗位或门店不匹配',400);
   }
   if (body.photo) validatePhoto(body.photo);

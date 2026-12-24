@@ -186,6 +186,7 @@ async function applyToJob(user, body) {
     );
     if (!profile) throw new MiniError('请先完善阿姨资料', 409);
     if (profile.status === '已下架') throw new MiniError('请联系顾问核对档案', 403);
+    if (!CERTIFIED_STATUSES.includes(profile.status)) throw new MiniError('阿姨资料审核通过后才能接单',409);
     const { rows: [job] } = await client.query(
       'SELECT * FROM demands WHERE id=$1 AND status=ANY($2::text[]) FOR SHARE', [demandId, OPEN_JOB_STATUSES]
     );

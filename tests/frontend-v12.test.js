@@ -183,6 +183,38 @@ test('public catalog shares overlapping reads and retries after failure', async 
   assert.equal(app.catalogRequest, null);
 });
 
+test('page refresh coalesces reads and reflects a changed store without waiting for cache expiry', async () => {
+  const {app,requests} = boot();
+  app.globalData.authToken = '';
+  const data = {source:'postgres',ayis:[],demands:[],stores:[{id:1,name:'A'}],serviceModules:[],banners:[]};
+  const initial = app.loadBackendData();
+  requests[0].success({statusCode:200,data});
+  await initial;
+  const refresh = Promise.all([app.loadBackendData(),app.loadBackendData()]);
+  assert.equal(requests.length,2);
+  requests[1].success({statusCode:200,data:{...data,stores:[{id:1,name:'B'}]}});
+  await refresh;
+  assert.equal(app.globalData.backendStores[0].name,'B');
+});
+
+test('duplicate image reads share one request and retry after timeout or invalid content', async () => {
+  const {app,requests,wx} = boot();
+  const url='http://localhost:5188/api/registration-photo/2/1/1';
+  const first = app.resolveImageForDisplay(url);
+  assert.equal(app.resolveImageForDisplay(url),first);
+  assert.equal(requests.length,1);
+  requests[0].fail({errMsg:'request:fail timeout'});
+  assert.equal(await first,'');
+  const invalid=app.resolveImageForDisplay(url);
+  requests[1].success({statusCode:200,header:{'Content-Type':'text/html'},data:new ArrayBuffer(8)});
+  assert.equal(await invalid,'');
+  wx.env={USER_DATA_PATH:'/tmp'};
+  wx.getFileSystemManager=()=>({writeFile:options=>options.success()});
+  const retry=app.resolveImageForDisplay(url);
+  requests[2].success({statusCode:200,header:{'content-type':'image/jpeg'},data:new ArrayBuffer(8)});
+  assert.match(await retry,/\.jpg$/);
+});
+
 test('Beijing display handles offsets and midnight without editing the API record', () => {
   const { displayRecord, formatTime } = require('../frontend/utils/time');
   const row = Object.freeze({ id: 1, createdAt: '2026-12-15T16:05:00.000Z' });

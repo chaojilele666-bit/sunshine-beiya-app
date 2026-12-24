@@ -831,7 +831,12 @@ async function decideStaffApproval(accountId, state, reason, actor) {
   return db.transaction(async (client) => {
     const account = await lockStaffAccount(client, accountId);
     const approval = await latestStaffApproval(client, accountId);
-    if (!account || account.role !== 'store_staff' || approval?.state !== 'pending' ||
+    const importedManager = account?.role === 'store_manager' && approval?.requested_by === account.id &&
+      account.backstage_role === 'store_manager' && account.status === 'disabled' &&
+      (await client.query(`SELECT 1 FROM registration_profiles p JOIN registration_branches b USING(branch)
+        WHERE p.account_id=$1 AND p.kind='manager' AND b.store_id=$2 AND p.private_phone=$3
+        FOR SHARE OF p`, [account.backstage_profile_id,account.store_id,account.phone])).rowCount === 1;
+    if (!account || (account.role !== 'store_staff' && !importedManager) || approval?.state !== 'pending' ||
         account.store_id !== approval.store_id || approval.requested_by === actor.id) {
       throw new AuthError('INVALID_APPROVAL_STATE', '当前没有可审批的申请', 409);
     }
@@ -843,9 +848,10 @@ async function decideStaffApproval(accountId, state, reason, actor) {
     await client.query('UPDATE backstage_accounts SET status=$2,account_status=$2,updated_by=$3 WHERE id=$1',
       [Number(account.related_profile_id), status, actor.id]);
     await writeAuthAudit(client, actor, 'staff_account_' + state, { targetUserId: account.id, approvalId: approval.id });
-    await notifyStaffApproval(client, decision, [actor, { id: approval.requested_by, role: 'store_manager' }],
+    const requesterRole = approval.requested_by===account.id ? account.role : 'store_manager';
+    await notifyStaffApproval(client, decision, [actor, { id: approval.requested_by, role: requesterRole }],
       state === 'approved' ? '员工账号审批通过' : '员工账号申请已驳回',
-      state === 'approved' ? '老师账号已启用。' : `驳回原因：${note}`);
+      state === 'approved' ? '员工账号已启用。' : `驳回原因：${note}`);
     return staffAccountResponse(await findById(account.id, client), undefined, decision);
   });
 }

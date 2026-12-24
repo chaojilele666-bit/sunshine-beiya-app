@@ -209,6 +209,7 @@ async function notifyBackstage(client, payload) {
   const users = await findBackstageUsers(client);
   const notifications = [];
   for (const user of users) {
+    if (payload.headquartersOnly && user.role !== 'boss') continue;
     notifications.push(await createNotification(client, Object.assign({}, payload, {
       recipientUserId: user.id,
       recipientRole: user.role,

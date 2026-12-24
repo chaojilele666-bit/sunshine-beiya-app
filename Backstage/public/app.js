@@ -5827,7 +5827,7 @@ boot();
       if (reason === null) return;
       if (!reason.trim() || reason.trim().length > 500) return alert('请填写 1–500 字驳回原因');
       options = { ...options, body: JSON.stringify({ reason }) };
-    } else if (action === 'staff-approve' && !window.confirm('通过后，该老师账号可登录。确认通过？')) return;
+    } else if (action === 'staff-approve' && !window.confirm('通过后，该员工账号可登录。确认通过？')) return;
     button.disabled = true;
     try {
       const result = await api(`auth/staff-accounts/${id}/${operationMap[action]}`, options);

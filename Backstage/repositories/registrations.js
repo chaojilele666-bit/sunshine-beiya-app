@@ -18,12 +18,16 @@ async function catalog(stores, origin, client = db) {
     JOIN registration_profiles p USING(branch)
     WHERE p.kind='store' AND NOT (p.reviewed AND p.authorized)`);
   const blocked = new Set(pending.rows.map(row => row.store_id));
-  return stores.filter(store => !blocked.has(Number(store.id))).map(store => {
+  return project(stores.filter(store => !blocked.has(Number(store.id))),rows,origin+'/api/registration-photo');
+}
+
+function project(stores,rows,photoPath) {
+  return stores.map(store => {
     const result = {...store, phone:safe(store.phone)};
     for (const profile of rows.filter(row=>row.store_id===Number(store.id))) {
       const data = profile.details;
       const photos = Array.from({length:profile.count},(_,i) =>
-        `${origin}/api/registration-photo/${profile.id}/${i+1}/${profile.revision}`);
+        `${photoPath}/${profile.id}/${i+1}/${profile.revision}`);
       if (profile.kind==='store') {
         Object.assign(result, {
           name:profile.branch, district:safe(data.district), address:safe(data.address),
@@ -46,7 +50,10 @@ async function catalog(stores, origin, client = db) {
 async function photo(parts, client = db) {
   const {rows} = await client.query(`SELECT p.photos[$2] AS photo ${published}
     AND p.id=$1 AND p.revision=$3`,parts);
-  const image = rows[0]?.photo;
+  return decodePhoto(rows[0]?.photo);
+}
+
+function decodePhoto(image) {
   if (!image) return null;
   const [header,data] = image.split(',');
   return {type:header.slice(5,-7), bytes:Buffer.from(data,'base64')};
@@ -86,4 +93,4 @@ async function servicePhone(value,client=db) {
   return conflict.rowCount ? '' : phone;
 }
 
-module.exports = {catalog,photo,manage,servicePhone};
+module.exports = {catalog,photo,manage,servicePhone,project,decodePhoto};

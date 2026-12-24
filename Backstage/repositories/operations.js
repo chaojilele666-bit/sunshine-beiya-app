@@ -46,6 +46,7 @@ async function overview(user) {
     LEFT JOIN user_accounts u ON u.id=d.assigned_operator_id
     LEFT JOIN backstage_accounts b ON u.related_profile_type='backstage_accounts' AND u.related_profile_id=b.id::text
     WHERE ($1::int[] IS NULL OR d.current_store_id=ANY($1))
+      AND (i.id IS NULL OR $2 OR d.assigned_operator_id=$3)
       AND ($2 OR d.assigned_operator_id IS NULL OR d.assigned_operator_id=$3 OR $1::int[] IS NOT NULL) ORDER BY d.id DESC`);
   const ids = rows.filter(r=>r.editable).map(r=>r.id);
   const events = await query(`SELECT e.demand_id,e.kind,e.actor_id,e.target_id,e.store_id,e.source_id,

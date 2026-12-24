@@ -7,6 +7,7 @@ const gzipAsync = promisify(gzip);
 const db = require('./db');
 const registrations = require('./repositories/registrations');
 const teachers = require('./repositories/teachers');
+const teamPreview = require('./repositories/teamPreview');
 const accessControl = require('./accessControl');
 const authRepository = require('./repositories/authRepository');
 const backstageRepository = require('./repositories/backstageRepository');
@@ -890,6 +891,26 @@ async function handleApi(req, res) {
   const parts = req.url.split('?')[0].split('/').filter(Boolean);
   const resource = parts[1];
   const id = parts[2] ? Number(parts[2]) : null;
+  if (resource === 'team-preview') {
+    if (!teamPreview.enabled()) return send(res,404,{});
+    const key = getBearerToken(req);
+    const action = parts[2];
+    if (action==='issue' && req.method==='POST') {
+      const code = teamPreview.issue(await getCurrentUser(req),key);
+      return code ? send(res,200,{code}) : send(res,403,{});
+    }
+    if (action==='exchange' && req.method==='POST') {
+      const grant = await teamPreview.access(key,true);
+      return grant ? send(res,200,grant) : send(res,403,{});
+    }
+    if (req.method!=='GET' || !await teamPreview.access(key)) return send(res,403,{});
+    if (action==='stores') return send(res,200,{stores:await teamPreview.catalog()});
+    if (action==='photo' && parts.length===6 && parts.slice(3).every(x=>/^[1-9]\d{0,8}$/.test(x))) {
+      const image = await teamPreview.photo(...parts.slice(3));
+      if (image) return send(res,200,image.bytes,image.type);
+    }
+    return send(res,404,{});
+  }
   if (resource === 'registration-photo' && req.method === 'GET') {
     const ids = parts.slice(2);
     if (ids.length !== 3 || !ids.every(value => /^[1-9]\d{0,8}$/.test(value))) return send(res,404,{});
@@ -938,7 +959,10 @@ async function handleApi(req, res) {
   if (resource === 'teachers') {
     try {
       if (!currentUser) return send(res,401,{error:'请登录'});
-      if (req.method==='GET' && parts.length===2) return send(res,200,await teachers.list(currentUser));
+      if (req.method==='GET' && parts.length===2) {
+        const data = await teachers.list(currentUser);
+        return send(res,200,{...data,canPreview:data.boss && teamPreview.enabled()});
+      }
       const create = req.method==='POST' && parts.length===2;
       if (!create && !(req.method==='PUT' && parts.length===3 && Number.isSafeInteger(id) && id>0)) {
         return send(res,405,{});
