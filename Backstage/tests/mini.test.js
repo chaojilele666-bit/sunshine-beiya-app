@@ -89,6 +89,23 @@ test('local PostgreSQL and HTTP mini program acceptance', {
     await api(post + 'applications', 403, customer, {});
     await api(post + 'demands', 400, customer, { ...job, phone: '12' });
   });
+  await t.test('company settings preserve fields and reject employee numbers and invalid logos', async () => {
+    const put = (session, body) => fetch(base+'company-profile', {
+      method:'PUT', headers:{authorization:'Bearer '+session.token,'content-type':'application/json'},
+      body:JSON.stringify(body)
+    });
+    const before=await api('company-profile',200,boss);
+    assert.equal((await put(customer,{defaultCity:'QA'})).status,403);
+    assert.equal((await put(boss,{companyLogo:'data:image/png;base64,AAAA'})).status,400);
+    const staffPhone='13800000009';
+    await db.query("INSERT INTO backstage_accounts(name,role,phone) VALUES('QA','store_staff',$1)",[staffPhone]);
+    assert.equal((await put(boss,{customerServicePhone:'+86 '+staffPhone})).status,400);
+    assert.equal((await put(boss,{defaultCity:'QA'})).status,200);
+    const result=await api('miniprogram',200);
+    assert.equal(result.companyProfile.defaultCity,'QA');
+    assert.equal(result.companyProfile.companyName,before.companyName);
+    assert.equal(result.companyProfile.introduction,before.introduction);
+  });
   await t.test('QA accounts cannot log in outside the named acceptance database', async () => {
     const username = 'qa_' + randomUUID();
     const { rows: [row] } = await db.query(

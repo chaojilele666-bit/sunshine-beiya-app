@@ -1287,9 +1287,12 @@ async function handleApi(req, res) {
       }
       if (req.method === 'PUT') {
         const body = await readBody(req);
-        if (!body || typeof body !== 'object') return send(res,400,{error:'公司配置格式错误'});
+        if (!body || typeof body !== 'object' || Array.isArray(body)) return send(res,400,{error:'公司配置格式错误'});
         const previous = await companyProfileRepository.getProfile();
-        if (body.companyLogo == null) body.companyLogo = previous.companyLogo;
+        for (const field of Object.keys(companyProfileRepository.publicProfile(previous))) {
+          if (body[field] == null) body[field] = previous[field];
+          if (typeof body[field] !== 'string') return send(res,400,{error:'公司配置字段应为文本'});
+        }
         if (body.companyLogo && body.companyLogo !== previous.companyLogo) {
           try {
             teachers.validatePhoto(body.companyLogo);
@@ -1298,7 +1301,8 @@ async function handleApi(req, res) {
             return send(res,400,{error:'公司 Logo 仅支持 256 KB 以内的 JPEG 或 PNG'});
           }
         }
-        if (body.customerServicePhone && !await registrations.servicePhone(body.customerServicePhone)) {
+        if (body.customerServicePhone && body.customerServicePhone !== previous.customerServicePhone &&
+            !await registrations.servicePhone(body.customerServicePhone)) {
           return send(res,400,{error:'请填写有效的总部客服电话，不可使用员工私人号码'});
         }
         send(res, 200, await companyProfileRepository.updateProfile(body, getActor(req, currentUser)));

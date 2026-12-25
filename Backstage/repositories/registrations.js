@@ -116,7 +116,9 @@ async function manage(user, method, id, body, client = db) {
 async function servicePhone(value,client=db) {
   const phone = String(value || '').normalize('NFKC').replace(/[\s()-]/g,'');
   if (!/^\+?\d{7,15}$/.test(phone)) return '';
-  const conflict = await client.query('SELECT 1 FROM registration_profiles WHERE private_phone=$1',
+  const conflict = await client.query(`SELECT 1 FROM registration_profiles WHERE private_phone=$1
+    UNION ALL SELECT 1 FROM backstage_accounts
+    WHERE regexp_replace(phone,'[^0-9]','','g') IN ($1,'86'||$1,'0086'||$1) LIMIT 1`,
     [phone.replace(/^(?:\+86|0086|86)(?=1\d{10}$)/,'')]);
   return conflict.rowCount ? '' : phone;
 }
