@@ -12,13 +12,15 @@ function safe(value) {
 }
 
 async function catalog(stores, origin, client = db, registeredOnly = false) {
-  if (registeredOnly) {
-    const branches = await client.query('SELECT store_id FROM registration_branches');
-    const ids = new Set(branches.rows.map(row => row.store_id));
-    stores = stores.filter(store => ids.has(Number(store.id)));
-  }
   const {rows} = await client.query(`SELECT b.store_id,b.branch,p.id,p.kind,p.revision,p.details,
     cardinality(p.photos) AS count ${published} ORDER BY p.kind,p.id`);
+  if (registeredOnly) {
+    const ids = new Set(rows.filter(row => row.kind==='store').map(row => row.store_id));
+    // 5188 uses reviewed profiles for staff and store content, never legacy demo fields.
+    stores = stores.filter(store => ids.has(Number(store.id)))
+      .map(({id,visible,latitude,longitude,canStay}) => ({id,visible,latitude,longitude,canStay}));
+    return project(stores,rows,origin+'/api/registration-photo');
+  }
   const pending = await client.query(`SELECT b.store_id FROM registration_branches b
     JOIN registration_profiles p USING(branch)
     WHERE p.kind='store' AND NOT (p.reviewed AND p.authorized)`);
