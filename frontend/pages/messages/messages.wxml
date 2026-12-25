@@ -12,7 +12,7 @@
         <view class="messages-title">消息中心</view>
         <view class="messages-subtitle">查看业务提醒、面试安排和审核结果</view>
       </view>
-      <button class="read-all-button" bindtap="markAllRead">全部已读</button>
+      <button class="read-all-button" disabled="{{loading || marking}}" loading="{{marking}}" bindtap="markAllRead">全部已读</button>
     </view>
 
     <scroll-view class="category-scroll" scroll-x="true">
@@ -33,7 +33,7 @@
 
     <view wx:elif="{{loadError}}" class="empty-card">
       <view class="empty-title">服务暂时不可用，请稍后重试</view>
-      <view class="empty-desc">消息接口读取失败，当前不展示本地样例数据。</view>
+      <button class="ghost-button" bindtap="onShow">重新加载</button>
     </view>
 
     <view wx:elif="{{empty}}" class="empty-card">
@@ -58,6 +58,7 @@
           <view class="message-meta">{{item.typeLabel}} · {{item.timeText}}</view>
         </view>
       </view>
+      <button wx:if="{{messages.length < total}}" class="ghost-button" loading="{{loadingMore}}" bindtap="loadMore">加载更多</button>
     </view>
   </block>
 </view>

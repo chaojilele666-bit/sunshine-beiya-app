@@ -10,7 +10,7 @@ Page({
     form: {
       name: '',
       phone: '',
-      city: '北京',
+      city: '',
       address: '',
       familyInfo: '',
       budget: '',
@@ -32,6 +32,9 @@ Page({
 
   refreshServiceTypes() {
     const app = getApp();
+    if (!this.cityTouched && app.globalData.companyProfile?.defaultCity) {
+      this.setData({'form.city':app.globalData.companyProfile.defaultCity});
+    }
     const previous = this.data.serviceText === '请选择服务类型' ? '' : this.data.serviceText;
     const serviceTypes = app.getServiceTypeNames(previous);
     const serviceIndex = Math.max(0, serviceTypes.indexOf(previous));
@@ -52,6 +55,7 @@ Page({
 
   updateField(event) {
     const field = event.currentTarget.dataset.field;
+    if (field === 'city') this.cityTouched = true;
     const form = this.data.form;
     form[field] = event.detail.value;
     this.setData({ form });

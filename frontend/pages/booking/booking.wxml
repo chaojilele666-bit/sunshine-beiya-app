@@ -17,7 +17,7 @@
     <view class="avatar" style="background: {{ayi.avatarColor}};">{{ayi.avatarText}}</view>
     <view>
       <view class="name">{{ayi.name}} · {{ayi.role}}</view>
-      <view class="muted">{{ayi.schedule}} · ¥{{ayi.salary}}</view>
+      <view class="muted">{{ayi.schedule}} · {{ayi.salaryText}}</view>
     </view>
   </view>
 

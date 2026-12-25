@@ -3,7 +3,6 @@ const { displayRecord } = require('../../utils/time');
 Page({
   data: {
     demandId: '',
-    accessToken: '',
     demand: null,
     matches: [],
     noMatches: true,
@@ -12,13 +11,7 @@ Page({
   },
 
   onLoad(options) {
-    const app = getApp();
-    const demandId = options.id || options.demandId || '';
-    const access = app.findCustomerDemandAccess(demandId);
-    this.setData({
-      demandId,
-      accessToken: (access && access.accessToken) || ''
-    });
+    this.setData({demandId:options.id || options.demandId || ''});
   },
 
   onShow() {
@@ -26,7 +19,9 @@ Page({
   },
 
   loadDemand() {
-    const { demandId, accessToken } = this.data;
+    const { demandId } = this.data;
+    const accessToken = getApp().findCustomerDemandAccess(demandId)?.accessToken;
+    this.setData({demand:null,matches:[]});
     if (!demandId || (!accessToken && !getApp().isLoggedIn())) {
       this.setData({
         loading: false,
@@ -75,13 +70,15 @@ Page({
   },
 
   submitDecision(matchId, decision, content) {
+    if (this.deciding || this.data.loading) return;
     wx.showModal({
       title: '确认操作',
       content,
       success: (res) => {
-        if (!res.confirm) return;
+        if (!res.confirm || this.deciding) return;
+        this.deciding = true;
         wx.showLoading({ title: '提交中' });
-        getApp().decideDemandMatch(matchId, this.data.demandId, decision, this.data.accessToken)
+        getApp().decideDemandMatch(matchId, this.data.demandId, decision)
           .then(() => {
             wx.hideLoading();
             wx.showToast({
@@ -96,7 +93,7 @@ Page({
               title: error && error.message ? error.message : '操作失败',
               icon: 'none'
             });
-          });
+          }).finally(()=>{this.deciding=false;});
       }
     });
   },

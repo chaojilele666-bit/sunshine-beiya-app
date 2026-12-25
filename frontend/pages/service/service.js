@@ -15,7 +15,7 @@ const DEFAULT_CUSTOMER_ACTIONS = [
   { id: 'default-strict', title: '好阿姨严选', description: '认证优先展示', targetType: 'service', targetValue: ALL_SERVICE_TYPE }
 ];
 
-const DEFAULT_FILTER_ITEMS = ['从业年限', '价格', '人气', '筛选'].map((title) => ({ id: title, title }));
+const DEFAULT_FILTER_ITEMS = ['从业年限', '价格', '可预约', '重置'].map((title) => ({ id: title, title }));
 
 const DEFAULT_AYI_LIST_CONFIG = {
   visible: true,
@@ -288,7 +288,13 @@ Page({
         desc: item.description || item.summary || '查看相关服务'
       })),
       customerActions,
-      filterItems,
+      filterItems: filterItems.map(item => {
+        const title = item.title;
+        if (/价格|薪资/.test(title)) return {...item,key:'salary',title:'价格'};
+        if (/年限|经验/.test(title)) return {...item,key:'experience',title:'经验'};
+        if (/人气|预约|档期/.test(title)) return {...item,key:'available',title:'可预约'};
+        return {...item,key:'reset',title:'重置'};
+      }).filter((item,i,all)=>all.findIndex(x=>x.key===item.key)===i),
       ayiListConfig: buildCustomerAyiListConfig(customerListModule),
       ayiServiceTopActions,
       ayiJobTop: buildAyiJobTop(ayiJobTopModule),
@@ -296,8 +302,8 @@ Page({
       ayiApplyConfig,
       backendError: app.globalData.backendError || ''
     });
-    this.refreshCustomerActionIcons(customerActions);
-    this.refreshAyiTopActionIcons(ayiServiceTopActions);
+    if (role==='customer') this.refreshCustomerActionIcons(customerActions);
+    if (role==='ayi') this.refreshAyiTopActionIcons(ayiServiceTopActions);
 
     const merged = this.formatDemandList(backendDemands, applications, ayiApplyConfig);
     this.setData({
@@ -313,17 +319,17 @@ Page({
     } else {
       this.filterAyis(nextType, sourceAyis);
     }
-    this.refreshServiceTypes();
   },
 
   refreshCustomerActionIcons(actions) {
     const app = getApp();
+    this.customerIcons = actions;
     const list = Array.isArray(actions) ? actions : [];
     Promise.all(list.map((item) => app.resolveImageForDisplay(item.iconImage, { storeId: `service-action-${item.id}` })
       .then((displayIcon) => Object.assign({}, item, { displayIcon: displayIcon || defaultActionIcon(item) }))
       .catch(() => Object.assign({}, item, { displayIcon: defaultActionIcon(item) }))))
       .then((items) => {
-        this.setData({ customerActions: items });
+        if (actions === this.customerIcons) this.setData({ customerActions: items });
       });
   },
 
@@ -395,10 +401,14 @@ Page({
   },
 
   showFilter(event) {
-    wx.showToast({
-      title: `${event.currentTarget.dataset.name}筛选后续接入`,
-      icon: 'none'
-    });
+    const key = event.currentTarget.dataset.key;
+    if (key === 'reset') {
+      this.setData({query:'',sortKey:'',availableOnly:false,descending:false});
+      return this.filterAyis(ALL_SERVICE_TYPE);
+    }
+    if (key === 'available') this.setData({availableOnly:!this.data.availableOnly});
+    else this.setData({sortKey:key,descending:this.data.sortKey===key ? !this.data.descending : key==='experience'});
+    this.filterAyis(this.data.activeType);
   },
 
   updateQuery(event) {
@@ -413,15 +423,27 @@ Page({
     const keyword = this.data.query.trim();
     const visibleAyis = list.filter((item) => {
       const matchType = type === ALL_SERVICE_TYPE || item.role === type || item.serviceType === type;
-      const matchKeyword = !keyword ||
-        item.name.indexOf(keyword) >= 0 ||
-        item.hometown.indexOf(keyword) >= 0 ||
-        item.role.indexOf(keyword) >= 0;
-      return matchType && matchKeyword;
+      const matchKeyword = [item.name,item.hometown,item.role,...(item.skills || [])]
+        .some(value=>String(value || '').includes(keyword));
+      return matchType && matchKeyword && (!this.data.availableOnly || item.recommendable === true);
     });
+    const {sortKey,descending,ayiListConfig} = this.data;
+    const number = item => {
+      const value = String(item[sortKey] ?? '').replace(/[,，]/g,'').match(/\d+(?:\.\d+)?/);
+      return value ? Number(value[0]) : null;
+    };
+    if (sortKey) visibleAyis.sort((a,b) => {
+      const left = number(a), right = number(b);
+      if (left === null || right === null) return Number(left===null)-Number(right===null);
+      return descending ? right-left : left-right;
+    });
+    const cards = visibleAyis.map(item=>({...item,summary:[
+      ayiListConfig.showAge && item.ageText,ayiListConfig.showExperience && item.experienceText,
+      ayiListConfig.showHometown && item.hometown
+    ].filter(Boolean).join(' · ')}));
     this.setData({
       activeType: type,
-      visibleAyis,
+      visibleAyis:cards,
       noAyis: visibleAyis.length === 0
     });
     this.refreshServiceTypes(type);
@@ -487,7 +509,7 @@ Page({
   applyDemand(event) {
     const id = Number(event.currentTarget.dataset.id);
     const demand = this.data.demands.find((item) => item.id === id);
-    if (!demand) return;
+    if (!demand || demand.applied) return;
 
     const app = getApp();
     if (!app.isLoggedIn()) {

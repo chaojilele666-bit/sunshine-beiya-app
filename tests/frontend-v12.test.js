@@ -223,3 +223,31 @@ test('Beijing display handles offsets and midnight without editing the API recor
   assert.equal(formatTime('2026-12-16 09:05'), '2026-12-16 09:05');
   assert.equal(formatTime(null), '');
 });
+
+test('unread count requests coalesce and expired accounts cannot reset the new badge',async ()=>{
+  const {app,requests,wx}=boot();
+  const updates=[];
+  wx.setTabBarBadge=({text})=>updates.push(text);
+  const first=app.fetchUnreadCount();
+  assert.equal(first,app.fetchUnreadCount());
+  app.clearAuth();
+  app.globalData.authToken='next';
+  const next=app.fetchUnreadCount();
+  requests[1].success({statusCode:200,data:{count:3}});
+  assert.equal(await next,3);
+  requests[0].success({statusCode:200,data:{count:4}});
+  await first;
+  assert.deepEqual(updates,['3']);
+});
+
+test('public cards omit unavailable fields and format salary only once',async ()=>{
+  const {app,requests}=boot();
+  const pending=app.loadCatalog();
+  requests[0].success({statusCode:200,data:{source:'postgres',stores:[],banners:[],serviceModules:[],demands:[],
+    ayis:[{id:1,hometown:null,age:null,experience:0,salary:'面议'},{id:2,salary:'8000/月'}]}});
+  await pending;
+  const [first,second]=app.globalData.ayis;
+  assert.equal(first.summary,'0 年经验');
+  assert.equal(first.salaryText,'面议');
+  assert.equal(second.salaryText,'¥8000/月');
+});

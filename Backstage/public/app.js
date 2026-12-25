@@ -42,7 +42,7 @@ const resources = {
       ['companyLogo', '公司 Logo', 'image'],
       ['defaultCity', '默认城市或服务城市'],
       ['introduction', '公司简介', 'textarea'],
-      ['customerServicePhone', '客服电话'],
+      ['customerServicePhone', '总部客服电话（公开，禁止填写员工私号）'],
       ['address', '公司地址', 'textarea'],
       ['businessHours', '营业时间']
     ]
@@ -581,7 +581,7 @@ const companyServicePages = [
             ['sort', '排序', 'number'],
             ['visible', '是否显示', 'boolean']
           ] },
-          { key: 'filters', title: '筛选条件', desc: '维护从业年限、价格、人气、综合筛选等前端已有筛选项显示。', route: 'company-services/service-page/customer/filters', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'customer_service_filter', source: 'service_modules.highlight', fields: [
+          { key: 'filters', title: '筛选条件', desc: '配置经验、价格、可预约及重置的顺序和显示。原“人气”入口改为按可预约状态筛选。', route: 'company-services/service-page/customer/filters', kind: 'serviceModules', moduleType: 'highlight', filterTargetType: 'customer_service_filter', source: 'service_modules.highlight', fields: [
             ['title', '名称'],
             ['sort', '排序', 'number'],
             ['visible', '是否显示', 'boolean']
@@ -3005,6 +3005,16 @@ function renderCompanyProfileForm(profile) {
   formTitle.textContent = '编辑公司基础信息';
   form.innerHTML = resources.companyProfile.fields.map(([key, label, type = 'text']) => {
     const value = profile[key] || '';
+    if (key === 'companyLogo') {
+      return `<div class="field image-field">
+        <label for="companyLogoFile">公司 Logo</label>
+        <div class="image-preview-wrap" data-preview="companyLogo">${value
+          ? '<img class="image-preview" alt="公司 Logo" src="'+escapeHtml(value)+'">' : '暂无图片'}</div>
+        <input type="hidden" name="companyLogo" value="${escapeHtml(value)}">
+        <input id="companyLogoFile" type="file" accept="image/jpeg,image/png" data-image-field="companyLogo">
+        <small>JPEG 或 PNG，最大 256 KB。留空保留原图。</small>
+      </div>`;
+    }
     if (type === 'textarea') {
       return `<div class="field"><label>${label}</label><textarea name="${key}">${escapeHtml(value)}</textarea></div>`;
     }
@@ -4644,7 +4654,17 @@ form.addEventListener('change', (event) => {
 
   const key = input.dataset.imageField;
   const file = input.files[0];
+  if (key==='companyLogo' && (file.size>256*1024 || !['image/jpeg','image/png'].includes(file.type))) {
+    input.value='';
+    return alert('请选择 256 KB 以内的 JPEG 或 PNG');
+  }
   const reader = new FileReader();
+  if (key==='companyLogo') {
+    const submit = form.querySelector('button[type=submit]');
+    if (submit) submit.disabled=true;
+    reader.onloadend=()=>{ if(submit && input.files[0]===file) submit.disabled=false; };
+    reader.onerror=()=>alert('图片读取失败，请重试');
+  }
   reader.onload = () => {
     if (!form.contains(input) || input.files[0] !== file) return;
     pendingImages[key] = reader.result;
@@ -5035,7 +5055,7 @@ boot();
         document.body.classList.add('must-change-password');
         if (getRouteFromHash() !== 'change-password') setRoute('change-password');
       }
-      if ((path.startsWith('operations') || path.startsWith('teachers')) && payload?.error) throw new Error(payload.error);
+      if ((path.startsWith('operations') || path.startsWith('teachers') || path.startsWith('registrations/') || (path==='company-profile' && response.status===400)) && payload?.error) throw new Error(payload.error);
       const isAuthApi = path.startsWith('auth/');
       if (response.status === 409 && ['orders','ayis','demands'].includes(path.split('/')[0]) && payload?.error) {
         throw new Error(payload.error);

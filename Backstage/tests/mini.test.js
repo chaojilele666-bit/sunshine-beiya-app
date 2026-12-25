@@ -170,6 +170,10 @@ test('local PostgreSQL and HTTP mini program acceptance', {
     assert.equal((await api(post + 'me', 200, customer)).appointments[0].id, row.id);
     assert.equal((await api(post + 'me', 200, other)).appointments.length, 0);
     assert.ok((await api('appointments', 200, boss)).some((a) => a.id === row.id));
+    await db.query("INSERT INTO ayi_availability(ayi_id,service_status) VALUES($1,'working') ON CONFLICT (ayi_id) DO UPDATE SET service_status='working'",[ayi.id]);
+    await api(post+'appointments',409,customer,{...booking,requestKey:randomUUID()});
+    assert.equal((await api(post+'appointments',201,customer,booking)).id,row.id);
+    await db.query("UPDATE ayi_availability SET service_status='available' WHERE ayi_id=$1",[ayi.id]);
   });
   await t.test('one application per job, no private address, no application to a closed job', async () => {
     const body = { demandId: demand.demandId, ayiPhone: 'invalid', budget: '伪造' };
@@ -257,6 +261,9 @@ test('local PostgreSQL and HTTP mini program acceptance', {
     assert.ok((await api('notifications/unread-count', 200, worker)).count >= 1);
     assert.ok((await api('notifications/unread-count', 200, customer)).count >= 2);
     assert.equal((await api('notifications/unread-count', 200, other)).count, 1);
+    const interviews = await api('notifications?messageType=interview',200,customer);
+    assert.ok(interviews.items.some(row=>row.messageType==='appointment_submitted'));
+    assert.ok(interviews.items.every(row=>/appointment|interview/.test(row.messageType)));
     await api('auth/logout', 200, customer, {});
     await api(post + 'me', 401, customer);
   });

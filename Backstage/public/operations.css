@@ -216,3 +216,38 @@ body.role-workbench .role-workbench-nav{display:grid;gap:6px;align-content:start
  body.role-workbench .layout{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
  .role-quick-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
 }
+
+/* Keep the primary action reachable on narrow module pages. */
+@media (max-width: 700px) {
+  body.is-authed .topbar { gap:8px; }
+  body.is-authed .topbar-title { min-width:0; flex:1; }
+  body.is-authed .topbar-title h1 { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  body.is-authed .account-trigger .current-user, body.is-authed .account-arrow { display:none; }
+  body.is-authed .topbar-actions button { padding-inline:8px; min-height:40px; }
+  body.is-authed.role-workbench .topbar { padding-left:16px; }
+  body.is-authed .panel-head { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; align-items:start; }
+  .panel-head #backHomeBtn { grid-column:1/-1; justify-self:start; padding:0 6px; color:var(--yg-brand-strong); border:0; min-height:32px; }
+  .panel-head > div { grid-column:1; min-width:0; }
+  .panel-head #addBtn { grid-column:2; }
+  .panel-head h2 { font-size:19px; line-height:1.4; }
+  .panel-head #sectionDesc { margin-top:5px; line-height:1.55; font-size:13px; }
+  .panel-head #addBtn { min-height:42px; white-space:nowrap; }
+  body.is-authed .layout :is(input:not([type=checkbox],[type=radio]),select,textarea), dialog.op :is(input,select,textarea) {
+    font-size:16px; max-width:100%; min-width:0; min-height:42px;
+  }
+  body.is-authed .layout button:not(.icon-button),dialog.op button { min-height:40px; }
+  .teacher-admin header { display:flex; flex-wrap:wrap; gap:8px; }
+  .teacher-admin header p { flex-basis:100%; overflow-wrap:anywhere; margin:0; }
+  .teacher-admin header p:empty { display:none; }
+  .teacher-admin summary { overflow-wrap:anywhere; }
+  .role-workbench-nav a { min-height:54px; font-size:clamp(10px,3vw,13px); }
+  body.is-authed .layout .card { min-width:0; overflow-wrap:anywhere; }
+}
+@media (max-width: 380px) {
+  body.role-workbench .role-workbench-nav { gap:0; padding-inline:1px; }
+  .role-workbench-nav a[data-destination=store-management] { flex:1.25; }
+}
+button:focus-visible, .role-workbench-nav a:focus-visible, summary:focus-visible { outline:2px solid var(--yg-brand); outline-offset:2px; }
+.daily-shortcuts { display:grid; grid-template-columns:repeat(auto-fit,minmax(72px,1fr)); gap:6px; margin-bottom:14px; }
+.daily-shortcuts button { padding:6px 3px; color:var(--yg-brand-strong); font-weight:600; }
+@media (max-width:359px) { .daily-shortcuts {grid-template-columns:repeat(2,1fr)} }

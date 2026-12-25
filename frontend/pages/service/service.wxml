@@ -51,7 +51,7 @@
     </view>
 
     <view class="filter-bar">
-      <view wx:for="{{filterItems}}" wx:key="id" class="filter-item" bindtap="showFilter" data-name="{{item.title}}">{{item.title}}⌄</view>
+      <view wx:for="{{filterItems}}" wx:key="id" class="filter-item {{sortKey===item.key || (item.key==='available' && availableOnly)?'chosen':''}}" bindtap="showFilter" data-key="{{item.key}}">{{item.title}}{{sortKey===item.key?(descending?' ↓':' ↑'):''}}</view>
     </view>
 
     <view wx:if="{{ayiListConfig.visible !== false}}">
@@ -65,16 +65,10 @@
             </view>
             <view wx:if="{{ayiListConfig.showRating && item.rating}}" class="rating">{{item.rating}} 分</view>
           </view>
-          <view wx:if="{{ayiListConfig.showAge || ayiListConfig.showExperience || ayiListConfig.showHometown}}" class="muted">
-            <text wx:if="{{ayiListConfig.showAge}}">{{item.age}} 岁</text>
-            <text wx:if="{{ayiListConfig.showAge && ayiListConfig.showExperience}}"> · </text>
-            <text wx:if="{{ayiListConfig.showExperience}}">{{item.experience}} 年经验</text>
-            <text wx:if="{{(ayiListConfig.showAge || ayiListConfig.showExperience) && ayiListConfig.showHometown}}"> · </text>
-            <text wx:if="{{ayiListConfig.showHometown}}">{{item.hometown}}</text>
-          </view>
+          <view wx:if="{{item.summary}}" class="muted">{{item.summary}}</view>
           <view wx:if="{{ayiListConfig.showIntro}}" class="info">{{item.intro}}</view>
           <view class="bottom">
-            <text wx:if="{{ayiListConfig.showSalary}}" class="price">￥{{item.salary}}</text>
+            <text wx:if="{{ayiListConfig.showSalary}}" class="price">{{item.salaryText}}</text>
             <text wx:if="{{ayiListConfig.showSchedule}}" class="muted">{{item.schedule}}</text>
           </view>
           <view class="card-actions">

@@ -15,11 +15,16 @@ Page({
     }
   },
 
-  async onLoad(options) {
+  onLoad(options) {
+    this.ayiId = options.id;
+  },
+
+  async onShow() {
     const app = getApp();
     if (!app.globalData.backendReady) await app.loadBackendData();
+    else await app.loadCatalog({force:true});
     const allAyis = app.globalData.ayis || [];
-    const id = options.id;
+    const id = this.ayiId;
     const ayi = allAyis.find((item) => id && String(item.id) === String(id)) || null;
     this.setData({
       ayi,
@@ -42,6 +47,9 @@ Page({
       return;
     }
     const { ayi } = this.data;
+    if (!ayi || ayi.recommendable === false) {
+      return wx.showToast({title:'当前暂不可预约',icon:'none'});
+    }
     const form = Object.assign({}, this.data.form);
     for (const field of ['name', 'address', 'phone']) form[field] = form[field].trim();
     form.date = scheduleText(this.data, false);

@@ -6,9 +6,9 @@ Page({
   },
 
   onLoad(options) {
-    this.setData({
-      redirect: options && options.redirect ? decodeURIComponent(options.redirect) : ''
-    });
+    let redirect = '';
+    try { redirect = decodeURIComponent(options?.redirect || ''); } catch {}
+    this.setData({redirect:redirect.startsWith('/pages/') ? redirect : ''});
   },
 
   onShow() {

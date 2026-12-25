@@ -208,12 +208,12 @@
             <text class="ayi-name">{{item.name}}</text>
             <text class="ayi-role">{{item.role}}</text>
           </view>
-          <view class="muted">{{item.experience}} 年经验 · {{item.hometown}}</view>
+          <view class="muted">{{item.summary}}</view>
           <view class="tag-line">
             <text wx:for="{{item.skills}}" wx:key="*this" class="tag">{{item}}</text>
           </view>
           <view class="ayi-bottom">
-            <text class="price">¥{{item.salary}}</text>
+            <text class="price">{{item.salaryText}}</text>
             <text class="muted">{{item.schedule}}</text>
           </view>
         </view>

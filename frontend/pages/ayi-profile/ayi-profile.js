@@ -20,12 +20,25 @@ Page({
   },
 
   onLoad() {
+    this.emptyForm = {...this.data.form};
+    this.owner = getApp().globalData.authUser?.id;
     this.loadProfile();
     this.edited = false;
   },
 
   onShow() {
     const app = getApp();
+    if (this.owner !== app.globalData.authUser?.id) {
+      const signedIn = this.owner == null && app.globalData.authUser?.role === 'ayi';
+      this.owner = app.globalData.authUser?.id;
+      if (signedIn && this.edited) {
+        this.refreshServiceTypes();
+        app.loadBackendData().then(()=>this.refreshServiceTypes());
+        return;
+      }
+      this.edited = false;
+      this.setData({form:{...this.emptyForm},serviceIndex:0,serviceText:'请选择服务类型',liveIndex:2,liveText:'均可'});
+    }
     this.refreshServiceTypes();
     app.loadBackendData().then(() => {
       if (!this.edited) this.loadProfile();
@@ -105,7 +118,7 @@ Page({
     }
     const { form, serviceTypes, serviceIndex, liveOptions, liveIndex } = this.data;
     const serviceType = serviceTypes[serviceIndex];
-    if (!form.name || !form.phone || !form.age || !form.experience || !serviceType) {
+    if (!form.name.trim() || !form.phone || !form.age || !form.experience || !serviceType) {
       wx.showToast({
         title: '请完善必填资料',
         icon: 'none'
@@ -114,6 +127,7 @@ Page({
     }
 
     const profile = Object.assign({}, form, {
+      name:form.name.trim(), phone:form.phone.trim(),
       serviceType,
       liveType: liveOptions[liveIndex]
     });

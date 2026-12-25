@@ -37,7 +37,8 @@ const workbench = (() => {
     if (resource) return allowed.includes(resource);
     if (route === 'calls') return allowed.includes('demands') && allowed.includes('ayis');
     if (route === 'deals') return allowed.includes('demands') && allowed.includes('orders');
-    return Object.hasOwn(hubActions, route) || allowed.includes('demands');
+    if (Object.hasOwn(hubActions, route)) return hubActions[route].some(([,target])=>compactRouteAllowed(target));
+    return allowed.includes('demands');
   }
   function updateCompactNav(route) {
     for (const link of document.querySelectorAll('.role-workbench-nav a')) {
@@ -180,15 +181,20 @@ const workbench = (() => {
       data.finance?['本月签单',cash(sum(data.deals.filter(x=>date(x.signed_at).startsWith(today().slice(0,7))))),'deals?month=1','按成交人归属',4]:
         ['累计跟进',data.follows.length,'scores?all=1','跟进记录',4]
     ];
+    const shortcuts = (manager()
+      ? [['待办','todos'],['面试','demands-interviews'],['本店员工','accounts'],['本店业绩','scores']]
+      : [['我的客户','mine'],['面试','demands-interviews'],['接单申请','applications'],['我的业绩','scores']])
+      .filter(([,target])=>compactRouteAllowed(target));
     const queue=[...due.sort((a,b)=>new Date(a.due)-new Date(b.due)),...pending.reverse()].slice(0,6);
     return `<div class="op-welcome"><div><h2>${h(currentUser.name||currentUser.username)}，你好</h2>
       <span>${today()}　·　${data.scope===null?'全部授权门店':data.scope.map(store).join('、')||'未分配门店'}</span></div>
-      <div>${btn('业绩考核','go','scores')} ${btn('进入客户公池 →','go','pool','solid')}</div></div>
+      ${compact() ? '' : '<div>'+btn('业绩考核','go','scores')+btn('进入客户公池 →','go','pool','solid')+'</div>'}</div>
+      ${compact() ? '<div class="daily-shortcuts">'+shortcuts.map(([label,target])=>btn(label,'go',target)).join('')+'</div>' : ''}
       <div class="op-metrics">${metrics.map(([label,value,url,detail,i])=>btn(`<span class="op-metric-head"><span class="op-metric-icon">${icon(groups[i][1])}</span><span>${label}</span></span><strong>${value}</strong><small>${detail}</small>`,'go',url,'op-metric')).join('')}</div>
       <div class="op-columns">${card('优先处理',btn('查看全部 →','go','pool','link'),
         queue.length?table('客户 / 服务|当前进度|所属门店|操作',queue.map(r=>tr(client(r),`<em class="${r.owner?'urgent':''}">${r.owner?'到期跟进':'待领取'}</em>`,store(r.store_id),actions(r,true)))):empty('当前没有待领取或到期的客户'))}
         ${card('最近动态',btn('全部记录','go','logs','link'),timeline(data.events.slice(0,5)))}</div>
-        ${card('常用入口','',`<div class="op-short">${[...document.querySelectorAll('.tabs .tab:not([hidden])')].filter(b=>['demands-list','ayis','demands-interviews','deals','calls','applications'].includes(b.dataset.route)).map(b=>btn(h(b.textContent)+'　↗','go',b.dataset.route)).join('')}</div>`)}`;
+        ${compact()?'':card('常用入口','',`<div class="op-short">${[...document.querySelectorAll('.tabs .tab:not([hidden])')].filter(b=>['demands-list','ayis','demands-interviews','deals','calls','applications'].includes(b.dataset.route)).map(b=>btn(h(b.textContent)+'　↗','go',b.dataset.route)).join('')}</div>`)}`;
   }
   function paged(rows,render){
     const count=Math.max(1,Math.ceil(rows.length/15));

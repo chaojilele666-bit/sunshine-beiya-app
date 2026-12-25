@@ -122,7 +122,7 @@
   right: 0;
   bottom: 0;
   display: flex;
-  padding: 18rpx 24rpx 28rpx;
+  padding: 18rpx 24rpx calc(18rpx + env(safe-area-inset-bottom));
   background: #ffffff;
   box-shadow: 0 -8rpx 24rpx rgba(31, 41, 51, 0.08);
   box-sizing: border-box;
@@ -137,3 +137,7 @@
 .bottom-bar .ghost-button {
   margin-right: 18rpx;
 }
+.page.detail-page { padding-bottom:calc(156rpx + env(safe-area-inset-bottom)); }
+.bottom-bar .ghost-button { height:88rpx; }
+.bottom-bar button { padding-inline:8rpx; }
+.info-text { min-width:0; overflow-wrap:anywhere; }

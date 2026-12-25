@@ -225,6 +225,7 @@ Page({
   onShow() {
     const app = getApp();
     this.refreshPage();
+    this.refreshUnreadCount();
     app.loadBackendData().then(() => {
       this.refreshPage();
     });
@@ -289,7 +290,6 @@ Page({
     this.refreshShortcutIcons(customerShortcuts, 'customerShortcuts');
     this.refreshShortcutIcons(ayiShortcuts, 'ayiShortcuts');
     this.refreshLogo(companyProfile.companyLogo);
-    this.refreshUnreadCount();
   },
 
   refreshUnreadCount() {
@@ -305,13 +305,14 @@ Page({
 
   refreshLogo(imageUrl) {
     const app = getApp();
-    if (!imageUrl) return;
+    this.logoSource = imageUrl;
+    if (!imageUrl) return this.setData({displayLogo:''});
     app.resolveImageForDisplay(imageUrl, { storeId: 'mine-company-logo' })
       .then((displayLogo) => {
-        this.setData({ displayLogo: displayLogo || '' });
+        if (this.logoSource === imageUrl) this.setData({ displayLogo: displayLogo || '' });
       })
       .catch(() => {
-        this.setData({ displayLogo: '' });
+        if (this.logoSource === imageUrl) this.setData({ displayLogo: '' });
       });
   },
 

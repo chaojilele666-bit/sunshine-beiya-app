@@ -13,7 +13,7 @@
     <view>
       <view class="login-status-title">{{isLoggedIn ? '已登录' : '未登录'}}</view>
       <view class="muted">
-        {{isLoggedIn ? '最近登录方式：' + (authUser.lastLoginMethod || '微信小程序') : '登录后可同步保存注册与最近登录信息'}}
+        {{isLoggedIn ? '个人记录已关联当前账号' : '登录后查看个人记录和消息'}}
       </view>
     </view>
     <button wx:if="{{!isLoggedIn}}" class="ghost-button login-status-button" bindtap="goLogin">去登录</button>

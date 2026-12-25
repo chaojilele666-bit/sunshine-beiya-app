@@ -118,3 +118,35 @@ test('directory groups real avatars with the manager first and links to the sele
   page.showStore({currentTarget:{dataset:{id:card.id,team:true}}});
   assert.equal(url,'/pages/store-detail/store-detail?id=4&section=team');
 });
+
+test('service search, salary sorting, availability and reset handle incomplete cards',t=>{
+  const page=loadPage('service',t,{globalData:{}},{});
+  page.data.ayis=[{id:1,hometown:null,salary:'面议'},{id:2,name:'陈阿姨',salary:'9,000/月',recommendable:true},
+    {id:3,skills:['保洁'],salary:'6000-8000/月',recommendable:false}];
+  const select=key=>page.showFilter({currentTarget:{dataset:{key}}});
+  const ids=()=>page.data.visibleAyis.map(row=>row.id);
+  select('salary');
+  assert.deepEqual(ids(),[3,2,1]);
+  select('salary');
+  assert.deepEqual(ids(),[2,3,1]);
+  select('available');
+  assert.deepEqual(ids(),[2]);
+  select('reset');
+  page.updateQuery({detail:{value:'保洁'}});
+  assert.deepEqual(ids(),[3]);
+});
+
+test('message tabs ignore stale responses and merge pages without duplicate rows',async t=>{
+  const pending=[];
+  const app={isLoggedIn:()=>true,fetchUnreadCount(){},fetchNotifications:()=>new Promise(done=>pending.push(done))};
+  const page=loadPage('messages',t,app,{});
+  page.onShow();
+  page.switchCategory({currentTarget:{dataset:{key:'unread'}}});
+  pending[1]({items:[{id:2}],total:2});
+  pending[0]({items:[{id:1}],total:1});
+  await new Promise(r=>setImmediate(r));
+  const next=page.loadMore();
+  pending[2]({items:[{id:2},{id:3}],total:2});
+  await next;
+  assert.deepEqual(page.data.messages.map(m=>m.id),[2,3]);
+});

@@ -20,7 +20,7 @@
         <text class="name">{{ayi.name}}</text>
         <text class="role">{{ayi.role}}</text>
       </view>
-      <view class="muted">{{ayi.age}} 岁 · {{ayi.experience}} 年经验 · {{ayi.hometown}}</view>
+      <view class="muted">{{ayi.summary}}</view>
       <view wx:if="{{ayi.rating}}" class="score">{{ayi.rating}} 分 · {{ayi.orders}} 次服务</view>
     </view>
   </view>
@@ -29,7 +29,7 @@
     <view class="block-title">服务信息</view>
     <view class="info-row">
       <text class="info-label">期望薪资</text>
-      <text class="price">¥{{ayi.salary}}</text>
+      <text class="price">{{ayi.salaryText}}</text>
     </view>
     <view class="info-row">
       <text class="info-label">可上户</text>
@@ -76,6 +76,6 @@
 
   <view class="bottom-bar">
     <button class="ghost-button" bindtap="callService">电话咨询</button>
-    <button class="primary-button" bindtap="goBooking">预约面试</button>
+    <button class="primary-button" disabled="{{ayi.recommendable === false}}" bindtap="goBooking">{{ayi.recommendable === false ? '暂不可约' : '预约面试'}}</button>
   </view>
 </view>

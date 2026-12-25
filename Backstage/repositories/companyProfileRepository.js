@@ -8,9 +8,9 @@ const DEFAULT_PROFILE = {
   companyLogo: '',
   defaultCity: '',
   introduction: '北京阳光北亚家政提供家政、母婴、养老护理和保洁等家庭服务咨询与匹配。',
-  customerServicePhone: '18611607087',
+  customerServicePhone: '',
   address: '',
-  businessHours: '09:00-18:00'
+  businessHours: ''
 };
 
 async function hasPublicProfileFields(client) {

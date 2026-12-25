@@ -2,8 +2,7 @@
   <view class="login-card">
     <view class="login-title">登录北京阳光北亚家政</view>
     <view class="login-desc">
-      登录后可以发布需求、申请工作、查看消息和管理个人资料。
-      您也可以暂不登录，先浏览服务、阿姨和门店信息。
+      登录后可发布需求、接单和查看消息。浏览门店与服务无需登录。
     </view>
 
     <button

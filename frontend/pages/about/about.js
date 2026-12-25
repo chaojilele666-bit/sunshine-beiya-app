@@ -138,13 +138,14 @@ Page({
 
   refreshLogo(imageUrl) {
     const app = getApp();
-    if (!imageUrl) return;
+    this.logoSource = imageUrl;
+    if (!imageUrl) return this.setData({displayLogo:''});
     app.resolveImageForDisplay(imageUrl, { storeId: 'about-company-logo' })
       .then((displayLogo) => {
-        this.setData({ displayLogo: displayLogo || '' });
+        if (this.logoSource === imageUrl) this.setData({ displayLogo: displayLogo || '' });
       })
       .catch(() => {
-        this.setData({ displayLogo: '' });
+        if (this.logoSource === imageUrl) this.setData({ displayLogo: '' });
       });
   },
 

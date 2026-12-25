@@ -254,6 +254,7 @@ Page({
     const app = getApp();
     const isCustomer = app.globalData.role === 'customer';
     const isAyi = app.globalData.role === 'ayi';
+    wx.setNavigationBarTitle?.({title:isCustomer?'首页':isAyi?'工作台':'选择身份'});
     this.refreshPage({ skipCompanyBanners: isCustomer });
     if (!isCustomer && !isAyi) {
       this.refreshCompanyBanners(false);
@@ -661,6 +662,6 @@ Page({
 
   switchRole() {
     getApp().setRole('');
-    this.refreshPage();
+    this.onShow();
   }
 });

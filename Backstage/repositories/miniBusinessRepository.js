@@ -111,7 +111,11 @@ async function createAppointment(user, body) {
       return existing;
     }
     const { rows: [ayi] } = await client.query(
-      'SELECT id, name, service_type FROM ayis WHERE id=$1 AND visible AND status=ANY($2::text[]) FOR SHARE',
+      `SELECT a.id, a.name, a.service_type FROM ayis a
+       WHERE a.id=$1 AND a.visible AND a.status=ANY($2::text[])
+         AND NOT EXISTS (SELECT 1 FROM ayi_availability av WHERE av.ayi_id=a.id
+           AND (av.service_status <> 'available' OR av.available_to < CURRENT_DATE))
+       FOR SHARE OF a`,
       [ayiId, CERTIFIED_STATUSES]
     );
     if (!ayi) throw new MiniError('这位阿姨暂不可预约', 409);

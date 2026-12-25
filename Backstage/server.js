@@ -920,8 +920,9 @@ async function handleApi(req, res) {
   const allowed = ['accounts', 'ayis', 'demands', 'appointments', 'applications', 'orders', 'stores', 'serviceModules', 'banners', 'orderDispatches', 'companyProfile'];
   if (resource === 'miniprogram' && req.method === 'GET' && parts.length === 2) {
     try {
-      const catalog = expandMiniprogramImages(req, await backstageRepository.getMiniprogramData());
-      catalog.stores = await registrations.catalog(catalog.stores, getRequestOrigin(req), db, teamPreview.enabled());
+      const acceptance = teamPreview.enabled();
+      const catalog = expandMiniprogramImages(req, await backstageRepository.getMiniprogramData(acceptance));
+      catalog.stores = await registrations.catalog(catalog.stores, getRequestOrigin(req), db, acceptance);
       catalog.companyProfile.customerServicePhone = await registrations.servicePhone(catalog.companyProfile.customerServicePhone);
       const gzipAccepted = String(req.headers['accept-encoding'] || '').split(',').some((entry) => {
         const [encoding, quality] = entry.trim().toLowerCase().split(';');
@@ -1286,6 +1287,20 @@ async function handleApi(req, res) {
       }
       if (req.method === 'PUT') {
         const body = await readBody(req);
+        if (!body || typeof body !== 'object') return send(res,400,{error:'公司配置格式错误'});
+        const previous = await companyProfileRepository.getProfile();
+        if (body.companyLogo == null) body.companyLogo = previous.companyLogo;
+        if (body.companyLogo && body.companyLogo !== previous.companyLogo) {
+          try {
+            teachers.validatePhoto(body.companyLogo);
+            if (Buffer.byteLength(body.companyLogo.split(',')[1],'base64')>256*1024) throw Error();
+          } catch {
+            return send(res,400,{error:'公司 Logo 仅支持 256 KB 以内的 JPEG 或 PNG'});
+          }
+        }
+        if (body.customerServicePhone && !await registrations.servicePhone(body.customerServicePhone)) {
+          return send(res,400,{error:'请填写有效的总部客服电话，不可使用员工私人号码'});
+        }
         send(res, 200, await companyProfileRepository.updateProfile(body, getActor(req, currentUser)));
         return;
       }

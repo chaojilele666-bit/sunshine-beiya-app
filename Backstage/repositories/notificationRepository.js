@@ -225,8 +225,14 @@ function filterForUser(user, filters = {}) {
   const params = [Number(user.id), user.role];
   if (filters.unread === 'true' || filters.unread === true) where.push('is_read = false');
   if (filters.messageType) {
-    params.push(`${filters.messageType}%`);
-    where.push(`message_type ILIKE $${params.length}`);
+    const patterns = new Map([
+      ['interview', ['interview%', 'appointment%', 'new_interview', 'new_appointment']],
+      ['review', ['review%', 'ayi_review%']],
+      ['demand', ['demand%', 'new_demand']],
+      ['application', ['application%', 'new_application']]
+    ]);
+    params.push(patterns.get(filters.messageType) || [filters.messageType+'%']);
+    where.push(`message_type ILIKE ANY($${params.length}::text[])`);
   }
   if (filters.keyword) {
     params.push(`%${String(filters.keyword).trim()}%`);

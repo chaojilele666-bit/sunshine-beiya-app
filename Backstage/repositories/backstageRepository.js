@@ -14,6 +14,13 @@ function publicAyi(item) {
     'id', 'age', 'hometown', 'serviceType', 'experience', 'liveType', 'salary', 'availableTime',
     'skills', 'storeId', 'featured', 'featuredTitle', 'status', 'intro', 'serviceStatus', 'recommendable'
   ]);
+  const withoutContact = value => typeof value==='string' &&
+    (/@|＠|微信|电话/.test(value) || /1[3-9]\d{9}/.test(value.normalize('NFKC').replace(/\D/g,'')))
+    ? '' : value;
+  for (const key of ['hometown','intro','availableTime','liveType','featuredTitle','serviceType','salary']) {
+    card[key] = withoutContact(card[key]);
+  }
+  if (Array.isArray(card.skills)) card.skills = card.skills.map(withoutContact).filter(Boolean);
   card.name = item.name ? `${item.name.slice(0, 1)}阿姨` : '家政员';
   return card;
 }
@@ -29,7 +36,7 @@ function publicJob(item) {
   };
 }
 
-async function getMiniprogramData() {
+async function getMiniprogramData(acceptance = false) {
   const [ayis, demands, stores, serviceModules, banners, companyProfile] = await Promise.all([
     // Keep identity documents, contact details and internal notes out of catalog queries.
     db.query(`SELECT a.id, a.name, a.age, a.hometown, a.service_type AS "serviceType",
@@ -40,9 +47,12 @@ async function getMiniprogramData() {
           AND (av.available_to IS NULL OR av.available_to >= CURRENT_DATE)) AS recommendable
       FROM ayis a LEFT JOIN ayi_availability av ON av.ayi_id = a.id
       WHERE a.status = ANY($1::text[]) AND a.visible IS TRUE
-      ORDER BY a.updated_at DESC, a.id DESC`, [CERTIFIED_STATUSES]),
+        AND (NOT $2::boolean OR a.source IS DISTINCT FROM '验收样本')
+      ORDER BY a.updated_at DESC, a.id DESC`, [CERTIFIED_STATUSES,acceptance]),
     db.query(`SELECT id, service_type AS "serviceType", city, address, start_time AS "startTime", budget, status
-      FROM demands WHERE status = ANY($1::text[]) ORDER BY updated_at DESC, id DESC`, [OPEN_JOB_STATUSES]),
+      FROM demands WHERE status = ANY($1::text[])
+        AND (NOT $2::boolean OR source IS DISTINCT FROM '验收样本')
+      ORDER BY updated_at DESC, id DESC`, [OPEN_JOB_STATUSES,acceptance]),
     resourceRepository.list('stores'),
     resourceRepository.list('serviceModules'),
     resourceRepository.list('banners'),
@@ -55,7 +65,9 @@ async function getMiniprogramData() {
     demands: demands.rows.map(publicJob),
     stores: stores.filter((item) => item.visible !== false),
     serviceModules: serviceModules.filter((item) => item.visible !== false).sort((a, b) => Number(a.sort || 0) - Number(b.sort || 0)),
-    banners: banners.filter((item) => item.visible !== false).sort((a, b) => Number(a.sort || 0) - Number(b.sort || 0)),
+    banners: banners.filter((item) => item.visible !== false)
+      .map(item=>acceptance && /^(\d)\1{3,}$/.test(item.subtitle || '') ? {...item,subtitle:''} : item)
+      .sort((a, b) => Number(a.sort || 0) - Number(b.sort || 0)),
     companyProfile: companyProfileRepository.publicProfile(companyProfile)
   };
 }

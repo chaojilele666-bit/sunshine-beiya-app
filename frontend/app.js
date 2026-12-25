@@ -90,28 +90,31 @@ function normalizeAyi(item, index) {
   const serviceType = item.serviceType || item.role || '家政';
   const surname = (item.name || '阿姨').slice(0, 1);
   const colors = ['#d9f1e9', '#f8e7d6', '#e7edff', '#e8f0f3', '#e9f5df', '#ffe7ef'];
+  const salary = String(item.salary || '').trim() || '面议';
+  const hometown = String(item.hometown || '').trim();
+  const experienceText = item.experience != null && item.experience !== '' ? item.experience + ' 年经验' : '';
+  const ageText = item.age ? item.age + ' 岁' : '';
   return Object.assign({}, item, {
     id: item.id,
+    hometown, ageText, experienceText,
+    summary:[ageText,experienceText,hometown].filter(Boolean).join(' · '),
+    salaryText:/^\d/.test(salary) ? '¥'+salary : salary,
     role: serviceType,
     serviceType,
     avatarText: surname,
     avatarColor: item.avatarColor || colors[index % colors.length],
-    salary: item.salary || '面议',
+    salary,
     rating: item.rating || '',
     orders: item.orders || 0,
     skills: Array.isArray(item.skills) ? item.skills : [],
     badges: item.badges || (['已认证', 'approved'].includes(item.status) ? ['资料已审核'] : []),
     schedule: item.availableTime || item.schedule || '可预约',
     liveType: item.liveType || '可协商',
-    area: item.area || '北京',
+    area: item.area || '待确认',
     available: item.availableTime || '可预约',
     comment: item.comment || '',
     intro: item.intro || '暂无个人介绍',
-    detail: item.detail || [
-      `服务类型：${serviceType}`,
-      `工作经验：${item.experience || '-'} 年`,
-      `可上户时间：${item.availableTime || '待确认'}`
-    ]
+    detail: Array.isArray(item.detail) ? item.detail : []
   });
 }
 
@@ -378,6 +381,7 @@ App({
 
   resetPrivateData() {
     this.privateRequest = null;
+    this.unreadRequest = null;
     Object.assign(this.globalData, {
       appointments: [], demands: [], applications: [], ayiProfile: null, certUploadEnabled: false, accountError: ''
     });
@@ -557,16 +561,22 @@ App({
       this.updateUnreadBadge(0);
       return Promise.resolve(0);
     }
-    return this.requestBackend('notifications/unread-count')
+    if (this.unreadRequest) return this.unreadRequest;
+    const request = this.requestBackend('notifications/unread-count')
       .then((data) => {
+        if (request !== this.unreadRequest) return 0;
         const count = Number(data.count || 0);
         this.updateUnreadBadge(count);
         return count;
       })
       .catch(() => {
-        this.updateUnreadBadge(0);
+        if (request === this.unreadRequest) this.updateUnreadBadge(0);
         return 0;
+      }).finally(() => {
+        if (request === this.unreadRequest) this.unreadRequest = null;
       });
+    this.unreadRequest = request;
+    return request;
   },
 
   updateUnreadBadge(count) {
@@ -584,7 +594,7 @@ App({
   markNotificationRead(id) {
     return this.requestBackend(`notifications/${id}/read`, 'PUT')
       .then((result) => {
-        this.fetchUnreadCount();
+        this.unreadRequest = null;
         return result;
       });
   },
@@ -592,7 +602,7 @@ App({
   markAllNotificationsRead() {
     return this.requestBackend('notifications/read-all', 'PUT')
       .then((result) => {
-        this.fetchUnreadCount();
+        this.unreadRequest = null;
         return result;
       });
   },

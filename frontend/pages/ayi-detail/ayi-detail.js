@@ -5,11 +5,16 @@ Page({
     backendError: ''
   },
 
-  async onLoad(options) {
+  onLoad(options) {
+    this.ayiId = options.id;
+  },
+
+  async onShow() {
     const app = getApp();
     if (!app.globalData.backendReady) await app.loadBackendData();
+    else await app.loadCatalog({force:true});
     const allAyis = app.globalData.ayis || [];
-    const id = options.id;
+    const id = this.ayiId;
     const ayi = allAyis.find((item) => id && String(item.id) === String(id)) || null;
     this.setData({
       ayi,
@@ -25,6 +30,7 @@ Page({
   },
 
   goBooking() {
+    if (!this.data.ayi || this.data.ayi.recommendable === false) return;
     wx.navigateTo({
       url: `/pages/booking/booking?id=${this.data.ayi.id}`
     });
