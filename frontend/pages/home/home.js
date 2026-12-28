@@ -277,7 +277,6 @@ Page({
 
   refreshPage(options) {
     const app = getApp();
-    const profile = app.globalData.ayiProfile;
     const backendAyis = app.globalData.ayis || [];
     const backendDemands = app.globalData.backendDemands || [];
     // Keep the full hall intact. Recommend rows with a readable trade and schedule.
@@ -289,9 +288,7 @@ Page({
       noRole: !app.globalData.role,
       isCustomer: app.globalData.role === 'customer',
       isAyi: app.globalData.role === 'ayi',
-      profile,
-      profileText: profile ? `资料状态：${profile.status}` : '请先完善个人资料和证件信息',
-      applications: app.globalData.applications,
+      applications: (app.globalData.applications || []).map(({id})=>({id})),
       todayJobs: jobs.slice(0, 3),
       ayiJobSource: jobs,
       recommended: getFeaturedAyis(backendAyis).map(a=>({...a,skillsText:(a.skills || []).slice(0,3).join(' · ')})),

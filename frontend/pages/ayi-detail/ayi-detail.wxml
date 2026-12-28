@@ -1,7 +1,6 @@
 <view class="page detail-page" wx:if="{{backendError}}">
   <view class="empty card">
-    <view class="empty-title">服务暂时不可用，请稍后重试</view>
-    <view class="muted">后台数据读取失败，当前不展示本地样例数据。</view>
+    <page-state label="服务暂时不可用" retry bind:retry="onShow" />
   </view>
 </view>
 

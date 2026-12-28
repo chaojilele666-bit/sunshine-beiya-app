@@ -29,7 +29,7 @@
       </view>
     </scroll-view>
 
-    <view wx:if="{{loading}}" class="empty-card">正在加载消息...</view>
+    <page-state wx:if="{{loading}}" label="正在加载消息…" />
 
     <view wx:elif="{{loadError}}" class="empty-card">
       <view class="empty-title">服务暂时不可用，请稍后重试</view>

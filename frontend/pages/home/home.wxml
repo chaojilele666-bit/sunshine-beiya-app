@@ -46,7 +46,7 @@
       </view>
       <view wx:if="{{companyBanners.length>1}}" class="pause" bindtap="togglePlay" aria-label="{{playing?'暂停轮播':'播放轮播'}}">{{playing?'Ⅱ':'▷'}}</view>
     </view>
-    <view wx:if="{{backendError}}" class="status-tip" bindtap="onShow">加载失败，点击重试</view>
+    <page-state wx:if="{{backendError}}" label="首页加载失败" retry bind:retry="onShow" />
     <view class="pair" wx:if="{{isCustomer}}">
       <button class="primary-button" bindtap="goList"><view class="lens"></view>找阿姨</button>
       <button class="ghost-button" bindtap="goDemand">＋ 发布需求</button>

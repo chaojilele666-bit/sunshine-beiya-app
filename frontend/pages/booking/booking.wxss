@@ -12,7 +12,7 @@
   height: 104rpx;
   line-height: 104rpx;
   border-radius: 52rpx;
-  color: #1f2933;
+  color: var(--ink);
   text-align: center;
   font-size: 34rpx;
   font-weight: 800;
@@ -30,7 +30,7 @@
 
 .field {
   padding: 24rpx 0;
-  border-bottom: 1rpx solid #edf0f2;
+  border-bottom: 1rpx solid var(--line);
 }
 
 .field:last-child {
@@ -39,19 +39,19 @@
 
 .label {
   margin-bottom: 12rpx;
-  color: #35424d;
+  color: var(--ink);
   font-weight: 700;
 }
 
 input {
   height: 56rpx;
-  color: #1f2933;
+  color: var(--ink);
 }
 
 textarea {
   width: 100%;
   min-height: 150rpx;
-  color: #1f2933;
+  color: var(--ink);
 }
 
 .submit {

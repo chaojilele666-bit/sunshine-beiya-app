@@ -313,7 +313,9 @@ Page({
     // Profile and certificate management live in the personal center.
 
     const merged = this.formatDemandList(backendDemands, applications, ayiApplyConfig);
+    const cities=['全部区域',...new Set(merged.map(d=>d.city).filter(Boolean))];
     this.setData({
+      cities,cityIndex:Math.max(0,cities.indexOf(this.data.cities?.[this.data.cityIndex])),
       ayis: sourceAyis,
       groups: filterGroups(sourceAyis,this.data.selected),
       allDemands: merged
@@ -465,9 +467,22 @@ Page({
     this.refreshServiceTypes(type);
   },
 
+  chooseCity(e){
+    this.setData({cityIndex:Number(e.detail.value)});
+    this.filterDemands(this.data.activeType);
+  },
+  sortBudget(){
+    this.setData({byBudget:!this.data.byBudget});
+    this.filterDemands(this.data.activeType);
+  },
   filterDemands(type, source) {
     const list = source || this.data.allDemands || [];
-    const demands = list.filter((item) => type === ALL_SERVICE_TYPE || item.serviceType === type);
+    const demands = list.filter(item=>(type===ALL_SERVICE_TYPE || item.serviceType===type)
+      && (!this.data.cityIndex || item.city===this.data.cities[this.data.cityIndex]));
+    if (this.data.byBudget) {
+      const salary=d=>Number(String(d.budget || '').replace(/[,，]/g,'').match(/\d+/)?.[0] || 0);
+      demands.sort((a,b)=>salary(b)-salary(a));
+    }
     this.setData({
       activeType: type,
       demands,

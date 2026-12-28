@@ -1,0 +1,4 @@
+<view class="feedback">
+  <text>{{label}}</text>
+  <button wx:if="{{retry}}" class="retry" bindtap="reload">重新加载</button>
+</view>

@@ -17,7 +17,7 @@
   line-height: 104rpx;
   margin-right: 22rpx;
   border-radius: 52rpx;
-  background: #006e59;
+  background: var(--brand);
   color: #ffffff;
   text-align: center;
   font-weight: 800;
@@ -37,19 +37,19 @@
 
 .brand-desc,
 .role-note {
-  color: #5d6873;
+  color: var(--muted);
   line-height: 1.5;
 }
 
 .role-heading {
-  color: #1f2933;
+  color: var(--ink);
   font-size: 42rpx;
   font-weight: 900;
 }
 
 .role-subtitle {
   margin-top: 8rpx;
-  color: #77818c;
+  color: var(--muted);
   font-size: 26rpx;
 }
 
@@ -67,14 +67,14 @@
 }
 
 .role-title {
-  color: #1f2933;
+  color: var(--ink);
   font-size: 32rpx;
   font-weight: 900;
 }
 
 .role-desc {
   margin-top: 8rpx;
-  color: #5d6873;
+  color: var(--muted);
   font-size: 25rpx;
   line-height: 1.45;
 }
@@ -92,11 +92,11 @@
 }
 
 .role-button.customer {
-  background: #006e59;
+  background: var(--brand);
 }
 
 .role-button.ayi {
-  background: #006e59;
+  background: var(--brand);
 }
 
 .home {background:var(--paper);padding:0 34rpx calc(48rpx + env(safe-area-inset-bottom));}
@@ -128,7 +128,7 @@
 .copy,.meta,.skills,.status-tip {font-size:25rpx;line-height:1.65;color:#415850;overflow-wrap:anywhere;}
 .copy {margin-top:6rpx;}
 .heading {margin-top:32rpx;font-size:38rpx;font-weight:700;}
-.person,.job,.step {padding:25rpx 0;border-bottom:1rpx solid #e6ebe6;gap:24rpx;}
+.person,.job,.step {padding:25rpx 0;border-bottom:1rpx solid var(--line);gap:24rpx;}
 .portrait {flex:none;display:block;width:158rpx;height:190rpx;background:var(--soft);color:var(--brand);border-radius:22rpx;font-size:52rpx;overflow:hidden;}
 .person-info {flex:1;min-width:0;}
 .money {color:var(--pay);font-size:27rpx;overflow-wrap:anywhere;}

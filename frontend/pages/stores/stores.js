@@ -111,6 +111,7 @@ Page({
 
   async onShow() {
     const app = getApp();
+    this.setData({loaded:false});
     await app.loadBackendData({force:true});
     await this.refreshStores();
   },
@@ -137,30 +138,28 @@ Page({
     filterConfig.districts = uniqueList([...filterConfig.districts,...visibleStoreSource.map(store=>store.district)]);
     const currentDistrict = filterConfig.districts.includes(this.data.activeDistrict)
       ? this.data.activeDistrict : DEFAULT_ALL_DISTRICT;
-    const storesWithImages = await Promise.all(visibleStoreSource.map(async store => {
+    const cards = visibleStoreSource.map(store=>{
+      const team = (store.team || []).slice().sort((a,b)=>Number(!!b.manager)-Number(!!a.manager));
+      return {...store,team,managerName:team.find(person=>person.manager)?.display || '',avatars:[],displayImage:''};
+    });
+    const render = stores=>this.setData({
+      preview:reviewing, city:(app.globalData.companyProfile || {}).defaultCity || DEFAULT_CITY,
+      storeFilterConfig:filterConfig,districtNames:filterConfig.districts,
+      activeDistrict:currentDistrict,stores,loaded:true
+    },()=>{this.refreshDistricts();this.applyFilters();});
+    render(cards);
+    const storesWithImages = await Promise.all(cards.map(async store => {
       const photo = async src => {
         if (!src) return '';
         try { return await resolve(src,{storeId:store.id}); } catch { return ''; }
       };
-      const team = (store.team || []).slice().sort((a,b)=>Number(!!b.manager)-Number(!!a.manager));
-      const manager = team.find(person=>person.manager);
-      const avatars = await Promise.all(team.slice(0,3).map(async person=>({
+      const avatars = await Promise.all(store.team.slice(0,3).map(async person=>({
         id:person.id,src:await photo(person.photo)
       })));
-      return {...store,team,avatars,managerName:manager?.display || '',displayImage:await photo(store.image)};
+      return {...store,avatars,displayImage:await photo(store.image)};
     }));
     if (request !== this.latest || reviewing!==preview.active()) return;
-    this.setData({
-      preview:reviewing,
-      city: (app.globalData.companyProfile || {}).defaultCity || DEFAULT_CITY,
-      storeFilterConfig: filterConfig,
-      districtNames: filterConfig.districts,
-      activeDistrict: currentDistrict,
-      stores: storesWithImages
-    }, () => {
-      this.refreshDistricts();
-      this.applyFilters();
-    });
+    this.setData({stores:storesWithImages},()=>this.applyFilters());
   },
 
   updateQuery(event) {
@@ -222,7 +221,6 @@ Page({
       ...(store.team || []).map(person => [person.display,person.area,person.skills,person.position].join(' '))
     ].join(' ').includes(keyword));
     this.setData({
-      loaded:true,
       error:!this.data.preview && !!getApp().globalData.backendError,
       visibleStores: this.data.storeFilterConfig.visible === false ? [] : list,
       emptyText: (!this.data.preview && getApp().globalData.backendError) || (this.data.storeFilterConfig.visible === false

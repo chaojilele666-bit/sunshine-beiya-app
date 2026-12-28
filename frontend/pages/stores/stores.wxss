@@ -1,24 +1,24 @@
 @import "../../utils/branch.wxss";
-.directory { background:#f4f8f7; color:#173630; padding:34rpx 24rpx 40rpx; }
+.directory { background:var(--paper); color:var(--ink); padding:34rpx 24rpx 40rpx; }
 .toolbar,.region,.search,.identity,.line,.team,.faces { display:flex; align-items:center; }
 .toolbar,.team,.line { justify-content:space-between; }
 .toolbar { position:relative; z-index:4; height:55rpx; }
 .title,.name { font-size:32rpx; font-weight:700; }
-.region { color:#057b68; font-size:23rpx; padding:14rpx 0 14rpx 20rpx; }
+.region { color:var(--brand); font-size:23rpx; padding:14rpx 0 14rpx 20rpx; }
 .region text { margin-left:9rpx; font-size:22rpx; }
 .search { background:white; border-radius:48rpx; padding:0 28rpx; height:76rpx; gap:28rpx; margin-top:26rpx; }
 .search input { flex:1; font-size:25rpx; }
 .placeholder { color:#777; }
-.lens { width:23rpx; height:23rpx; border:2.6rpx solid #768c86; border-radius:50%; position:relative; margin-bottom:5rpx; }
-.lens::after { content:""; position:absolute; width:13rpx; height:3rpx; background:#768c86; transform:rotate(45deg); right:-10rpx; bottom:-5rpx; border-radius:4rpx; }
+.lens { width:23rpx; height:23rpx; border:2.6rpx solid var(--muted); border-radius:50%; position:relative; margin-bottom:5rpx; }
+.lens::after { content:""; position:absolute; width:13rpx; height:3rpx; background:var(--muted); transform:rotate(45deg); right:-10rpx; bottom:-5rpx; border-radius:4rpx; }
 .scope { color:#5c7e76; font-size:22rpx; margin:18rpx 4rpx 30rpx; }
 .shade { position:fixed; inset:0; z-index:2; background:rgba(12,40,32,.15); }
-.menu { position:absolute; top:100rpx; right:24rpx; z-index:5; padding:12rpx; width:280rpx; background:white; border-radius:24rpx; box-shadow:0 12rpx 50rpx rgba(12,45,33,.14); }
+.menu { position:absolute; top:100rpx; right:24rpx; z-index:5; padding:12rpx; width:280rpx; background:white; border-radius:24rpx; box-shadow:none; }
 .options { height:440rpx; }
 .option { padding:18rpx 24rpx; font-size:27rpx; border-radius:14rpx; }
-.active { background:#e6f6ee; color:#106a4b; font-weight:600; }
+.active { background:var(--soft); color:var(--brand); font-weight:600; }
 .access { color:#137454; border-top:1rpx solid #edf3ef; padding:24rpx; font-weight:600; }
-.branch,.empty { background:white; padding:24rpx; margin-top:22rpx; border-radius:32rpx; box-shadow:0 6rpx 30rpx rgba(19,62,45,.04); }
+.branch,.empty { background:white; padding:24rpx; margin-top:22rpx; border-radius:32rpx; box-shadow:none; }
 .empty { text-align:center; color:#64776e; line-height:2; }
 .identity { gap:18rpx; }
 .cover { width:156rpx; height:110rpx; border-radius:20rpx; flex-shrink:0; }

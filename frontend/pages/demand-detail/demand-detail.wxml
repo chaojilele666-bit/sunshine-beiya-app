@@ -1,8 +1,5 @@
 <view class="page demand-detail-page">
-  <view wx:if="{{loading}}" class="empty card">
-    <view class="empty-title">正在读取需求</view>
-    <view class="muted">请稍候</view>
-  </view>
+  <page-state wx:if="{{loading}}" label="正在读取需求…" />
 
   <view wx:elif="{{error}}" class="empty card">
     <view class="empty-title">{{error}}</view>

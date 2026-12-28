@@ -1,5 +1,9 @@
 <view class="page applications-page">
-  <view wx:if="{{accountError}}" class="empty card" bindtap="onShow">{{accountError}}</view>
+  <view wx:if="{{needLogin}}" class="empty card">
+    <view class="empty-title">登录后查看接单进度</view>
+    <button class="primary-button empty-button" bindtap="goLogin">去登录</button>
+  </view>
+  <view wx:elif="{{accountError}}" class="empty card" bindtap="onShow">{{accountError}}</view>
   <view wx:elif="{{noApplications}}" class="empty card">
     <view class="empty-title">还没有接单申请</view>
     <view class="muted">去需求大厅看看有没有适合你的家庭需求。</view>

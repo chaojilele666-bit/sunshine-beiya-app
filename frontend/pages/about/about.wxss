@@ -10,7 +10,7 @@
   height: 108rpx;
   line-height: 108rpx;
   border-radius: 54rpx;
-  background: #1f8a70;
+  background: var(--brand);
   color: #ffffff;
   text-align: center;
   font-weight: 800;
@@ -19,7 +19,7 @@
 .brand-logo-image {
   display: block;
   line-height: normal;
-  background: #edf8f4;
+  background: var(--soft);
 }
 
 .brand-content {
@@ -29,7 +29,7 @@
 
 .brand-kicker {
   margin-bottom: 6rpx;
-  color: #1f8a70;
+  color: var(--brand);
   font-size: 24rpx;
   font-weight: 800;
 }
@@ -54,18 +54,18 @@
   display: flex;
   align-items: center;
   min-height: 58rpx;
-  color: #35424d;
+  color: var(--ink);
 }
 
 .info-line {
   margin-bottom: 12rpx;
-  color: #35424d;
+  color: var(--ink);
   line-height: 1.55;
 }
 
 .store {
   padding: 18rpx 0;
-  border-bottom: 1rpx solid #edf0f2;
+  border-bottom: 1rpx solid var(--line);
 }
 
 .store:last-child {
@@ -86,7 +86,7 @@
   margin-right: 14rpx;
   padding: 0 6rpx;
   border-radius: 14rpx;
-  background: #1f8a70;
+  background: var(--brand);
   color: #ffffff;
   text-align: center;
   font-size: 20rpx;
@@ -100,10 +100,13 @@
 }
 
 .line-title {
-  color: #35424d;
+  color: var(--ink);
   font-weight: 700;
 }
 
 .call-button {
   margin-top: 24rpx;
 }
+
+.about-page .brand {background:var(--soft);border:none;}
+.about-page .brand-name {color:var(--brand);}

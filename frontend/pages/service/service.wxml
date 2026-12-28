@@ -26,7 +26,7 @@
       <view bindtap="showFilter" data-key="reset" class="reset">重置</view>
       <view bindtap="toggleFilters" class="done">查看 {{visibleAyis.length}} 人</view>
     </view>
-    <view wx:if="{{backendError}}" class="empty" bindtap="onShow">服务加载失败，点击重试</view>
+    <page-state wx:if="{{backendError}}" label="服务加载失败" retry bind:retry="onShow" />
     <view wx:elif="{{noAyis || !ayiListConfig.visible}}" class="empty">{{ayiListConfig.emptyTitle}}</view>
     <block wx:else>
       <view wx:for="{{visibleAyis}}" wx:key="id" class="person-row" hover-class="pressed" bindtap="goAyiDetail" data-id="{{item.id}}">
@@ -49,8 +49,7 @@
 
   <view wx:if="{{isAyi}}">
     <view wx:if="{{backendError}}" class="empty card">
-      <view class="empty-title">服务暂时不可用，请稍后重试</view>
-      <view class="muted">后台数据读取失败，当前不展示本地样例数据。</view>
+      <page-state label="服务暂时不可用" retry bind:retry="onShow" />
     </view>
 
     <view wx:if="{{ayiJobTop.visible !== false}}" class="hero">
@@ -73,6 +72,10 @@
       </view>
     </view>
 
+    <view class="controls">
+      <picker range="{{cities}}" value="{{cityIndex}}" bindchange="chooseCity"><view class="control">{{cities[cityIndex]}} ⌄</view></picker>
+      <view class="control {{byBudget?'on':''}}" bindtap="sortBudget">{{byBudget?'预算从高到低 ↓':'按预算排序'}}</view>
+    </view>
     <view wx:if="{{ayiJobListConfig.visible !== false}}">
       <view wx:for="{{demands}}" wx:key="id" class="demand-card card">
         <view class="topline">

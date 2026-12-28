@@ -15,7 +15,7 @@
   line-height: 148rpx;
   margin-right: 24rpx;
   border-radius: 74rpx;
-  color: #1f2933;
+  color: var(--ink);
   text-align: center;
   font-size: 46rpx;
   font-weight: 800;
@@ -53,7 +53,7 @@
 
 .score {
   margin-top: 16rpx;
-  color: #d45d3c;
+  color: var(--pay);
   font-weight: 700;
 }
 
@@ -69,7 +69,7 @@
 }
 
 .price {
-  color: #d45d3c;
+  color: var(--pay);
   font-size: 34rpx;
   font-weight: 800;
 }
@@ -83,14 +83,14 @@
 
 .info-label {
   flex: 0 0 140rpx;
-  color: #8b949e;
+  color: var(--muted);
   font-size: 26rpx;
 }
 
 .info-text {
   min-width: 0;
   flex: 1;
-  color: #35424d;
+  color: var(--ink);
   font-size: 28rpx;
   word-break: break-all;
 }
@@ -107,7 +107,7 @@
 
 .intro,
 .detail-line {
-  color: #35424d;
+  color: var(--ink);
   line-height: 1.65;
   word-break: break-all;
 }
@@ -124,7 +124,7 @@
   display: flex;
   padding: 18rpx 24rpx calc(18rpx + env(safe-area-inset-bottom));
   background: #ffffff;
-  box-shadow: 0 -8rpx 24rpx rgba(31, 41, 51, 0.08);
+  box-shadow:none;
   box-sizing: border-box;
 }
 
@@ -141,7 +141,7 @@
 .bottom-bar .ghost-button { height:88rpx; }
 .bottom-bar button { padding-inline:8rpx; }
 .info-text { min-width:0; overflow-wrap:anywhere; }
-.detail-page { background:#fcfbf7; color:#163f35; }
+.detail-page { background:var(--paper); color:#163f35; }
 .detail-page .card { box-shadow:none; border:1rpx solid #edf0e8; border-radius:24rpx; }
 .profile { align-items:center; }
 .profile .avatar { flex-basis:180rpx; width:180rpx; height:208rpx; border-radius:24rpx; }
@@ -149,5 +149,5 @@
 .block-title { font-size:31rpx; }
 .info-label { color:#61756c; }
 .intro { white-space:pre-wrap; }
-.bottom-bar .primary-button { background:#106451; }
+.bottom-bar .primary-button { background:var(--brand); }
 .bottom-bar .primary-button[disabled] { background:#dce4df;color:#60766d; }
