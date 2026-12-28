@@ -22,14 +22,14 @@
   ],
   "window": {
     "navigationBarTitleText": "北京阳光北亚家政",
-    "navigationBarBackgroundColor": "#ffffff",
+    "navigationBarBackgroundColor": "#fffefa",
     "navigationBarTextStyle": "black",
-    "backgroundColor": "#f6f7f9"
+    "backgroundColor": "#fffefa"
   },
   "tabBar": {
-    "color": "#748981",
-    "selectedColor": "#008571",
-    "backgroundColor": "#ffffff",
+    "color": "#687871",
+    "selectedColor": "#006e59",
+    "backgroundColor": "#fffefa",
     "borderStyle": "white",
     "list": [
       {

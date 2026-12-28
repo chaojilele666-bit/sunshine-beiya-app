@@ -1,6 +1,6 @@
 page {
-  background: #f4f8f7;
-  color: #193831;
+  background: #fffefa;
+  color: #192e29;
   font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
   font-size: 28rpx;
 }
@@ -74,7 +74,7 @@ textarea {
   font-size: 24rpx;
 }
 
-page { --brand:#087c68; --soft:#e4f5ef; --muted:#60766f; }
+
 .page { padding-bottom:calc(32rpx + env(safe-area-inset-bottom)); }
 button { font-weight:600; }
 button::after { border:none; }
@@ -92,3 +92,23 @@ button:active, navigator:active { opacity:.78; }
   .page { padding-left:18rpx; padding-right:18rpx; }
   .page .primary-button,.page .ghost-button { padding-inline:16rpx; }
 }
+
+page {
+  --brand:#006e59; --soft:#eaf4ef; --paper:#fffefa; --ink:#192e29; --muted:#687871; --pay:#b35b2d;
+  --line:#e1e9e3; --radius:24rpx;
+  background:var(--paper); color:var(--ink);
+}
+.page .card,.messages-page .card {box-shadow:none;border-radius:var(--radius);border:1rpx solid var(--line);}
+.page .muted,.page .empty {color:var(--muted);}
+.page .primary-button,.page .ghost-button {min-height:86rpx;border-radius:22rpx;font-size:29rpx;border:0;}
+.page .primary-button {background:var(--brand);color:white;}
+.page .ghost-button {background:var(--soft);color:var(--brand);}
+.page .price {color:var(--pay);}
+.page .tag {background:var(--soft);color:var(--brand);}
+.page .field .label {color:var(--ink);font-weight:600;}
+.page .field input,.page .field textarea,.page .field .picker-value {background:#f6f8f4;border-radius:17rpx;padding-inline:18rpx;min-height:80rpx;}
+.page .section-title,.page .block-title {color:var(--ink);font-weight:650;}
+.page button[disabled] {color:#546e62;background:#e2eae4;}
+.page .empty-title {color:var(--ink);}
+.page .error {color:#a73d26;}
+.page .primary-button:active,.page .ghost-button:active {opacity:.8;}

@@ -258,7 +258,7 @@ Page({
       && item.targetType === 'ayi_service_apply_action');
 
     const serviceTypeNames = [...new Set([ALL_SERVICE_TYPE,...serviceModules.map(item=>item.title),
-      ...(role==='customer'?sourceAyis.map(item=>item.serviceType):[])].filter(Boolean))];
+      ...(role==='customer'?sourceAyis:backendDemands).map(item=>item.serviceType).filter(v=>v && !/^\d+$/.test(v))].filter(Boolean))];
     const customerTop = buildCustomerTop(customerTopModule);
     const fallbackActions = DEFAULT_CUSTOMER_ACTIONS.concat(serviceModules.slice(0, 2).map((item) => ({
       id: `service-${item.id}`,
@@ -310,7 +310,7 @@ Page({
       backendError: app.globalData.backendError || ''
     });
 
-    if (role==='ayi') this.refreshAyiTopActionIcons(ayiServiceTopActions);
+    // Profile and certificate management live in the personal center.
 
     const merged = this.formatDemandList(backendDemands, applications, ayiApplyConfig);
     this.setData({

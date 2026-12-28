@@ -57,24 +57,6 @@
       <view class="eyebrow">{{ayiJobTop.eyebrow}}</view>
       <view class="title">{{ayiJobTop.title}}</view>
       <view class="muted">{{ayiJobTop.description}}</view>
-      <view class="hero-actions">
-        <button class="primary-button hero-button" bindtap="goProfile">{{ayiJobTop.profileButtonText}}</button>
-        <button class="ghost-button hero-button" bindtap="goCerts">{{ayiJobTop.certButtonText}}</button>
-      </view>
-    </view>
-
-    <view wx:if="{{ayiServiceTopActions.length}}" class="work-head">
-      <view
-        wx:for="{{ayiServiceTopActions}}"
-        wx:key="id"
-        class="work-tile"
-        bindtap="useAyiTopAction"
-        data-item="{{item}}"
-      >
-        <image wx:if="{{item.displayIcon}}" class="work-tile-icon" src="{{item.displayIcon}}" mode="aspectFit" />
-        <view class="work-tile-title">{{item.title}}</view>
-        <view wx:if="{{item.description}}" class="work-tile-desc">{{item.description}}</view>
-      </view>
     </view>
 
     <view class="type-scroll">

@@ -250,17 +250,27 @@ Page({
   bannerLoadSeq: 0,
   serviceCenterLoadSeq: 0,
 
+  onLoad() {
+    const menu = wx.getMenuButtonBoundingClientRect?.();
+    this.setData({topInset:menu?.bottom || (wx.getWindowInfo?.().statusBarHeight || 20)+36,playing:true,slide:0});
+  },
+  changeSlide(e){this.setData({slide:e.detail.current});},
+  selectSlide(e){this.setData({slide:Number(e.currentTarget.dataset.index)});},
+  togglePlay(){this.setData({playing:!this.data.playing});},
+
   onShow() {
     const app = getApp();
     const isCustomer = app.globalData.role === 'customer';
     const isAyi = app.globalData.role === 'ayi';
     wx.setNavigationBarTitle?.({title:isCustomer?'首页':isAyi?'工作台':'选择身份'});
-    this.refreshPage({ skipCompanyBanners: isCustomer });
+    this.setData({loading:true});
+    this.refreshPage({ skipCompanyBanners: isCustomer || isAyi });
     if (!isCustomer && !isAyi) {
       this.refreshCompanyBanners(false);
       return;
     }
     app.loadBackendData().then(() => {
+      this.setData({loading:false});
       this.refreshPage();
     });
   },
@@ -270,7 +280,9 @@ Page({
     const profile = app.globalData.ayiProfile;
     const backendAyis = app.globalData.ayis || [];
     const backendDemands = app.globalData.backendDemands || [];
-    const jobs = backendDemands;
+    // Keep the full hall intact. Recommend rows with a readable trade and schedule.
+    const jobs = backendDemands.filter(job=>job.serviceType && !/^\d+$/.test(job.serviceType)
+      && !/^\d{1,3}$/.test(String(job.startTime || '').trim()));
     const companyProfile = Object.assign({}, DEFAULT_PUBLIC_PROFILE, app.globalData.companyProfile || {});
     this.setData({
       role: app.globalData.role,
@@ -282,25 +294,28 @@ Page({
       applications: app.globalData.applications,
       todayJobs: jobs.slice(0, 3),
       ayiJobSource: jobs,
-      recommended: getFeaturedAyis(backendAyis),
+      recommended: getFeaturedAyis(backendAyis).map(a=>({...a,skillsText:(a.skills || []).slice(0,3).join(' · ')})),
       companyProfile,
       companyDisplayName: companyProfile.companyName || companyProfile.shortName || DEFAULT_PUBLIC_PROFILE.companyName,
       companyDefaultCity: companyProfile.defaultCity || DEFAULT_PUBLIC_PROFILE.defaultCity,
       backendError: app.globalData.backendError || ''
     });
-    this.refreshCompanyLogo(companyProfile.companyLogo);
+    if (!options?.skipCompanyBanners) this.refreshCompanyLogo(companyProfile.companyLogo);
     if (app.globalData.role === 'customer') {
       this.refreshServiceCenter(app.globalData.serviceModules || []);
     } else if (app.globalData.role === 'ayi') {
-      this.refreshServiceCenter([]);
+      this.refreshServiceCenter(app.globalData.serviceModules || []);
       this.refreshAyiHome(app.globalData.serviceModules || []);
     } else {
       this.refreshServiceCenter([]);
       this.refreshAyiHome([]);
     }
     if (options && options.skipCompanyBanners) return;
-    if (app.globalData.role === 'customer') {
-      this.refreshCompanyBanners(true, app.globalData.banners || []);
+    if (app.globalData.role) {
+      const worker = app.globalData.role==='ayi';
+      const banners = (app.globalData.banners || []).filter(b=>!worker ||
+        ['无跳转','none','公司介绍','about','company','门店','stores','work','找工作',''].includes(b.targetType || ''));
+      this.refreshCompanyBanners(true,banners);
     } else {
       this.refreshCompanyBanners(false, []);
     }
@@ -327,12 +342,8 @@ Page({
     const app = getApp();
     const bannersSource = Array.isArray(sourceBanners) ? sourceBanners : [];
 
-    console.log('[home-banner] role=', app.globalData.role);
-    console.log('[home-banner] sourceCount=', bannersSource.length);
 
     if (!shouldShow) {
-      console.log('[home-banner] validCount=', 0);
-      console.log('[home-banner] displayedCount=', 0);
       this.setData({ companyBanners: [] });
       return;
     }
@@ -341,10 +352,8 @@ Page({
       .filter((item) => item && item.visible !== false && item.image)
       .sort((a, b) => Number(a.sort || 0) - Number(b.sort || 0));
 
-    console.log('[home-banner] validCount=', validBanners.length);
 
     if (!validBanners.length) {
-      console.log('[home-banner] displayedCount=', 0);
       this.setData({ companyBanners: [] });
       return;
     }
@@ -364,9 +373,8 @@ Page({
       .then((list) => {
         if (seq !== this.bannerLoadSeq) return;
         const companyBanners = list.filter((item) => item && item.displayImage);
-        console.log('[home-banner] displayedCount=', companyBanners.length);
         this.setData({
-          companyBanners
+          companyBanners,slide:0
         });
       });
   },
@@ -422,7 +430,8 @@ Page({
       this.setData({
         customerHero: buildCustomerHero(customerHeroSource, companyProfile),
         serviceHighlights: overviewItems,
-        serviceItems: groupedServices.length ? groupedServices : legacyServices,
+        serviceItems: (groupedServices.length ? groupedServices : legacyServices).slice(0,5),
+        serviceSummary: legacyServices.map(item=>item.title).join(' · '),
         customerShortcuts,
         process: flowItems.length ? flowItems : DEFAULT_PROCESS
       });
@@ -496,7 +505,7 @@ Page({
   },
 
   goList(event) {
-    const type = event.currentTarget.dataset.type || '';
+    const type = event.currentTarget.dataset.type || '全部';
     getApp().globalData.pendingServiceType = type;
     wx.switchTab({
       url: '/pages/service/service'
@@ -576,6 +585,7 @@ Page({
 
   handleCompanyBannerTap(event) {
     const banner = this.data.companyBanners[Number(event.currentTarget.dataset.index)];
+    if (this.data.isAyi && ['work','找工作'].includes(banner?.targetType)) return this.goHall(event);
     if (banner) this.navigateByTarget(banner.targetType || 'none', banner.targetValue || '');
   },
 
@@ -635,7 +645,7 @@ Page({
   },
 
   goHall(event) {
-    const type = event && event.currentTarget ? event.currentTarget.dataset.type || '' : '';
+    const type = event?.currentTarget?.dataset?.type || '全部';
     getApp().globalData.pendingServiceType = type;
     wx.switchTab({
       url: '/pages/service/service'
@@ -661,6 +671,7 @@ Page({
   },
 
   switchRole() {
+    this.refreshCompanyBanners(false);
     getApp().setRole('');
     this.onShow();
   }
