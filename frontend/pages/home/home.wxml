@@ -202,7 +202,7 @@
         <text class="more" bindtap="goList">查看更多</text>
       </view>
       <view wx:for="{{recommended}}" wx:key="id" class="ayi-card card" bindtap="goDetail" data-id="{{item.id}}">
-        <view class="ayi-avatar" style="background: {{item.avatarColor}};">{{item.avatarText}}</view>
+        <ayi-face class="ayi-avatar" style="background: {{item.avatarColor}};" src="{{item.portrait}}" surname="{{item.avatarText}}" />
         <view class="ayi-info">
           <view class="ayi-head">
             <text class="ayi-name">{{item.name}}</text>

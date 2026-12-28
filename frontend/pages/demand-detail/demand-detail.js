@@ -34,10 +34,12 @@ Page({
     this.setData({ loading: true, error: '' });
     Promise.all([
       app.fetchCustomerDemand(demandId, accessToken),
-      app.fetchCustomerDemandMatches(demandId, accessToken)
+      app.fetchCustomerDemandMatches(demandId, accessToken),
+      app.loadCatalog({force:true})
     ]).then(([demand, matches]) => {
       const formattedMatches = (matches || []).map((item) => Object.assign({}, item, {
         ayi: Object.assign({}, item.ayi, {
+          portrait: app.globalData.ayis.find(a=>a.id===item.ayiId)?.portrait || '',
           avatarText: ((item.ayi && item.ayi.name) || '阿姨').slice(0, 1)
         })
       }));

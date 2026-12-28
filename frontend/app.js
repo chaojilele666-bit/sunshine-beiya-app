@@ -77,7 +77,7 @@ function localCatalog(data) {
     const card = { name: item.name ? String(item.name).slice(0, 1) + '阿姨' : '家政员' };
     for (const key of ['id', 'age', 'hometown', 'serviceType', 'experience', 'liveType', 'salary',
       'availableTime', 'skills', 'storeId', 'featured', 'featuredTitle', 'status', 'intro',
-      'serviceStatus', 'recommendable']) card[key] = item[key];
+      'serviceStatus', 'recommendable','portraitPath','workHistory','skillStatus','reviews','regions','startDate']) card[key] = item[key];
     return card;
   });
   const demands = data.demands.map(({ id, serviceType, city, startTime, budget, status }) =>
@@ -94,6 +94,11 @@ function normalizeAyi(item, index) {
   const hometown = String(item.hometown || '').trim();
   const experienceText = item.experience != null && item.experience !== '' ? item.experience + ' 年经验' : '';
   const ageText = item.age ? item.age + ' 岁' : '';
+  const regions = Array.isArray(item.regions) ? item.regions : [];
+  const time = String(item.availableTime || '').trim();
+  const today = new Date(Date.now()+8*3600000).toISOString().slice(0,10);
+  const schedule = item.recommendable===false ? '暂不可约' : item.startDate>=today ? item.startDate+' 可上户' :
+    (time && !/^\d+$/.test(time) ? time : '档期待确认');
   return Object.assign({}, item, {
     id: item.id,
     hometown, ageText, experienceText,
@@ -102,18 +107,21 @@ function normalizeAyi(item, index) {
     role: serviceType,
     serviceType,
     avatarText: surname,
+    portrait: /^\/api\/ayi-photo\/[1-9]\d*\/[a-f0-9]{32}$/.test(item.portraitPath) ? network.origin+item.portraitPath : '',
+    regions,
+    reviews: Array.isArray(item.reviews) ? item.reviews : [],
     avatarColor: item.avatarColor || colors[index % colors.length],
     salary,
     rating: item.rating || '',
     orders: item.orders || 0,
-    skills: Array.isArray(item.skills) ? item.skills : [],
+    skills: Array.isArray(item.skills) ? item.skills.filter(s=>s && !/^\d+$/.test(String(s).trim())) : [],
     badges: item.badges || (['已认证', 'approved'].includes(item.status) ? ['资料已审核'] : []),
-    schedule: item.availableTime || item.schedule || '可预约',
-    liveType: item.liveType || '可协商',
-    area: item.area || '待确认',
-    available: item.availableTime || '可预约',
+    schedule,
+    liveType: item.liveType || '待确认',
+    area: regions.join('、') || item.area || '待确认',
+    available: schedule,
     comment: item.comment || '',
-    intro: item.intro || '暂无个人介绍',
+    intro: item.intro && !/^\s*\d+\s*$/.test(item.intro) ? item.intro : '',
     detail: Array.isArray(item.detail) ? item.detail : []
   });
 }

@@ -251,3 +251,41 @@ test('public cards omit unavailable fields and format salary only once',async ()
   assert.equal(first.salaryText,'面议');
   assert.equal(second.salaryText,'¥8000/月');
 });
+
+test('catalog refresh removes revoked portraits and ignores expired start dates',async()=>{
+  const {app,requests}=boot();
+  const path='/api/ayi-photo/1/'+'0'.repeat(32);
+  for (const portraitPath of [path,undefined]) {
+    const pending=app.loadCatalog({force:true});
+    requests.at(-1).success({statusCode:200,data:{source:'postgres',stores:[],banners:[],serviceModules:[],demands:[],
+      ayis:[{id:1,portraitPath,image:'private',startDate:'2000-01-01',availableTime:'需预约',regions:['东城']}]}});
+    await pending;
+    const card=app.globalData.ayis[0];
+    assert.equal(card.portrait,portraitPath?'http://localhost:5188'+path:'');
+    assert.equal(card.schedule,'需预约');
+    assert.equal(card.area,'东城');
+  }
+});
+
+test('service directory intersects six real fields and resets selections',t=>{
+  let page;
+  global.Page=p=>{page=p;};
+  const path=require.resolve('../frontend/pages/service/service');
+  delete require.cache[path];
+  require(path);
+  t.after(()=>{delete global.Page;delete global.getApp;delete require.cache[path];});
+  const first={id:1,age:40,experience:5,salary:'8000',regions:['东城','西城'],schedule:'下周',liveType:'住家'};
+  const other={id:2,age:45,experience:0,salary:'面议',regions:[],schedule:'今天',liveType:'不住家'};
+  global.getApp=()=>({globalData:{role:'customer',ayis:[first,other]}});
+  page.setData=values=>Object.assign(page.data,values);
+  page.refreshPage();
+  assert.equal(page.data.groups.length,6);
+  for (const [index,group] of page.data.groups.entries()) {
+    const choice=group.key==='regions'?'西城':String(first[group.key]);
+    page.selectOption({currentTarget:{dataset:{index}},detail:{value:group.options.indexOf(choice)}});
+    assert.deepEqual(page.data.visibleAyis.map(a=>a.id),[1]);
+  }
+  assert.equal(page.data.filterCount,6);
+  page.showFilter({currentTarget:{dataset:{key:'reset'}}});
+  assert.equal(page.data.visibleAyis.length,2);
+});

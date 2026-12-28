@@ -169,6 +169,47 @@ test('local PostgreSQL and HTTP mini program acceptance', {
     assert.equal(item.city, '北京东城区');
     assert.ok(data.stores.some((s) => s.image === 'https://api.example.org/uploads/stores/example.png'));
   });
+  await t.test('portrait requires consent for each image and never exposes credentials',async()=>{
+    const put=async(body,session=boss)=>(await fetch(base+'ayis/'+ayi.id,{
+      method:'PUT',headers:{authorization:'Bearer '+session.token,'content-type':'application/json'},body:JSON.stringify(body)
+    })).status;
+    const read=async()=> (await api('miniprogram',200)).ayis.find(a=>a.id===ayi.id);
+    const image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    const second='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
+    assert.equal(await put({image,imageAuthorized:true},customer),403);
+    assert.equal(await put({image:'data:image/png;base64,AAAA'}),400);
+    assert.equal(await put({image}),200);
+    assert.equal((await read()).portraitPath,undefined);
+    assert.equal(await put({image,imageAuthorized:true,idCardImage:image}),400);
+    assert.equal(await put({image,imageAuthorized:true,workHistory:'电话 13800000000'}),200);
+    const card=await read();
+    assert.equal(card.workHistory,'');
+    assert.equal(card.skillStatus,'未提供');
+    assert.deepEqual(card.reviews,[]);
+    await db.query('INSERT INTO ayi_review_links(review_id,ayi_id) SELECT id,$1 FROM reviews WHERE status=\'visible\' LIMIT 1',[ayi.id]);
+    const linked=await read();
+    assert.equal(linked.reviews.length,1);
+    assert.deepEqual(Object.keys(linked.reviews[0]).sort(),['content','rating']);
+    await db.query("UPDATE reviews SET status='hidden' WHERE id IN (SELECT review_id FROM ayi_review_links WHERE ayi_id=$1)",[ayi.id]);
+    assert.deepEqual((await read()).reviews,[]);
+    assert.equal(await put({skillCertImage:second,skillVerified:true}),200);
+    assert.equal((await read()).skillStatus,'已核验');
+    assert.equal(await put({skillCertImage:''}),200);
+    assert.equal((await read()).skillStatus,'未提供');
+    assert(!JSON.stringify(card).includes('base64'));
+    const url=new URL(card.portraitPath,base);
+    assert.equal((await fetch(url)).status,200);
+    assert.equal(await put({visible:false}),200);
+    assert.equal((await fetch(url)).status,404);
+    assert.equal(await put({visible:true,image:second}),200);
+    assert.equal((await fetch(url)).status,404);
+    assert.equal((await read()).portraitPath,undefined);
+    assert.equal(await put({image:second,imageAuthorized:true}),200);
+    const next=new URL((await read()).portraitPath,base);
+    assert.notEqual(url.href,next.href);
+    assert.equal(await put({image:'',workHistory:''}),200);
+    assert.equal((await fetch(next)).status,404);
+  });
   await t.test('a phone number typed in a public job field stays private', async () => {
     const row = await api(post + 'demands', 201, other, { ...job, startTime: '联系 ' + contact.phone, budget: '8000-10000/月' });
     const item = (await api('miniprogram', 200)).demands.find((d) => d.id === row.demandId);

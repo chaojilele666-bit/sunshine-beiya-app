@@ -43,7 +43,7 @@
 
       <view wx:for="{{matches}}" wx:key="id" class="match-card card">
         <view class="match-top">
-          <view class="avatar">{{item.ayi.avatarText}}</view>
+          <ayi-face class="avatar" src="{{item.ayi.portrait}}" surname="{{item.ayi.avatarText}}" />
           <view class="match-main" bindtap="goAyiDetail" data-id="{{item.ayi.id}}">
             <view class="name-row">
               <text class="name">{{item.ayi.name}}</text>

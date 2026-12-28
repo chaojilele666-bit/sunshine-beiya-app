@@ -1,4 +1,5 @@
 {
+  "usingComponents":{"ayi-face":"/components/ayi-face/ayi-face"},
   "permission": {"scope.userLocation":{"desc":"根据当前位置按距离排列附近的门店和老师"}},
   "requiredPrivateInfos": ["getLocation"],
   "pages": [

@@ -1,5 +1,16 @@
-const DEFAULT_CITY = '北京';
 const ALL_SERVICE_TYPE = '全部';
+const groupOptions = [
+  ['age','年龄'],['experience','经验'],['salary','薪资'],
+  ['regions','区域'],['schedule','档期'],['liveType','住家']
+];
+function filterGroups(list,selected={}) {
+  return groupOptions.map(([key,label])=>{
+    const values = [...new Set(list.reduce((all,a)=>all.concat(a[key] ?? []),[])
+      .filter(v=>v!=='' && v!=null).map(String))];
+    if (['age','experience','salary'].includes(key)) values.sort((a,b)=>a.localeCompare(b,'zh',{numeric:true}));
+    return {key,label,options:['不限',...values],index:values.indexOf(selected[key])+1};
+  });
+}
 const SERVICE_ICON_BASE = '/assets/services/';
 const CUSTOMER_SERVICE_ACTION_GROUP = 'customer_service_actions';
 const AYI_SERVICE_TOP_ACTION_GROUP = 'ayi_service_top_actions';
@@ -187,8 +198,10 @@ Page({
     isCustomer: false,
     isAyi: false,
     query: '',
+    selected:{},groups:[],filterOpen:false,filterCount:0,
+    sortTitles:['综合排序','薪资从低到高','薪资从高到低','经验优先','年龄从小到大'],
+    sortIndex:0,
     customerServiceTop: DEFAULT_CUSTOMER_TOP,
-    customerServiceCity: DEFAULT_CITY,
     customerActions: DEFAULT_CUSTOMER_ACTIONS,
     ayiServiceTopActions: DEFAULT_AYI_SERVICE_TOP_ACTIONS,
     ayiJobTop: DEFAULT_AYI_JOB_TOP,
@@ -196,7 +209,6 @@ Page({
     ayiApplyConfig: DEFAULT_AYI_APPLY_CONFIG,
     serviceTypeNames: [ALL_SERVICE_TYPE],
     serviceTypes: [],
-    featureServices: [],
     activeType: ALL_SERVICE_TYPE,
     filterItems: DEFAULT_FILTER_ITEMS,
     ayiListConfig: DEFAULT_AYI_LIST_CONFIG,
@@ -245,7 +257,8 @@ Page({
     const ayiApplyModule = modules.find((item) => item && item.moduleType === 'highlight'
       && item.targetType === 'ayi_service_apply_action');
 
-    const serviceTypeNames = [ALL_SERVICE_TYPE].concat(serviceModules.map((item) => item.title).filter(Boolean));
+    const serviceTypeNames = [...new Set([ALL_SERVICE_TYPE,...serviceModules.map(item=>item.title),
+      ...(role==='customer'?sourceAyis.map(item=>item.serviceType):[])].filter(Boolean))];
     const customerTop = buildCustomerTop(customerTopModule);
     const fallbackActions = DEFAULT_CUSTOMER_ACTIONS.concat(serviceModules.slice(0, 2).map((item) => ({
       id: `service-${item.id}`,
@@ -280,13 +293,7 @@ Page({
       isCustomer: role === 'customer',
       isAyi: role === 'ayi',
       customerServiceTop: customerTop,
-      customerServiceCity: (app.globalData.companyProfile || {}).defaultCity || DEFAULT_CITY,
       serviceTypeNames,
-      featureServices: serviceModules.slice(0, 2).map((item) => ({
-        type: item.title,
-        title: item.title,
-        desc: item.description || item.summary || '查看相关服务'
-      })),
       customerActions,
       filterItems: filterItems.map(item => {
         const title = item.title;
@@ -302,12 +309,13 @@ Page({
       ayiApplyConfig,
       backendError: app.globalData.backendError || ''
     });
-    if (role==='customer') this.refreshCustomerActionIcons(customerActions);
+
     if (role==='ayi') this.refreshAyiTopActionIcons(ayiServiceTopActions);
 
     const merged = this.formatDemandList(backendDemands, applications, ayiApplyConfig);
     this.setData({
       ayis: sourceAyis,
+      groups: filterGroups(sourceAyis,this.data.selected),
       allDemands: merged
     });
 
@@ -319,18 +327,6 @@ Page({
     } else {
       this.filterAyis(nextType, sourceAyis);
     }
-  },
-
-  refreshCustomerActionIcons(actions) {
-    const app = getApp();
-    this.customerIcons = actions;
-    const list = Array.isArray(actions) ? actions : [];
-    Promise.all(list.map((item) => app.resolveImageForDisplay(item.iconImage, { storeId: `service-action-${item.id}` })
-      .then((displayIcon) => Object.assign({}, item, { displayIcon: displayIcon || defaultActionIcon(item) }))
-      .catch(() => Object.assign({}, item, { displayIcon: defaultActionIcon(item) }))))
-      .then((items) => {
-        if (actions === this.customerIcons) this.setData({ customerActions: items });
-      });
   },
 
   refreshAyiTopActionIcons(actions) {
@@ -400,10 +396,25 @@ Page({
     });
   },
 
+  clearQuery(){this.updateQuery({detail:{value:''}});},
+  toggleFilters() { this.setData({filterOpen:!this.data.filterOpen}); },
+  selectOption(event) {
+    const group=this.data.groups[Number(event.currentTarget.dataset.index)];
+    const selected={...this.data.selected};
+    if (Number(event.detail.value)) selected[group.key]=group.options[Number(event.detail.value)];
+    else delete selected[group.key];
+    this.setData({groups:filterGroups(this.data.ayis,selected),selected,filterCount:Object.keys(selected).length});
+    this.filterAyis(this.data.activeType);
+  },
+  sortCards(event) {
+    const sortIndex=Number(event.detail.value);
+    this.setData({sortIndex,sortKey:['','salary','salary','experience','age'][sortIndex],descending:[2,3].includes(sortIndex)});
+    this.filterAyis(this.data.activeType);
+  },
   showFilter(event) {
     const key = event.currentTarget.dataset.key;
     if (key === 'reset') {
-      this.setData({query:'',sortKey:'',availableOnly:false,descending:false});
+      this.setData({query:'',sortKey:'',sortIndex:0,groups:filterGroups(this.data.ayis),selected:{},filterCount:0,availableOnly:false,descending:false});
       return this.filterAyis(ALL_SERVICE_TYPE);
     }
     if (key === 'available') this.setData({availableOnly:!this.data.availableOnly});
@@ -423,21 +434,26 @@ Page({
     const keyword = this.data.query.trim();
     const visibleAyis = list.filter((item) => {
       const matchType = type === ALL_SERVICE_TYPE || item.role === type || item.serviceType === type;
-      const matchKeyword = [item.name,item.hometown,item.role,...(item.skills || [])]
+      const matchKeyword = [item.name,item.hometown,item.role,item.serviceType,...(item.regions || []),...(item.skills || [])]
         .some(value=>String(value || '').includes(keyword));
-      return matchType && matchKeyword && (!this.data.availableOnly || item.recommendable === true);
+      const matches = Object.entries(this.data.selected).every(([key,value])=>key==='regions'
+        ? (item.regions || []).includes(value) : String(item[key])===value);
+      return matches && matchType && matchKeyword && (!this.data.availableOnly || item.recommendable === true);
     });
     const {sortKey,descending,ayiListConfig} = this.data;
     const number = item => {
       const value = String(item[sortKey] ?? '').replace(/[,，]/g,'').match(/\d+(?:\.\d+)?/);
       return value ? Number(value[0]) : null;
     };
-    if (sortKey) visibleAyis.sort((a,b) => {
+    if (!sortKey) {
+      const completeness = a => [a.portrait,a.skills?.length,a.intro,a.experienceText,a.hometown].filter(Boolean).length;
+      visibleAyis.sort((a,b)=>completeness(b)-completeness(a));
+    } else visibleAyis.sort((a,b) => {
       const left = number(a), right = number(b);
       if (left === null || right === null) return Number(left===null)-Number(right===null);
       return descending ? right-left : left-right;
     });
-    const cards = visibleAyis.map(item=>({...item,summary:[
+    const cards = visibleAyis.map(item=>({...item,skillText:(item.skills || []).slice(0,4).join(' · '),summary:[
       ayiListConfig.showAge && item.ageText,ayiListConfig.showExperience && item.experienceText,
       ayiListConfig.showHometown && item.hometown
     ].filter(Boolean).join(' · ')}));

@@ -68,7 +68,7 @@ const resources = {
     title: '阿姨管理',
     desc: '维护阿姨资料、服务类型、薪资和审核状态。',
     fields: [
-      ['image', '阿姨照片', 'image'],
+      ['image', '职业头像 · 公开需授权', 'image'],
       ['name', '姓名'],
       ['phone', '手机号'],
       ['source', '来源', 'select', ['小程序', '电话', '微信', '门店', '后台录入']],
@@ -86,9 +86,10 @@ const resources = {
       ['featuredTitle', '推荐称号'],
       ['status', '状态', 'select', ['待审核', '已认证', '已下架']],
       ['visible', '是否在小程序展示', 'visibility'],
-      ['idCardImage', '身份证照片', 'image'],
-      ['healthCertImage', '健康证照片', 'image'],
-      ['skillCertImage', '技能证书照片', 'image'],
+      ['workHistory', '工作经历（公开，不填客户姓名、地址及联系方式）', 'textarea'],
+      ['idCardImage', '身份证照片 · 仅内部', 'image'],
+      ['healthCertImage', '健康证照片 · 仅内部', 'image'],
+      ['skillCertImage', '技能证书照片 · 仅内部', 'image'],
       ['intro', '自我介绍', 'textarea']
     ],
     summary: (item) => [
@@ -302,6 +303,7 @@ let currentRoute = 'home';
 let currentRecord = null;
 let cache = [];
 let pendingImages = {};
+let initialAyiFields;
 let currentUser = null;
 let authToken = null;
 let allowedResources = [];
@@ -3342,7 +3344,7 @@ function renderList() {
     const image = item.image
       ? `<img class="record-thumb" src="${escapeHtml(item.image)}" alt="${escapeHtml(title)}" onerror="this.onerror=null;this.replaceWith(Object.assign(document.createElement('div'),{className:'record-thumb placeholder',textContent:'无图'}))" />`
       : needsThumb
-        ? '<div class="record-thumb placeholder">无图</div>'
+        ? '<div class="record-thumb placeholder">'+(currentResource==='ayis' ? escapeHtml(String(item.name || '姨').slice(0,1)) : '无图')+'</div>'
         : '';
     const isEditing = currentRecord && currentRecord.id === item.id;
     const editLabel = currentResource === 'ayis' ? '编辑资料' : '编辑';
@@ -3929,8 +3931,16 @@ function renderForm(record = null) {
           <label>${displayLabel}</label>
           <div class="image-preview-wrap" data-preview="${key}">${preview}</div>
           <input type="hidden" name="${key}" value="${escapeHtml(value)}" />
-          <input type="file" accept="image/*" data-image-field="${key}" />
-          <div class="field-help">${currentResource === 'stores' && key === 'image' ? storeImageTip : (imageTips[key] || imageTips.default)}</div>
+          <input type="file" accept="${currentResource==='ayis'?'image/jpeg,image/png':'image/*'}" data-image-field="${key}" />
+          ${currentResource==='ayis' && key==='image' ? `<div>
+            <button type="button" class="secondary" data-portrait="preview">放大预览</button>
+            <button type="button" class="secondary" data-portrait="remove">删除头像</button>
+            </div><small>选择新文件即可更换，保存后生效。JPEG / PNG，最大 4 MB。</small>` : ''}
+          ${currentResource==='ayis' && ['image','skillCertImage'].includes(key) && currentUser.role==='boss'
+            ? `<label><input type="checkbox" data-confirm-media="${key}" style="width:auto"
+              ${value && record?.[key==='image'?'imageAuthorized':'skillVerified']?'checked':''}>
+              ${key==='image'?'本人已授权公开这张职业照':'技能证书已人工核验'}</label>` : ''}
+          <div class="field-help">${currentResource==='ayis' ? (key==='image'?'更换后需总部重新确认授权':'内部核验使用，不公开证件原图') : currentResource === 'stores' && key === 'image' ? storeImageTip : (imageTips[key] || imageTips.default)}</div>
         </div>
       `;
     }
@@ -3982,6 +3992,7 @@ function renderForm(record = null) {
       <button type="button" class="secondary" id="clearBtn">关闭</button>
     </div>
   `;
+  initialAyiFields = currentResource==='ayis' && record ? new FormData(form) : null;
   if (currentResource === 'stores' && record?.id && currentUser?.role === 'boss') {
     const panel = document.createElement('section');
     form.appendChild(panel);
@@ -4648,17 +4659,50 @@ list.addEventListener('change', (event) => {
   }
 });
 
+form.addEventListener('click',event=>{
+  const action=event.target.closest('[data-portrait]')?.dataset.portrait;
+  if (!action || currentResource!=='ayis') return;
+  const hidden=form.querySelector('input[name="image"]');
+  if (!hidden.value) return alert('尚未上传职业照');
+  if (action==='preview') {
+    const dialog=document.createElement('dialog');
+    const img=document.createElement('img');
+    img.src=hidden.value;
+    img.style.cssText='max-width:80vw;max-height:75vh;display:block';
+    dialog.append(img,'点击关闭');
+    dialog.onclick=()=>dialog.close();
+    dialog.onclose=()=>dialog.remove();
+    document.body.append(dialog);
+    dialog.showModal();
+    return;
+  }
+  hidden.value=pendingImages.image='';
+  form.querySelector('[data-image-field="image"]').value='';
+  form.querySelector('[data-preview="image"]').textContent='保存后删除头像';
+  const consent=form.querySelector('[data-confirm-media="image"]');
+  if (consent) consent.checked=false;
+});
+
 form.addEventListener('change', (event) => {
   const input = event.target.closest('[data-image-field]');
   if (!input || !input.files || !input.files[0]) return;
 
   const key = input.dataset.imageField;
   const file = input.files[0];
+  if (currentResource==='ayis' && (file.size>4194304 || !['image/jpeg','image/png'].includes(file.type))) {
+    input.value='';
+    return alert('请选择 4 MB 以内的 JPEG 或 PNG');
+  }
   if (key==='companyLogo' && (file.size>256*1024 || !['image/jpeg','image/png'].includes(file.type))) {
     input.value='';
     return alert('请选择 256 KB 以内的 JPEG 或 PNG');
   }
   const reader = new FileReader();
+  if (currentResource==='ayis') {
+    input.disabled=true;
+    reader.onloadend=()=>{input.disabled=false;};
+    reader.onerror=()=>alert('图片读取失败，请重试');
+  }
   if (key==='companyLogo') {
     const submit = form.querySelector('button[type=submit]');
     if (submit) submit.disabled=true;
@@ -4667,11 +4711,14 @@ form.addEventListener('change', (event) => {
   }
   reader.onload = () => {
     if (!form.contains(input) || input.files[0] !== file) return;
+    const consent=form.querySelector(`[data-confirm-media="${key}"]`);
+    if (consent) consent.checked=false;
     pendingImages[key] = reader.result;
     const hidden = form.querySelector(`input[type="hidden"][name="${key}"]`);
     const preview = form.querySelector(`[data-preview="${key}"]`);
     if (hidden) hidden.value = reader.result;
     if (preview) {
+      preview.classList.remove('image-missing');
       preview.innerHTML = `<img class="image-preview" src="${reader.result}" alt="图片预览" />`;
     }
   };
@@ -4840,6 +4887,25 @@ form.addEventListener('submit', async (event) => {
     if (isSignedOrder(currentRecord) && ['price','contractStatus','payStatus','orderNo'].includes(key)) return;
     payload[key] = normalizeValue(key, pendingImages[key] || formData.get(key));
   });
+  if (currentResource==='ayis') {
+    if (form.querySelector('[data-image-field]:disabled')) return alert('图片读取中，请稍候');
+    // Do not resubmit other fields, especially private images or legacy select values.
+    if (currentRecord && initialAyiFields) {
+      for (const key of Object.keys(payload)) {
+        if (!Object.hasOwn(pendingImages,key) && initialAyiFields.get(key)===formData.get(key)) delete payload[key];
+      }
+    }
+    for (const [key,flag] of [['image','imageAuthorized'],['skillCertImage','skillVerified']]) {
+      const control=form.querySelector(`[data-confirm-media="${key}"]`);
+      if (control && control.checked!==!!currentRecord?.[flag]) payload[flag]=control.checked;
+      if (control?.checked && Object.hasOwn(pendingImages,key)) payload[flag]=true;
+      if (payload[flag]===true) payload[key]=formData.get(key);
+      if (!Object.hasOwn(pendingImages,key) && payload[flag]!==true) delete payload[key];
+    }
+    if (Object.values(payload).reduce((total,v)=>total+(typeof v==='string'?v.length:0),0)>11.9*1024*1024) {
+      return alert('本次图片合计过大，请分次上传保存');
+    }
+  }
   if (currentResource === 'orderDispatches' && !currentRecord) {
     form.dataset.dispatchRequestKey ||= crypto.randomUUID();
     payload.requestKey = form.dataset.dispatchRequestKey;

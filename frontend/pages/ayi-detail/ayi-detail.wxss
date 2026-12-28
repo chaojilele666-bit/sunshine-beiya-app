@@ -141,3 +141,13 @@
 .bottom-bar .ghost-button { height:88rpx; }
 .bottom-bar button { padding-inline:8rpx; }
 .info-text { min-width:0; overflow-wrap:anywhere; }
+.detail-page { background:#fcfbf7; color:#163f35; }
+.detail-page .card { box-shadow:none; border:1rpx solid #edf0e8; border-radius:24rpx; }
+.profile { align-items:center; }
+.profile .avatar { flex-basis:180rpx; width:180rpx; height:208rpx; border-radius:24rpx; }
+.block-title,.name,.role { color:#125746; }
+.block-title { font-size:31rpx; }
+.info-label { color:#61756c; }
+.intro { white-space:pre-wrap; }
+.bottom-bar .primary-button { background:#106451; }
+.bottom-bar .primary-button[disabled] { background:#dce4df;color:#60766d; }

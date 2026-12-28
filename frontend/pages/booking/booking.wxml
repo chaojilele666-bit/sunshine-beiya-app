@@ -14,7 +14,7 @@
 
 <view class="page booking-page" wx:elif="{{ayi}}">
   <view class="summary card">
-    <view class="avatar" style="background: {{ayi.avatarColor}};">{{ayi.avatarText}}</view>
+    <ayi-face class="avatar" style="background: {{ayi.avatarColor}};" src="{{ayi.portrait}}" surname="{{ayi.avatarText}}" />
     <view>
       <view class="name">{{ayi.name}} · {{ayi.role}}</view>
       <view class="muted">{{ayi.schedule}} · {{ayi.salaryText}}</view>

@@ -24,9 +24,9 @@ Page({
   },
 
   callService() {
-    const phoneNumber = getApp().globalData.companyProfile.customerServicePhone;
+    const phoneNumber = getApp().globalData.companyProfile?.customerServicePhone;
     if (phoneNumber) wx.makePhoneCall({ phoneNumber });
-    else wx.showToast({ title: '请在门店页联系顾问', icon: 'none' });
+    else wx.showToast({ title: '总部暂未配置咨询电话', icon: 'none' });
   },
 
   goBooking() {

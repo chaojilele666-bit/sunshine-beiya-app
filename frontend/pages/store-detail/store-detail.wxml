@@ -48,7 +48,7 @@
       <view wx:if="{{!featuredAyis.length}}" class="muted">暂无金牌阿姨</view>
       <scroll-view wx:else scroll-x class="rail">
         <view class="member ayi" wx:for="{{featuredAyis}}" wx:key="id" bindtap="goAyiDetail" data-id="{{item.id}}">
-          <view class="initial" style="background:{{item.avatarColor}}">{{item.avatarText}}</view>
+          <ayi-face class="initial" style="background:{{item.avatarColor}}" src="{{item.portrait}}" surname="{{item.avatarText}}" />
           <view class="person">{{item.name}}</view>
           <view class="service">{{item.serviceType}}<text wx:if="{{item.experience}}"> · {{item.experience}}年经验</text></view>
           <view class="price">{{item.salary}}</view>

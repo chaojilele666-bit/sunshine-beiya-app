@@ -1,4 +1,5 @@
 const db = require('../db');
+const withoutContact = require('./ayiPublicText');
 const accessControl = require('../accessControl');
 const companyProfileRepository = require('./companyProfileRepository');
 const resourceRepository = require('./resourceRepository');
@@ -9,14 +10,29 @@ function publicFields(item, keys) {
   return Object.fromEntries(keys.map((key) => [key, item[key]]));
 }
 
+const portraitCondition = `a.image_authorized AND a.image LIKE 'data:image/%'
+  AND a.image IS DISTINCT FROM a.id_card_image AND a.image IS DISTINCT FROM a.health_cert_image
+  AND a.image IS DISTINCT FROM a.skill_cert_image`;
+
+async function portrait(id, version, acceptance) {
+  const {rows:[row]} = await db.query(`SELECT image FROM ayis a WHERE a.id=$1
+    AND a.visible AND a.status=ANY($2::text[]) AND (${portraitCondition})
+    AND (NOT $3::boolean OR a.source IS DISTINCT FROM '验收样本') AND md5(a.image)=$4`,
+    [id,CERTIFIED_STATUSES,acceptance,version]);
+  return row?.image;
+}
+
 function publicAyi(item) {
   const card = publicFields(item, [
     'id', 'age', 'hometown', 'serviceType', 'experience', 'liveType', 'salary', 'availableTime',
     'skills', 'storeId', 'featured', 'featuredTitle', 'status', 'intro', 'serviceStatus', 'recommendable'
   ]);
-  const withoutContact = value => typeof value==='string' &&
-    (/@|＠|微信|电话/.test(value) || /1[3-9]\d{9}/.test(value.normalize('NFKC').replace(/\D/g,'')))
-    ? '' : value;
+  card.workHistory = withoutContact(item.workHistory);
+  card.regions = (item.regions || []).map(withoutContact).filter(Boolean);
+  card.skillStatus = item.skillStatus;
+  card.startDate = item.startDate;
+  card.reviews = (item.reviews || []).map(r=>({rating:r.rating,content:withoutContact(r.content)})).filter(r=>r.content);
+  if (item.version) card.portraitPath = '/api/ayi-photo/'+item.id+'/'+item.version;
   for (const key of ['hometown','intro','availableTime','liveType','featuredTitle','serviceType','salary']) {
     card[key] = withoutContact(card[key]);
   }
@@ -42,10 +58,19 @@ async function getMiniprogramData(acceptance = false) {
     db.query(`SELECT a.id, a.name, a.age, a.hometown, a.service_type AS "serviceType",
         a.experience, a.live_type AS "liveType", a.salary, a.available_time AS "availableTime",
         a.skills, a.store_id AS "storeId", a.featured, a.featured_title AS "featuredTitle",
-        a.status, a.intro, av.service_status AS "serviceStatus",
+        a.status, a.intro, a.work_history AS "workHistory", av.service_status AS "serviceStatus",
+        CASE WHEN ${portraitCondition} THEN md5(a.image) END AS version,
+        CASE WHEN nullif(a.skill_cert_image,'') IS NULL THEN '未提供'
+          WHEN a.skill_verified THEN '已核验' ELSE '待核验' END AS "skillStatus",
+        to_char(greatest(av.available_from,pref.earliest_start_date),'YYYY-MM-DD') AS "startDate",
+        ARRAY(SELECT region FROM ayi_service_regions WHERE ayi_id=a.id ORDER BY region) AS regions,
+        (SELECT json_agg(r) FROM (SELECT v.rating,v.content FROM ayi_review_links l
+          JOIN reviews v ON v.id=l.review_id WHERE l.ayi_id=a.id AND v.status='visible'
+          ORDER BY v.id DESC LIMIT 10) r) AS reviews,
         (COALESCE(av.service_status, 'available') = 'available'
           AND (av.available_to IS NULL OR av.available_to >= CURRENT_DATE)) AS recommendable
       FROM ayis a LEFT JOIN ayi_availability av ON av.ayi_id = a.id
+      LEFT JOIN ayi_service_preferences pref ON pref.ayi_id=a.id
       WHERE a.status = ANY($1::text[]) AND a.visible IS TRUE
         AND (NOT $2::boolean OR a.source IS DISTINCT FROM '验收样本')
       ORDER BY a.updated_at DESC, a.id DESC`, [CERTIFIED_STATUSES,acceptance]),
@@ -1116,6 +1141,7 @@ module.exports = {
   getAnalytics,
   getDashboard,
   getMiniprogramData,
+  portrait,
   listAuditLogs,
   listAuditLogsForExport,
   writeAuditExport,

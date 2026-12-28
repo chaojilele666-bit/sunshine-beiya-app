@@ -1,86 +1,49 @@
-<view class="page service-page">
+<view class="page service-page {{isCustomer ? 'directory-page' : ''}}">
   <view wx:if="{{noRole}}" class="empty card">
     <view class="empty-title">请先选择身份</view>
     <view class="muted">客户看阿姨，阿姨看工作。</view>
     <button class="primary-button empty-button" bindtap="chooseRole">去选择身份</button>
   </view>
 
-  <view wx:if="{{isCustomer}}">
-    <view wx:if="{{backendError}}" class="empty card">
-      <view class="empty-title">服务暂时不可用，请稍后重试</view>
-      <view class="muted">后台数据读取失败，当前不展示本地样例数据。</view>
+  <view wx:if="{{isCustomer}}" class="directory">
+    <view class="lookup" wx:if="{{customerServiceTop.visible}}">
+      <view class="lens"></view>
+      <input value="{{query}}" placeholder="{{customerServiceTop.searchPlaceholder}}" bindinput="updateQuery" confirm-type="search" />
+      <text wx:if="{{query}}" bindtap="clearQuery" class="erase">清空</text>
     </view>
-
-    <view class="search-row">
-      <view class="city">{{customerServiceCity}}</view>
-      <view class="search-box">
-        <text class="search-icon">⌕</text>
-        <input placeholder="{{customerServiceTop.searchPlaceholder}}" value="{{query}}" bindinput="updateQuery" />
-      </view>
+    <scroll-view scroll-x class="categories" show-scrollbar="{{false}}">
+      <view wx:for="{{serviceTypes}}" wx:key="name" class="category {{item.activeClass}}" bindtap="changeType" data-type="{{item.name}}">{{item.name}}</view>
+    </scroll-view>
+    <view class="controls">
+      <picker mode="selector" range="{{sortTitles}}" value="{{sortIndex}}" bindchange="sortCards"><view class="control"><view class="sort-lines"></view>{{sortTitles[sortIndex]}}</view></picker>
+      <view class="control {{availableOnly?'on':''}}" data-key="available" bindtap="showFilter">可预约</view>
+      <view class="control {{filterOpen || filterCount?'on':''}}" bindtap="toggleFilters">筛选{{filterCount || ''}}<view class="sliders"></view></view>
     </view>
-    <view wx:if="{{customerServiceTop.visible !== false && customerServiceTop.description}}" class="service-top-note card">
-      {{customerServiceTop.description}}
+    <view class="options" wx:if="{{filterOpen}}">
+      <picker wx:for="{{groups}}" wx:key="key" data-index="{{index}}" mode="selector" disabled="{{item.options.length===1 && !selected[item.key]}}" range="{{item.options}}" value="{{item.index || 0}}" bindchange="selectOption">
+        <view class="criterion"><text>{{item.label}}</text><text>{{selected[item.key] || (item.options.length===1 ? '暂无数据' : '不限')}}</text></view>
+      </picker>
+      <view bindtap="showFilter" data-key="reset" class="reset">重置</view>
+      <view bindtap="toggleFilters" class="done">查看 {{visibleAyis.length}} 人</view>
     </view>
-
-    <view class="feature-grid">
-      <view
-        wx:for="{{customerActions}}"
-        wx:key="id"
-        class="feature-card {{item.large ? 'large' : ''}}"
-        bindtap="useFeature"
-        data-item="{{item}}"
-      >
-        <image wx:if="{{item.displayIcon}}" class="feature-icon" src="{{item.displayIcon}}" mode="aspectFit" />
-        <view class="feature-title">{{item.title}}</view>
-        <view class="feature-desc">{{item.description || item.desc}}</view>
-      </view>
-    </view>
-
-    <view class="type-scroll">
-      <view class="type-row">
-        <view
-          wx:for="{{serviceTypes}}"
-          wx:key="name"
-          class="type-pill {{item.activeClass}}"
-          bindtap="changeType"
-          data-type="{{item.name}}"
-        >
-          {{item.name}}
-        </view>
-      </view>
-    </view>
-
-    <view class="filter-bar">
-      <view wx:for="{{filterItems}}" wx:key="id" class="filter-item {{sortKey===item.key || (item.key==='available' && availableOnly)?'chosen':''}}" bindtap="showFilter" data-key="{{item.key}}">{{item.title}}{{sortKey===item.key?(descending?' ↓':' ↑'):''}}</view>
-    </view>
-
-    <view wx:if="{{ayiListConfig.visible !== false}}">
-      <view wx:for="{{visibleAyis}}" wx:key="id" class="ayi-card card" bindtap="goAyiDetail" data-id="{{item.id}}">
-        <view class="avatar" style="background: {{item.avatarColor}};">{{item.avatarText}}</view>
-        <view class="content">
-          <view class="topline">
-            <view class="ayi-title">
-              <text class="name">{{item.name}}</text>
-              <text class="role-tag">{{item.role}}</text>
-            </view>
-            <view wx:if="{{ayiListConfig.showRating && item.rating}}" class="rating">{{item.rating}} 分</view>
-          </view>
-          <view wx:if="{{item.summary}}" class="muted">{{item.summary}}</view>
-          <view wx:if="{{ayiListConfig.showIntro}}" class="info">{{item.intro}}</view>
-          <view class="bottom">
-            <text wx:if="{{ayiListConfig.showSalary}}" class="price">{{item.salaryText}}</text>
-            <text wx:if="{{ayiListConfig.showSchedule}}" class="muted">{{item.schedule}}</text>
-          </view>
-          <view class="card-actions">
-            <button class="detail-button" catchtap="goAyiDetail" data-id="{{item.id}}">查看详情</button>
+    <view wx:if="{{backendError}}" class="empty" bindtap="onShow">服务加载失败，点击重试</view>
+    <view wx:elif="{{noAyis || !ayiListConfig.visible}}" class="empty">{{ayiListConfig.emptyTitle}}</view>
+    <block wx:else>
+      <view wx:for="{{visibleAyis}}" wx:key="id" class="person-row" hover-class="pressed" bindtap="goAyiDetail" data-id="{{item.id}}">
+        <ayi-face class="portrait" src="{{item.portrait}}" surname="{{item.avatarText}}" />
+        <view class="bio">
+          <view class="who">{{item.name}}<text>{{item.role}}</text></view>
+          <view wx:if="{{item.summary}}" class="facts">{{item.summary}}</view>
+          <view class="skills" wx:if="{{item.skillText || (ayiListConfig.showIntro && item.intro)}}">{{item.skillText || item.intro}}</view>
+          <view class="terms">
+            <text wx:if="{{ayiListConfig.showSalary}}" class="pay">{{item.salaryText}}</text>
+            <text wx:if="{{ayiListConfig.showSchedule}}" class="when">{{item.schedule}}</text>
           </view>
         </view>
       </view>
-    </view>
-
-    <view wx:if="{{noAyis || ayiListConfig.visible === false}}" class="empty card">
-      <view class="empty-title">{{ayiListConfig.emptyTitle}}</view>
-      <view class="muted">{{ayiListConfig.emptyDescription}}</view>
+    </block>
+    <view class="other-actions">
+      <view wx:for="{{customerActions}}" wx:key="id" bindtap="useFeature" data-item="{{item}}">{{item.title}}</view>
     </view>
   </view>
 

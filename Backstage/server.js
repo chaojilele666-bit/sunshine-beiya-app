@@ -911,6 +911,13 @@ async function handleApi(req, res) {
     }
     return send(res,404,{});
   }
+  if (resource==='ayi-photo' && req.method==='GET') {
+    if (parts.length!==4 || !/^[1-9]\d{0,8}$/.test(parts[2]) || !/^[a-f0-9]{32}$/.test(parts[3])) return send(res,404,{});
+    const photo = await backstageRepository.portrait(parts[2],parts[3],teamPreview.enabled());
+    if (!photo) return send(res,404,{});
+    const image = registrations.decodePhoto(photo);
+    return send(res,200,image.bytes,image.type,{'X-Content-Type-Options':'nosniff'});
+  }
   if (resource === 'registration-photo' && req.method === 'GET') {
     const ids = parts.slice(2);
     if (ids.length !== 3 || !ids.every(value => /^[1-9]\d{0,8}$/.test(value))) return send(res,404,{});

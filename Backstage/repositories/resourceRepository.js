@@ -63,6 +63,9 @@ const resourceConfigs = {
     required: ['name', 'phone'],
     columns: {
       image: 'image',
+      imageAuthorized: 'image_authorized',
+      workHistory: 'work_history',
+      skillVerified: 'skill_verified',
       name: 'name',
       phone: 'phone',
       source: 'source',
@@ -600,6 +603,7 @@ function auditResourceName(resource, item) {
 function withoutCertificates(record) {
   if (!record) return record;
   const safe = { ...record };
+  delete safe.image;
   for (const key of ['idCardImage', 'healthCertImage', 'skillCertImage', 'id_card_image', 'health_cert_image', 'skill_cert_image']) {
     delete safe[key];
   }
@@ -640,9 +644,30 @@ async function writeAudit(client, action, resource, id, before, after, actor = {
   );
 }
 
+function prepareAyiMedia(payload, actor, before = {}) {
+  const reject = (message,status=400) => { throw Object.assign(new Error(message),{status,safe:true}); };
+  const next = {...before,...payload};
+  for (const [flag,field] of [['imageAuthorized','image'],['skillVerified','skillCertImage']]) {
+    if (Object.hasOwn(payload,flag)) {
+      if (actor?.role!=='boss') reject('仅总部可确认照片授权及证书核验',403);
+      if (typeof payload[flag]!=='boolean') reject('核验选项无效');
+      if (payload[flag] && !payload[field]) reject('请确认当前图片');
+    } else if (next[field]!==before[field]) payload[flag]=false;
+  }
+  if (payload.skillVerified===true) require('./teachers').validatePhoto(next.skillCertImage);
+  if (next.image && (next.image!==before.image || payload.imageAuthorized===true)) {
+    require('./teachers').validatePhoto(next.image);
+  }
+  if (next.image && (payload.imageAuthorized ?? before.imageAuthorized) &&
+      [next.idCardImage,next.healthCertImage,next.skillCertImage].includes(next.image)) {
+    reject('内部证件不能用作公开职业照');
+  }
+}
+
 async function create(resource, payload, actor) {
   const config = getConfig(resource);
   return db.transaction(async (client) => {
+    if (resource==='ayis') prepareAyiMedia(payload,actor);
     await guardPhone(client, resource, payload.phone, actor);
     const attributedPayload = attributionPayload(resource, payload, actor);
     const normalized = normalizePayload(config, attributedPayload, false);
@@ -669,7 +694,7 @@ async function create(resource, payload, actor) {
 async function update(resource, id, payload, actor) {
   const config = getConfig(resource);
   return db.transaction(async (client) => {
-    if (resource === 'ayis' && payload.businessStatus !== undefined) {
+    if (resource === 'ayis') {
       await client.query('SELECT id FROM ayis WHERE id=$1 FOR UPDATE',[id]);
     }
     if (resource === 'orders') await guardSignedOrder(client,id,payload);
@@ -681,6 +706,7 @@ async function update(resource, id, payload, actor) {
     }
     const before = await findById(resource, id, client);
     if (!before) return null;
+    if (resource==='ayis') prepareAyiMedia(payload,actor,before);
     if (payload.phone !== undefined && payload.phone !== before.phone) {
       await guardPhone(client, resource, payload.phone, actor, Number(id));
     }

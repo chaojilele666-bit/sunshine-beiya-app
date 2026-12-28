@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const withoutContact = require('./ayiPublicText');
 const db = require('../db');
 const ayiAvailabilityRepository = require('./ayiAvailabilityRepository');
 const notificationRepository = require('./notificationRepository');
@@ -49,9 +50,8 @@ function demandRowToPublic(row) {
 }
 
 function ayiRowToPublic(row) {
-  return {
+  const card = {
     id: row.id,
-    image: row.image,
     name: row.name ? `${row.name.slice(0, 1)}阿姨` : '家政员',
     age: row.age,
     hometown: row.hometown,
@@ -62,13 +62,17 @@ function ayiRowToPublic(row) {
     salary: row.salary,
     availableTime: row.available_time,
     schedule: row.available_time,
-    skills: row.skills || [],
+    skills: (row.skills || []).map(withoutContact).filter(Boolean),
     intro: row.intro,
     storeId: row.store_id,
     featured: row.featured,
     featuredTitle: row.featured_title,
     status: row.ayi_status || row.status
   };
+  for (const key of ['hometown','serviceType','role','liveType','salary','availableTime','schedule','intro','featuredTitle']) {
+    card[key]=withoutContact(card[key]);
+  }
+  return card;
 }
 
 function matchRowToPublic(row) {
@@ -77,7 +81,7 @@ function matchRowToPublic(row) {
     demandId: row.demand_id,
     ayiId: row.ayi_id,
     status: row.match_status || row.status,
-    recommendNote: row.recommend_note,
+    recommendNote: withoutContact(row.recommend_note),
     customerDecisionAt: row.customer_decision_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -115,7 +119,6 @@ function publicMatchSelect() {
       dm.created_at,
       dm.updated_at,
       a.id,
-      a.image,
       a.name,
       a.age,
       a.hometown,

@@ -1,5 +1,6 @@
 <view class="page profile-page">
   <view class="section form card">
+    <ayi-face wx:if="{{publicFace || form.name}}" src="{{publicFace.portrait}}" surname="{{publicFace.avatarText || form.name[0]}}" class="profile-face" />
     <view class="field">
       <view class="label">服务类型</view>
       <picker mode="selector" range="{{serviceTypes}}" value="{{serviceIndex}}" bindchange="chooseService">

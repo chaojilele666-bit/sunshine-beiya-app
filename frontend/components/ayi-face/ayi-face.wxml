@@ -1,0 +1,2 @@
+<image class="ayi-face-photo" wx:if="{{src && !failed}}" src="{{src}}" mode="aspectFill" lazy-load binderror="failedLoad" />
+<view class="ayi-face-initial" wx:else>{{surname || '姨'}}</view>

@@ -40,7 +40,10 @@ Page({
       this.setData({form:{...this.emptyForm},serviceIndex:0,serviceText:'请选择服务类型',liveIndex:2,liveText:'均可'});
     }
     this.refreshServiceTypes();
+    this.setData({publicFace:null});
     app.loadBackendData().then(() => {
+      const profile=app.globalData.ayiProfile;
+      this.setData({publicFace:profile && app.globalData.ayis.find(a=>a.id===profile.id) || null});
       if (!this.edited) this.loadProfile();
       else this.refreshServiceTypes();
     });

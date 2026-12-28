@@ -37,3 +37,14 @@ textarea {
 .submit {
   margin-top: 34rpx;
 }
+.profile-face {
+  display:block;
+  width:144rpx;
+  height:144rpx;
+  border-radius:50%;
+  margin:0 auto 24rpx;
+  background:#e6f1eb;
+  color:#155649;
+  font-size:48rpx;
+  overflow:hidden;
+}

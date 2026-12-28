@@ -14,7 +14,7 @@
 
 <view class="page detail-page" wx:elif="{{ayi}}">
   <view class="profile card">
-    <view class="avatar" style="background: {{ayi.avatarColor}};">{{ayi.avatarText}}</view>
+    <ayi-face class="avatar" style="background: {{ayi.avatarColor}};" src="{{ayi.portrait}}" surname="{{ayi.avatarText}}" />
     <view class="profile-main">
       <view class="name-row">
         <text class="name">{{ayi.name}}</text>
@@ -43,14 +43,16 @@
       <text class="info-label">服务区域</text>
       <text class="info-text">{{ayi.area}}</text>
     </view>
-    <view class="info-row">
-      <text class="info-label">最近可约</text>
-      <text class="info-text">{{ayi.available}}</text>
-    </view>
+    <view class="info-row"><text class="info-label">技能证书</text><text class="info-text">{{ayi.skillStatus || '未提供'}}</text></view>
   </view>
 
   <view class="section card block">
+    <view class="block-title">工作经历</view>
+    <view class="intro">{{ayi.workHistory || ayi.experienceText || '暂无工作经历'}}</view>
+  </view>
+  <view class="section card block">
     <view class="block-title">擅长服务</view>
+    <view wx:if="{{!ayi.skills.length}}" class="muted">暂无技能标签</view>
     <view class="tag-list">
       <text wx:for="{{ayi.skills}}" wx:key="*this" class="tag">{{item}}</text>
     </view>
@@ -65,17 +67,18 @@
 
   <view class="section card block">
     <view class="block-title">个人介绍</view>
-    <view class="intro">{{ayi.intro}}</view>
+    <view class="intro">{{ayi.intro || '暂无个人介绍'}}</view>
     <view wx:for="{{ayi.detail}}" wx:key="*this" class="detail-line">{{item}}</view>
   </view>
 
-  <view wx:if="{{ayi.comment}}" class="section card block">
+  <view class="section card block">
     <view class="block-title">客户评价</view>
-    <view class="intro">{{ayi.comment}}</view>
+    <view wx:if="{{!ayi.reviews.length}}" class="muted">暂无公开评价</view>
+    <view wx:for="{{ayi.reviews}}" wx:key="index" class="intro"><text class="score">{{item.rating}} 分　</text>{{item.content}}</view>
   </view>
 
   <view class="bottom-bar">
-    <button class="ghost-button" bindtap="callService">电话咨询</button>
+    <button class="ghost-button" bindtap="callService">总部咨询</button>
     <button class="primary-button" disabled="{{ayi.recommendable === false}}" bindtap="goBooking">{{ayi.recommendable === false ? '暂不可约' : '预约面试'}}</button>
   </view>
 </view>
