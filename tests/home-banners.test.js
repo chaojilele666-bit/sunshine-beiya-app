@@ -22,8 +22,36 @@ function setup(fail = false) {
     getApp: () => app, Page: value => { page = value; }
   });
   page.setData = patch => Object.assign(page.data, patch);
-  return { page, writes, removed };
+  return { app, page, writes, removed };
 }
+
+test('V14 home reads refreshed company text and separates worker and customer banners',async()=>{
+  const {app,page}=setup();
+  app.globalData.banners=['找工作','找阿姨','发布需求','无跳转'].map((targetType,id)=>({
+    id,targetType,image:'https://example.org/'+id+'.jpg'
+  }));
+  app.globalData.serviceModules=Array.from({length:6},(_,id)=>({id,moduleType:'service',title:String(id)}));
+  for (const [role,ids] of [['customer',[1,2,3]],['ayi',[0,3]]]) {
+    app.globalData.role=role;
+    app.globalData.companyProfile={introduction:role};
+    page.refreshPage();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(Array.from(page.data.companyBanners,b=>b.id),ids);
+    assert.equal(page.data.companyProfile.introduction,role);
+    assert.equal(page.data.serviceItems.length,5);
+  }
+});
+
+test('clearing a logo takes precedence over a late image response',async()=>{
+  const {app,page}=setup();
+  let finish;
+  app.resolveImageForDisplay=()=>new Promise(resolve=>{finish=resolve;});
+  page.refreshCompanyLogo('old');
+  page.refreshCompanyLogo('');
+  finish('old');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(page.data.companyLogoDisplay,'');
+});
 
 test('three inline banners cross the render bridge as paths, keep ordering and reuse files', async t => {
   const { page, writes, removed } = setup();

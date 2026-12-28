@@ -56,7 +56,7 @@
           <text wx:for="{{item.ayi.skills}}" wx:key="*this" class="tag">{{item}}</text>
         </view>
         <view class="actions" wx:if="{{item.status === '已推荐'}}">
-          <button class="ghost-button" bindtap="rejectMatch" data-id="{{item.id}}">拒绝</button>
+          <button class="ghost-button" bindtap="rejectMatch" data-id="{{item.id}}">换个人选</button>
           <button class="primary-button" bindtap="confirmMatch" data-id="{{item.id}}">确认该阿姨</button>
         </view>
         <button wx:else class="ghost-button full" bindtap="goAyiDetail" data-id="{{item.ayi.id}}">查看阿姨详情</button>

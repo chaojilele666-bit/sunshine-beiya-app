@@ -15,10 +15,11 @@ Page({
   },
 
   onShow() {
-    this.loadDemand();
+    return this.loadDemand();
   },
 
   loadDemand() {
+    const request = this.activeLoad = {};
     const { demandId } = this.data;
     const accessToken = getApp().findCustomerDemandAccess(demandId)?.accessToken;
     this.setData({demand:null,matches:[]});
@@ -32,11 +33,12 @@ Page({
 
     const app = getApp();
     this.setData({ loading: true, error: '' });
-    Promise.all([
+    return Promise.all([
       app.fetchCustomerDemand(demandId, accessToken),
       app.fetchCustomerDemandMatches(demandId, accessToken),
       app.loadCatalog({force:true})
     ]).then(([demand, matches]) => {
+      if (this.activeLoad!==request) return;
       const formattedMatches = (matches || []).map((item) => Object.assign({}, item, {
         ayi: Object.assign({}, item.ayi, {
           portrait: app.globalData.ayis.find(a=>a.id===item.ayiId)?.portrait || '',
@@ -50,6 +52,7 @@ Page({
         loading: false
       });
     }).catch(() => {
+      if (this.activeLoad!==request) return;
       this.setData({
         loading: false,
         error: '需求读取失败，请稍后再试'
@@ -68,26 +71,28 @@ Page({
   },
 
   rejectMatch(event) {
-    this.submitDecision(event.currentTarget.dataset.id, 'reject', '确认拒绝这位阿姨？');
+    this.submitDecision(event.currentTarget.dataset.id, 'reject', '确认不选这位阿姨？顾问可继续推荐其他人选。');
   },
 
   submitDecision(matchId, decision, content) {
-    if (this.deciding || this.data.loading) return;
+    if (this.deciding || this.confirming || this.data.loading) return;
+    this.confirming=true;
     wx.showModal({
       title: '确认操作',
+      complete:()=>{this.confirming=false;},
       content,
       success: (res) => {
         if (!res.confirm || this.deciding) return;
         this.deciding = true;
         wx.showLoading({ title: '提交中' });
-        getApp().decideDemandMatch(matchId, this.data.demandId, decision)
+        return getApp().decideDemandMatch(matchId, this.data.demandId, decision)
           .then(() => {
             wx.hideLoading();
             wx.showToast({
               title: '已更新',
               icon: 'success'
             });
-            this.loadDemand();
+            return this.loadDemand();
           })
           .catch((error) => {
             wx.hideLoading();

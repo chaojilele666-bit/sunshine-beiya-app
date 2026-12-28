@@ -49,12 +49,12 @@ const resources = {
   },
   banners: {
     title: '首页轮播',
-    desc: '维护小程序首页顶部展示图、活动图和推荐入口。',
+    desc: '找工作仅在阿姨首页展示，找阿姨与发布需求仅在客户首页展示，其他轮播两端共用。',
     fields: [
       ['title', '标题'],
       ['subtitle', '副标题'],
       ['image', '展示图片', 'image'],
-      ['targetType', '跳转类型', 'select', ['无跳转', '找阿姨', '发布需求', '门店', '公司介绍']],
+      ['targetType', '跳转类型', 'select', ['无跳转', '找阿姨', '发布需求', '找工作', '门店', '公司介绍']],
       ['sort', '排序', 'number'],
       ['visible', '是否显示', 'boolean']
     ],
@@ -3014,6 +3014,7 @@ function renderCompanyProfileForm(profile) {
           ? '<img class="image-preview" alt="公司 Logo" src="'+escapeHtml(value)+'">' : '暂无图片'}</div>
         <input type="hidden" name="companyLogo" value="${escapeHtml(value)}">
         <input id="companyLogoFile" type="file" accept="image/jpeg,image/png" data-image-field="companyLogo">
+        <button type="button" class="secondary" data-remove-public-image="companyLogo">移除 Logo</button>
         <small>JPEG 或 PNG，最大 256 KB。留空保留原图。</small>
       </div>`;
     }
@@ -3931,7 +3932,8 @@ function renderForm(record = null) {
           <label>${displayLabel}</label>
           <div class="image-preview-wrap" data-preview="${key}">${preview}</div>
           <input type="hidden" name="${key}" value="${escapeHtml(value)}" />
-          <input type="file" accept="${currentResource==='ayis'?'image/jpeg,image/png':'image/*'}" data-image-field="${key}" />
+          <input type="file" accept="${['ayis','banners'].includes(currentResource)?'image/jpeg,image/png':'image/*'}" data-image-field="${key}" />
+          ${['banners','serviceModules','stores'].includes(currentResource)?`<button type="button" class="secondary" data-remove-public-image="${key}">移除图片</button>`:''}
           ${currentResource==='ayis' && key==='image' ? `<div>
             <button type="button" class="secondary" data-portrait="preview">放大预览</button>
             <button type="button" class="secondary" data-portrait="remove">删除头像</button>
@@ -4660,6 +4662,15 @@ list.addEventListener('change', (event) => {
 });
 
 form.addEventListener('click',event=>{
+  const clear=event.target.closest('[data-remove-public-image]');
+  if (clear) {
+    const field=clear.closest('.image-field');
+    const key=clear.dataset.removePublicImage;
+    field.querySelector('[data-image-field]').value='';
+    field.querySelector('input[type=hidden]').value=pendingImages[key]='';
+    field.querySelector('[data-preview]').textContent='保存后移除图片';
+    return;
+  }
   const action=event.target.closest('[data-portrait]')?.dataset.portrait;
   if (!action || currentResource!=='ayis') return;
   const hidden=form.querySelector('input[name="image"]');
@@ -4689,7 +4700,7 @@ form.addEventListener('change', (event) => {
 
   const key = input.dataset.imageField;
   const file = input.files[0];
-  if (currentResource==='ayis' && (file.size>4194304 || !['image/jpeg','image/png'].includes(file.type))) {
+  if (['ayis','banners'].includes(currentResource) && (file.size>4194304 || !['image/jpeg','image/png'].includes(file.type))) {
     input.value='';
     return alert('请选择 4 MB 以内的 JPEG 或 PNG');
   }
@@ -4698,7 +4709,7 @@ form.addEventListener('change', (event) => {
     return alert('请选择 256 KB 以内的 JPEG 或 PNG');
   }
   const reader = new FileReader();
-  if (currentResource==='ayis') {
+  if (key!=='companyLogo') {
     input.disabled=true;
     reader.onloadend=()=>{input.disabled=false;};
     reader.onerror=()=>alert('图片读取失败，请重试');
@@ -4706,7 +4717,8 @@ form.addEventListener('change', (event) => {
   if (key==='companyLogo') {
     const submit = form.querySelector('button[type=submit]');
     if (submit) submit.disabled=true;
-    reader.onloadend=()=>{ if(submit && input.files[0]===file) submit.disabled=false; };
+    input.disabled=true;
+    reader.onloadend=()=>{ input.disabled=false; if(submit) submit.disabled=false; };
     reader.onerror=()=>alert('图片读取失败，请重试');
   }
   reader.onload = () => {
@@ -4727,6 +4739,7 @@ form.addEventListener('change', (event) => {
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
+  if (form.querySelector('[data-image-field]:disabled')) return alert('图片读取中，请稍候');
   if (form.dataset.mode === 'company-profile') {
     const formData = new FormData(form);
     const payload = {};
@@ -4888,7 +4901,6 @@ form.addEventListener('submit', async (event) => {
     payload[key] = normalizeValue(key, pendingImages[key] || formData.get(key));
   });
   if (currentResource==='ayis') {
-    if (form.querySelector('[data-image-field]:disabled')) return alert('图片读取中，请稍候');
     // Do not resubmit other fields, especially private images or legacy select values.
     if (currentRecord && initialAyiFields) {
       for (const key of Object.keys(payload)) {

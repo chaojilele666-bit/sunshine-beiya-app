@@ -310,8 +310,9 @@ Page({
     if (options && options.skipCompanyBanners) return;
     if (app.globalData.role) {
       const worker = app.globalData.role==='ayi';
-      const banners = (app.globalData.banners || []).filter(b=>!worker ||
-        ['无跳转','none','公司介绍','about','company','门店','stores','work','找工作',''].includes(b.targetType || ''));
+      const banners = (app.globalData.banners || []).filter(b=>worker
+        ? ['无跳转','none','公司介绍','about','company','门店','stores','work','找工作',''].includes(b.targetType || '')
+        : !['work','找工作'].includes(b.targetType));
       this.refreshCompanyBanners(true,banners);
     } else {
       this.refreshCompanyBanners(false, []);
@@ -320,16 +321,17 @@ Page({
 
   refreshCompanyLogo(imageUrl) {
     const app = getApp();
+    this.logoSource=imageUrl;
     if (!imageUrl) {
       this.setData({ companyLogoDisplay: '' });
       return;
     }
     app.resolveImageForDisplay(imageUrl, { storeId: 'company-logo' })
       .then((displayImage) => {
-        this.setData({ companyLogoDisplay: displayImage || '' });
+        if (this.logoSource===imageUrl) this.setData({ companyLogoDisplay: displayImage || '' });
       })
       .catch(() => {
-        this.setData({ companyLogoDisplay: '' });
+        if (this.logoSource===imageUrl) this.setData({ companyLogoDisplay: '' });
       });
   },
 

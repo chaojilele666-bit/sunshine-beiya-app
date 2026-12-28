@@ -105,6 +105,11 @@ test('local PostgreSQL and HTTP mini program acceptance', {
     assert.equal(result.companyProfile.defaultCity,'QA');
     assert.equal(result.companyProfile.companyName,before.companyName);
     assert.equal(result.companyProfile.introduction,before.introduction);
+    const logo='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    assert.equal((await put(boss,{companyLogo:logo})).status,200);
+    assert.equal((await api('miniprogram',200)).companyProfile.companyLogo,logo);
+    assert.equal((await put(boss,{companyLogo:''})).status,200);
+    assert.equal((await api('miniprogram',200)).companyProfile.companyLogo,'');
   });
   await t.test('QA accounts cannot log in outside the named acceptance database', async () => {
     const username = 'qa_' + randomUUID();
@@ -251,6 +256,42 @@ test('local PostgreSQL and HTTP mini program acceptance', {
     assert.ok(!(await api('miniprogram', 200)).demands.some((d) => d.id === body.demandId));
     const closed = await api(post + 'applications', 409, worker, body);
     assert.match(closed.error, /停止接单/);
+  });
+  await t.test('customer detail page declines and then confirms the next recommendation over HTTP',async()=>{
+    const {demandId}=await api(post+'demands',201,customer,{...job,requestKey:randomUUID()});
+    const {rows:[next]}=await db.query("SELECT id FROM ayis WHERE visible AND status='已认证' AND id<>$1 LIMIT 1",[ayi.id]);
+    await db.query("UPDATE demands SET status='匹配中' WHERE id=$1",[demandId]);
+    const recommend=async id=>(await db.query(
+      'INSERT INTO demand_matches(demand_id,ayi_id) VALUES ($1,$2) RETURNING id',[demandId,id])).rows[0].id;
+    const route=post+'demands/'+demandId;
+    const app={
+      isLoggedIn:()=>true,findCustomerDemandAccess:()=>null,globalData:{ayis:[]},
+      loadCatalog:async()=>{app.globalData.ayis=(await api('miniprogram',200)).ayis;},
+      fetchCustomerDemand:async()=> (await api(route,200,customer)).demand,
+      fetchCustomerDemandMatches:async()=> (await api(route+'/matches',200,customer)).matches,
+      decideDemandMatch:(matchId,id,decision)=>api(post+'demand-matches/'+matchId+'/decision',200,customer,{demandId:id,decision})
+    };
+    let page,modal,prompts=0;
+    const file=path.resolve(__dirname,'../../frontend/pages/demand-detail/demand-detail.js');
+    require('node:vm').runInNewContext(fs.readFileSync(file,'utf8'),{
+      require:require('node:module').createRequire(file),getApp:()=>app,Page:p=>{page=p;},
+      wx:{showModal(m){modal=m;prompts++;},showLoading(){},hideLoading(){},showToast(){}}
+    });
+    page.setData=values=>Object.assign(page.data,values);
+    page.onLoad({id:demandId});
+    for (const [id,method,status] of [[ayi.id,'rejectMatch','客户已拒绝'],[next.id,'confirmMatch','客户已确认']]) {
+      const match=await recommend(id);
+      await page.onShow();
+      assert.equal(page.data.error,'');
+      const event={currentTarget:{dataset:{id:match}}};
+      page[method](event);
+      page[method](event);
+      await modal.success({confirm:true});
+      modal.complete();
+      assert.equal(page.data.matches.find(m=>m.id===match).status,status);
+    }
+    assert.equal(prompts,2);
+    assert.equal(page.data.demand.status,'已匹配');
   });
   await t.test('recommendation confirmation is scoped and replay does not roll back later status', async () => {
     const item = await api(post + 'demands', 201, customer, job);
