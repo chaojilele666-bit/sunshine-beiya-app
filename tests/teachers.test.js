@@ -34,6 +34,11 @@ test('distance sort keeps missing coordinates last and searches teacher skills',
   page.locate();
   assert.deepEqual(page.data.visibleStores.map(s=>s.id),[1,2,3]);
   assert.equal(page.data.visibleStores[2].distanceText,'');
+  wx.getLocation = ({type,fail})=>{assert.equal(type,'gcj02');fail();};
+  wx.showToast = ()=>{};
+  page.locate();
+  assert.deepEqual(page.data.visibleStores.map(s=>s.id),[3,2,1]);
+  assert.ok(page.data.visibleStores.every(s=>!s.distanceText));
   page.updateQuery({detail:{value:'保洁'}});
   assert.deepEqual(page.data.visibleStores.map(p=>p.id),[2]);
 });
@@ -149,4 +154,24 @@ test('message tabs ignore stale responses and merge pages without duplicate rows
   pending[2]({items:[{id:2},{id:3}],total:2});
   await next;
   assert.deepEqual(page.data.messages.map(m=>m.id),[2,3]);
+});
+
+test('navigation uses the selected point and phone refresh avoids stale contact details', async t=>{
+  const app={globalData:{companyProfile:{customerServicePhone:'01012345678'}},
+    async loadCatalog(options) {
+      assert.equal(options.force,true);
+      this.globalData.companyProfile.customerServicePhone='01087654321';
+    }};
+  let dial,point,missing;
+  const page=loadPage('store-detail',t,app,{makePhoneCall:o=>dial=o.phoneNumber,
+    openLocation:o=>point=o,showModal:()=>missing=true});
+  page.data.store={latitude:'39.111111',longitude:'116.222222'};
+  page.navigateStore();
+  assert.equal(point.latitude,39.111111);
+  assert.equal(point.longitude,116.222222);
+  page.data.store.latitude=null;
+  page.navigateStore();
+  assert.ok(missing);
+  await page.callStore();
+  assert.equal(dial,'01087654321');
 });

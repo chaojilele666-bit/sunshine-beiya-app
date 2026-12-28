@@ -80,13 +80,16 @@ async function manage(user, method, id, body, client = db) {
   }
   const create = method==='POST';
   if (!create && method!=='PUT') return [405,{}];
+  if (client===db) return db.transaction(tx=>manage(user,method,id,body,tx));
   if (!body?.details) return [400,{}];
   const {rows:[row]} = await client.query(create
     ? "SELECT branch FROM registration_branches WHERE store_id=$1"
-    : "SELECT details,photos FROM registration_profiles WHERE id=$1 AND kind='store'",[id]);
+    : "SELECT branch,details,photos FROM registration_profiles WHERE id=$1 AND kind='store'",[id]);
   if (!row) return [404,{}];
   const photos = body.photos === undefined ? row.photos || [] : body.photos;
-  if (!Array.isArray(photos) || photos.length>12 || new Set(photos).size!==photos.length)
+  // Preserve legacy galleries during address-only edits. New uploads must be unique.
+  const changed = create || !Array.isArray(photos) || photos.length!==row.photos.length || photos.some((src,i)=>src!==row.photos[i]);
+  if (!Array.isArray(photos) || photos.length>12 || (changed && new Set(photos).size!==photos.length))
     return [400,{error:'请选用最多 12 张不同照片'}];
   try {
     for (const src of photos) require('./teachers').validatePhoto(src);
@@ -100,18 +103,25 @@ async function manage(user, method, id, body, client = db) {
     if (typeof value!=='string' || value.length>4000) return [400,{error:'请核对登记字段'}];
     details[key] = value.trim();
   }
+  async function syncAddress() {
+    if (!create && row.details.address === details.address) return;
+    await client.query(`UPDATE stores s SET address=$1,latitude=NULL,longitude=NULL
+      FROM registration_branches b WHERE b.store_id=s.id AND b.branch=$2
+      AND (NOT $3::boolean OR s.address IS DISTINCT FROM $1)`,[details.address,row.branch,create]);
+  }
   if (create) {
     const inserted = await client.query(`INSERT INTO registration_profiles
       (source_id,branch,kind,details,photos,editor,edited_at)
       VALUES ($1,$2,'store',$3,$4,$5,now()) ON CONFLICT DO NOTHING RETURNING id,revision`,
       ['local-store:'+id,row.branch,details,photos,user.id]);
+    if (inserted.rowCount) await syncAddress();
     return inserted.rowCount ? [201,inserted.rows[0]] : [409,{error:'登记已存在，请刷新'}];
   }
-  const changed = photos.length!==row.photos.length || photos.some((src,i)=>src!==row.photos[i]);
   const updated = await client.query(`UPDATE registration_profiles SET details=$2,photos=$7,reviewed=$3,
     authorized=$4,revision=revision+1,editor=$5,edited_at=now()
     WHERE id=$1 AND revision=$6 RETURNING revision`,
     [id,details,!changed && body.reviewed===true,!changed && body.authorized===true,user.id,body.revision,photos]);
+  if (updated.rowCount) await syncAddress();
   return updated.rowCount ? [200,updated.rows[0]] : [409,{error:'资料已更新，请重新打开'}];
 }
 

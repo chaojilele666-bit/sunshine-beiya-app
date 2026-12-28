@@ -127,12 +127,13 @@ Page({
     if (!store) return;
     const latitude = Number(store.latitude);
     const longitude = Number(store.longitude);
-    if (Number.isFinite(latitude) && Number.isFinite(longitude) && latitude && longitude) {
+    if (Number.isFinite(latitude) && Number.isFinite(longitude) && latitude && longitude && Math.abs(latitude)<=90 && Math.abs(longitude)<=180) {
       wx.openLocation({
         latitude,
         longitude,
         name: store.name,
-        address: store.address
+        address: store.address,
+        fail: () => wx.showToast({title:'地图打开失败，请稍后重试',icon:'none'})
       });
       return;
     }

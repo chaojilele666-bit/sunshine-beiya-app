@@ -1203,7 +1203,7 @@ const storeFormGroups = [
     title: '地图导航',
     badge: '选填',
     open: false,
-    note: '填写经纬度后，小程序门店列表和详情页的“导航”按钮可直接打开地图；不填时仍展示地址，但无法一键导航。',
+    note: '先核对公开登记地址，再到高德选取门店入口。复制 GCJ-02 坐标（经度,纬度）粘贴后保存。未核实请留空。',
     keys: ['latitude', 'longitude']
   }
 ];
@@ -1223,8 +1223,9 @@ function normalizeValue(key, value) {
   if (['canStay', 'visible', 'featured'].includes(key)) {
     return value === true || value === 'true';
   }
+  if (['latitude','longitude'].includes(key)) return String(value ?? '').trim() ? Number(value) : null;
   if (key === 'storeId' && String(value ?? '').trim() === '') return null;
-  if (['age', 'experience', 'sort', 'demandId', 'orderId', 'storeId', 'staffCount', 'consultantCount', 'ayiCount', 'latitude', 'longitude'].includes(key)) {
+  if (['age', 'experience', 'sort', 'demandId', 'orderId', 'storeId', 'staffCount', 'consultantCount', 'ayiCount'].includes(key)) {
     return Number(value) || 0;
   }
   return value;
@@ -3821,6 +3822,12 @@ async function showRegistrations(storeId, panel) {
     for (const row of rows) {
       const entry = document.createElement('details');
       const data = row.details;
+      const addressInput = form.elements.namedItem('address');
+      if (row.id && row.kind==='store' && addressInput) {
+        addressInput.value = data.address || '';
+        addressInput.readOnly = true;
+        addressInput.insertAdjacentHTML('afterend','<small>公开地址请在下方门店登记中修改并单独保存。变更后请重新选点。</small>');
+      }
       const title = row.kind === 'store' ? data.branch : data.name + ' · ' + data.position;
       const keys = row.kind === 'store' ? ['district','address','phone','hours','area','skills','intro']
         : ['display','skills','area','years','intro'];
@@ -3850,6 +3857,11 @@ async function showRegistrations(storeId, panel) {
             photos:row.photos, details, revision:row.revision, reviewed:entry.querySelector('.reviewed').checked,
             authorized:entry.querySelector('.authorized').checked
           })});
+          if (panel.isConnected && row.kind==='store' && details.address.trim() !== (data.address || '')) {
+            data.address = details.address.trim();
+            addressInput.value = data.address;
+            form.elements.latitude.value = form.elements.longitude.value = '';
+          }
           row.revision = result.revision;
           row.id = result.id || row.id;
           entry.querySelectorAll('input[type=checkbox]').forEach(box=>{box.disabled=false;});
@@ -3994,6 +4006,30 @@ function renderForm(record = null) {
       <button type="button" class="secondary" id="clearBtn">关闭</button>
     </div>
   `;
+  if (currentResource === 'stores' && form.elements.latitude && form.elements.longitude) {
+    const {latitude,longitude} = form.elements;
+    const openMap = () => { latitude.closest('details').open = true; };
+    latitude.oninvalid = longitude.oninvalid = openMap;
+    for (const [input,limit] of [[latitude,90],[longitude,180]]) {
+      input.step = '0.000001';
+      input.min = -limit;
+      input.max = limit;
+    }
+    const group = latitude.closest('.form-group-body');
+    group.insertAdjacentHTML('beforeend', '<div class="field"><a href="https://lbs.amap.com/tools/picker" target="_blank" rel="noopener noreferrer">高德地图选点 ↗</a><input type="text" aria-label="粘贴地图坐标" placeholder="粘贴经度,纬度" data-point></div>');
+    const point = group.querySelector('[data-point]');
+    point.oninvalid = openMap;
+    point.oninput = () => {
+      point.setCustomValidity('');
+      if (!point.value.trim()) return;
+      const pair = point.value.trim().split(/[,，]/).map(v=>v.trim());
+      if (pair.length!==2 || !pair.every((v,i)=>/^-?\d+(?:\.\d{1,6})?$/.test(v) && +v && Math.abs(+v)<=(i ? 90 : 180))) {
+        return point.setCustomValidity('请按经度,纬度粘贴有效坐标，最多六位小数');
+      }
+      [longitude.value,latitude.value] = pair;
+      point.value = '';
+    };
+  }
   initialAyiFields = currentResource==='ayis' && record ? new FormData(form) : null;
   if (currentResource === 'stores' && record?.id && currentUser?.role === 'boss') {
     const panel = document.createElement('section');
@@ -4898,6 +4934,7 @@ form.addEventListener('submit', async (event) => {
   const payload = {};
   getCurrentFields().forEach(([key]) => {
     if (isSignedOrder(currentRecord) && ['price','contractStatus','payStatus','orderNo'].includes(key)) return;
+    if (currentResource==='stores' && key==='address' && form.elements.address?.readOnly) return;
     payload[key] = normalizeValue(key, pendingImages[key] || formData.get(key));
   });
   if (currentResource==='ayis') {

@@ -23,11 +23,7 @@ Page({
     });
   },
 
-  callService() {
-    const phoneNumber = getApp().globalData.companyProfile?.customerServicePhone;
-    if (phoneNumber) wx.makePhoneCall({ phoneNumber });
-    else wx.showToast({ title: '总部暂未配置咨询电话', icon: 'none' });
-  },
+  callService: require('../../utils/store-contact'),
 
   goBooking() {
     if (!this.data.ayi || this.data.ayi.recommendable === false) return;

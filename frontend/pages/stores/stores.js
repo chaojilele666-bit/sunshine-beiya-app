@@ -194,7 +194,11 @@ Page({
         this.location = point;
         this.applyFilters();
       },
-      fail: () => wx.showToast({title:'未获取位置，可按区域查找',icon:'none'})
+      fail: () => {
+        this.location = null;
+        this.applyFilters();
+        wx.showToast({title:'未获取位置，可按区域查找',icon:'none'});
+      }
     });
   },
 

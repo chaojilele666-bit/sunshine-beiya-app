@@ -931,6 +931,7 @@ async function handleApi(req, res) {
       const catalog = expandMiniprogramImages(req, await backstageRepository.getMiniprogramData(acceptance));
       catalog.stores = await registrations.catalog(catalog.stores, getRequestOrigin(req), db, acceptance);
       catalog.companyProfile.customerServicePhone = await registrations.servicePhone(catalog.companyProfile.customerServicePhone);
+      for (const store of catalog.stores) store.phone = catalog.companyProfile.customerServicePhone;
       const gzipAccepted = String(req.headers['accept-encoding'] || '').split(',').some((entry) => {
         const [encoding, quality] = entry.trim().toLowerCase().split(';');
         return encoding.trim() === 'gzip' && (!quality || !/^\s*q\s*=\s*0(?:\.0*)?\s*$/.test(quality));

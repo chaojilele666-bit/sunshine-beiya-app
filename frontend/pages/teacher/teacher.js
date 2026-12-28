@@ -28,6 +28,9 @@ Page({
     const app = getApp();
     if (!this.data.person || this.data.preview) return;
     const call = event.currentTarget.dataset.action==='call';
+    if (call && !app.globalData.companyProfile.customerServicePhone && app.loadCatalog) {
+      await app.loadCatalog({force:true});
+    }
     const number = String(app.globalData.companyProfile.customerServicePhone || '').replace(/[\s()-]/g,'');
     if (call && !/^\+?\d{7,15}$/.test(number)) {
       return wx.showToast({title:'总部电话暂未配置',icon:'none'});

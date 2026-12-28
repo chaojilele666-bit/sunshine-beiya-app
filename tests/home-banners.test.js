@@ -18,6 +18,7 @@ function setup(fail = false) {
   let page;
   const app = { globalData: {}, resolveImageForDisplay: async src => src };
   vm.runInNewContext(fs.readFileSync(require.resolve('../frontend/pages/home/home.js'), 'utf8'), {
+    require: require('node:module').createRequire(require.resolve('../frontend/pages/home/home.js')),
     wx: { getFileSystemManager: () => files, env: { USER_DATA_PATH: 'wxfile://usr' } },
     getApp: () => app, Page: value => { page = value; }
   });

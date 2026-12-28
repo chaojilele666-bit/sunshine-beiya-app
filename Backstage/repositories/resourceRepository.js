@@ -336,6 +336,24 @@ function normalizeValue(key, value) {
   return value === undefined ? null : value;
 }
 
+function validateStorePoint(payload, before={}) {
+  const {latitude, longitude} = payload;
+  const moved = payload.address !== undefined && String(payload.address ?? '').trim() !== String(before.address ?? '').trim();
+  const omitted = latitude === undefined && longitude === undefined;
+  if (moved && (omitted || (Number(latitude)===Number(before.latitude) && Number(longitude)===Number(before.longitude)))) {
+    payload.latitude = payload.longitude = null;
+    return;
+  }
+  if (omitted) return;
+  const blank = v => v === null || v === '';
+  if (blank(latitude) && blank(longitude)) return;
+  const valid = (v,max) => ['string','number'].includes(typeof v) && /^-?\d+(?:\.\d{1,6})?$/.test(String(v))
+    && Number(v)!==0 && Math.abs(Number(v))<=max;
+  if (!valid(latitude,90) || !valid(longitude,180)) {
+    throw Object.assign(new Error('请同时填写有效的 GCJ-02 经纬度，最多六位小数，或同时留空'),{status:400,safe:true});
+  }
+}
+
 function normalizePayload(config, payload, partial = false) {
   const source = Object.assign({}, partial ? {} : config.defaults, payload || {});
   const normalized = {};
@@ -667,6 +685,7 @@ function prepareAyiMedia(payload, actor, before = {}) {
 async function create(resource, payload, actor) {
   const config = getConfig(resource);
   return db.transaction(async (client) => {
+    if (resource==='stores') validateStorePoint(payload);
     if (resource==='ayis') prepareAyiMedia(payload,actor);
     await guardPhone(client, resource, payload.phone, actor);
     const attributedPayload = attributionPayload(resource, payload, actor);
@@ -706,6 +725,7 @@ async function update(resource, id, payload, actor) {
     }
     const before = await findById(resource, id, client);
     if (!before) return null;
+    if (resource==='stores') validateStorePoint(payload,before);
     if (resource==='ayis') prepareAyiMedia(payload,actor,before);
     if (payload.phone !== undefined && payload.phone !== before.phone) {
       await guardPhone(client, resource, payload.phone, actor, Number(id));

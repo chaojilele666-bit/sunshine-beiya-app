@@ -657,17 +657,7 @@ Page({
     });
   },
 
-  callService() {
-    const phoneNumber = (getApp().globalData.companyProfile || {}).customerServicePhone;
-    if (!phoneNumber) {
-      wx.showToast({
-        title: '客服电话暂未配置，请稍后再试。',
-        icon: 'none'
-      });
-      return;
-    }
-    wx.makePhoneCall({ phoneNumber });
-  },
+  callService: require('../../utils/store-contact'),
 
   switchRole() {
     this.refreshCompanyBanners(false);

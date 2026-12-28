@@ -356,6 +356,31 @@ test('local PostgreSQL and HTTP mini program acceptance', {
     process.env.WECHAT_MINIPROGRAM_APPID = '';
     process.env.WECHAT_MINIPROGRAM_SECRET = '';
   });
+  await t.test('HQ phone and paired map updates reach both roles and customer submissions reach HQ', async () => {
+    const put = (path, body) => fetch(base+path,{method:'PUT',
+      headers:{authorization:'Bearer '+boss.token,'content-type':'application/json'},body:JSON.stringify(body)});
+    const phone = '01012345678';
+    assert.equal((await put('company-profile',{customerServicePhone:phone})).status,200);
+    const {id}= (await api('miniprogram',200)).stores[0];
+    const path = 'stores/'+id;
+    for (const invalid of [{latitude:20},{latitude:0,longitude:0},{latitude:120,longitude:30}]) {
+      assert.equal((await put(path,invalid)).status,400);
+    }
+    const point={latitude:39.123456,longitude:116.654321};
+    assert.equal((await put(path,point)).status,200);
+    for (const session of [customer,worker]) {
+      const data=await api('miniprogram',200,session);
+      const store=data.stores.find(r=>r.id===id);
+      assert.equal(store.phone,phone);
+      assert.equal(data.companyProfile.customerServicePhone,phone);
+      assert.equal(Number(store.latitude),point.latitude);
+      assert.equal(Number(store.longitude),point.longitude);
+    }
+    assert.equal((await put(path,{address:'QA',...point})).status,200);
+    assert.equal(Number((await api('miniprogram',200)).stores.find(r=>r.id===id).latitude),0);
+    const demand=await api(post+'demands',201,customer,{...job,requestKey:randomUUID()});
+    assert.ok((await api('demands',200,boss)).some(r=>Number(r.id)===Number(demand.demandId)));
+  });
   await t.test('notifications, logout and session expiry work without a bound phone', async () => {
     assert.ok((await api('notifications/unread-count', 200, worker)).count >= 1);
     assert.ok((await api('notifications/unread-count', 200, customer)).count >= 2);
