@@ -174,6 +174,14 @@ test('local PostgreSQL and HTTP mini program acceptance', {
     assert.equal(item.city, '北京东城区');
     assert.ok(data.stores.some((s) => s.image === 'https://api.example.org/uploads/stores/example.png'));
   });
+  await t.test('explicit demo profiles are excluded without changing review state',async()=>{
+    const {rows:[before]}=await db.query('SELECT intro,status FROM ayis WHERE id=$1',[ayi.id]);
+    try {
+      await db.query("UPDATE ayis SET intro='演示数据：QA' WHERE id=$1",[ayi.id]);
+      assert.ok(!(await api('miniprogram',200)).ayis.some(a=>a.id===ayi.id));
+      assert.equal((await db.query('SELECT status FROM ayis WHERE id=$1',[ayi.id])).rows[0].status,before.status);
+    } finally { await db.query('UPDATE ayis SET intro=$2 WHERE id=$1',[ayi.id,before.intro]); }
+  });
   await t.test('portrait requires consent for each image and never exposes credentials',async()=>{
     const put=async(body,session=boss)=>(await fetch(base+'ayis/'+ayi.id,{
       method:'PUT',headers:{authorization:'Bearer '+session.token,'content-type':'application/json'},body:JSON.stringify(body)
@@ -355,6 +363,27 @@ test('local PostgreSQL and HTTP mini program acceptance', {
     }
     process.env.WECHAT_MINIPROGRAM_APPID = '';
     process.env.WECHAT_MINIPROGRAM_SECRET = '';
+  });
+  await t.test('public configuration follows HQ create, edit, visibility and removal', async () => {
+    for (const resource of ['banners','serviceModules']) {
+      const title='QA-'+randomUUID();
+      const created=await api(resource+(resource==='serviceModules'?'?moduleType=highlight':''),201,boss,{title,visible:true,sort:1});
+      const lookup=async()=> (await api('miniprogram',200))[resource].find(r=>r.id===created.id);
+      const save=async (body,method='PUT')=>{
+        const res=await fetch(base+resource+'/'+created.id,{method,headers:{
+          authorization:'Bearer '+boss.token,'content-type':'application/json'},body:JSON.stringify(body)});
+        assert.equal(res.status,200);
+      };
+      const first=await lookup();
+      assert.equal(first.title,title);
+      assert.ok(!('createdAt' in first || 'updatedAt' in first));
+      await save({title:title+'-edited',visible:false});
+      assert.equal(await lookup(),undefined);
+      await save({visible:true});
+      assert.equal((await lookup()).title,title+'-edited');
+      await save({},'DELETE');
+      assert.equal(await lookup(),undefined);
+    }
   });
   await t.test('HQ phone and paired map updates reach both roles and customer submissions reach HQ', async () => {
     const put = (path, body) => fetch(base+path,{method:'PUT',

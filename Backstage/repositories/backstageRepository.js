@@ -10,13 +10,14 @@ function publicFields(item, keys) {
   return Object.fromEntries(keys.map((key) => [key, item[key]]));
 }
 
+const publicProfileCondition = "COALESCE(ltrim(a.intro),'') NOT LIKE '演示数据%'";
 const portraitCondition = `a.image_authorized AND a.image LIKE 'data:image/%'
   AND a.image IS DISTINCT FROM a.id_card_image AND a.image IS DISTINCT FROM a.health_cert_image
   AND a.image IS DISTINCT FROM a.skill_cert_image`;
 
 async function portrait(id, version, acceptance) {
   const {rows:[row]} = await db.query(`SELECT image FROM ayis a WHERE a.id=$1
-    AND a.visible AND a.status=ANY($2::text[]) AND (${portraitCondition})
+    AND a.visible AND a.status=ANY($2::text[]) AND (${portraitCondition}) AND ${publicProfileCondition}
     AND (NOT $3::boolean OR a.source IS DISTINCT FROM '验收样本') AND md5(a.image)=$4`,
     [id,CERTIFIED_STATUSES,acceptance,version]);
   return row?.image;
@@ -71,7 +72,7 @@ async function getMiniprogramData(acceptance = false) {
           AND (av.available_to IS NULL OR av.available_to >= CURRENT_DATE)) AS recommendable
       FROM ayis a LEFT JOIN ayi_availability av ON av.ayi_id = a.id
       LEFT JOIN ayi_service_preferences pref ON pref.ayi_id=a.id
-      WHERE a.status = ANY($1::text[]) AND a.visible IS TRUE
+      WHERE a.status = ANY($1::text[]) AND a.visible IS TRUE AND ${publicProfileCondition}
         AND (NOT $2::boolean OR a.source IS DISTINCT FROM '验收样本')
       ORDER BY a.updated_at DESC, a.id DESC`, [CERTIFIED_STATUSES,acceptance]),
     db.query(`SELECT id, service_type AS "serviceType", city, address, start_time AS "startTime", budget, status
@@ -89,8 +90,11 @@ async function getMiniprogramData(acceptance = false) {
     ayis: ayis.rows.map(publicAyi),
     demands: demands.rows.map(publicJob),
     stores: stores.filter((item) => item.visible !== false),
-    serviceModules: serviceModules.filter((item) => item.visible !== false).sort((a, b) => Number(a.sort || 0) - Number(b.sort || 0)),
+    serviceModules: serviceModules.filter((item) => item.visible !== false)
+      .map(item=>publicFields(item,['id','title','summary','image','moduleType','iconText','iconImage','theme','targetType','targetValue','sort','visible']))
+      .sort((a, b) => Number(a.sort || 0) - Number(b.sort || 0)),
     banners: banners.filter((item) => item.visible !== false)
+      .map(item=>publicFields(item,['id','title','subtitle','image','targetType','sort','visible']))
       .map(item=>acceptance && /^(\d)\1{3,}$/.test(item.subtitle || '') ? {...item,subtitle:''} : item)
       .sort((a, b) => Number(a.sort || 0) - Number(b.sort || 0)),
     companyProfile: companyProfileRepository.publicProfile(companyProfile)
