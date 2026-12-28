@@ -80,7 +80,6 @@ Page({
   onLoad() {
     this.setData({canPreview:preview.config().local});
     this.refreshDistricts();
-    if (wx.getLocation) this.locate();
   },
 
   toggleDistricts() {
@@ -109,9 +108,28 @@ Page({
     });
   },
 
+  onHide() {
+    this.locationRequest = null;
+    this.location = null;
+  },
+
+  refreshLocation() {
+    if (!wx.getLocation) return;
+    if (!this.locationAttempted || !wx.getSetting) return this.locate();
+    const request = this.locationRequest = {};
+    this.location = null;
+    this.applyFilters();
+    wx.getSetting({
+      success: settings => {
+        if (request === this.locationRequest && settings.authSetting?.['scope.userLocation']) this.locate();
+      }
+    });
+  },
+
   async onShow() {
     const app = getApp();
     this.setData({loaded:false});
+    this.refreshLocation();
     await app.loadBackendData({force:true});
     await this.refreshStores();
   },
@@ -187,14 +205,18 @@ Page({
   },
 
   locate() {
+    this.locationAttempted = true;
+    const request = this.locationRequest = {};
     if (this.data.menuOpen) this.setData({menuOpen:false});
     wx.getLocation({
       type:'gcj02',
       success: point => {
+        if (request !== this.locationRequest) return;
         this.location = point;
         this.applyFilters();
       },
       fail: () => {
+        if (request !== this.locationRequest) return;
         this.location = null;
         this.applyFilters();
         wx.showToast({title:'未获取位置，可按区域查找',icon:'none'});

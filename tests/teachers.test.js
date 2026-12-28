@@ -175,3 +175,28 @@ test('navigation uses the selected point and phone refresh avoids stale contact 
   await page.callStore();
   assert.equal(dial,'01087654321');
 });
+
+test('returning to stores respects revoked location and ignores late fixes', t=>{
+  let allowed=true;
+  const requests=[];
+  const page=loadPage('stores',t,{globalData:{}},{
+    getLocation: options=>requests.push(options),
+    getSetting: ({success})=>success({authSetting:{'scope.userLocation':allowed}})
+  });
+  page.data.stores=[{id:1,latitude:39,longitude:116},{id:2,latitude:40,longitude:116}];
+  page.refreshLocation();
+  requests[0].success({latitude:40,longitude:116});
+  assert.equal(page.data.visibleStores[0].id,2);
+  page.onHide();
+  page.refreshLocation();
+  requests[1].success({latitude:39,longitude:116});
+  assert.equal(page.data.visibleStores[0].id,1);
+  page.locate();
+  page.onHide();
+  allowed=false;
+  page.refreshLocation();
+  requests[2].success({latitude:40,longitude:116});
+  assert.equal(requests.length,3);
+  assert.equal(page.data.visibleStores.length,2);
+  assert.ok(page.data.visibleStores.every(s=>!s.distanceText));
+});
