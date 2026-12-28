@@ -40,7 +40,14 @@ Page({
     loadError: ''
   },
 
+  onHide() {
+    this.sequence++;
+    this.action = null;
+  },
+
   onShow() {
+    this.action = null;
+    this.setData({marking:false,loadingMore:false});
     const app = getApp();
     this.sequence = (this.sequence || 0) + 1;
     if (!app.isLoggedIn()) {
@@ -67,6 +74,7 @@ Page({
   loadMessages(page = 1) {
     const app = getApp();
     const sequence = ++this.sequence;
+    const token = app.globalData?.authToken;
     const active = this.data.activeCategory;
     const filters = { page, pageSize: 30 };
     if (active === 'unread') {
@@ -77,7 +85,7 @@ Page({
     this.setData({ loading: page===1, loadingMore:page>1, loadError: '' });
     return app.fetchNotifications(filters)
       .then((result) => {
-        if (this.sequence !== sequence) return;
+        if (this.sequence !== sequence || token !== app.globalData?.authToken) return;
         this.page = page;
         const batch = (result.items || []).map((item) => Object.assign({}, item, {
           typeLabel: typeLabel(item.messageType),
@@ -96,7 +104,7 @@ Page({
         if (page===1) app.fetchUnreadCount();
       })
       .catch(() => {
-        if (this.sequence !== sequence) return;
+        if (this.sequence !== sequence || token !== app.globalData?.authToken) return;
         if (page>1) {
           this.setData({loadingMore:false});
           return wx.showToast({title:'未能加载更多，请重试',icon:'none'});
@@ -119,32 +127,39 @@ Page({
   },
 
   markAllRead() {
-    if (this.data.marking) return;
-    this.setData({marking:true});
-    return getApp().markAllNotificationsRead()
-      .then(() => {
-        wx.showToast({ title: '已全部标记为已读', icon: 'none' });
-        return this.loadMessages();
-      })
-      .catch(() => {
-        wx.showToast({ title: '操作失败，请稍后重试', icon: 'none' });
-      }).finally(()=>this.setData({marking:false}));
+    return this.readMessages();
   },
 
   openMessage(event) {
     const id = event.currentTarget.dataset.id;
-    const message = this.data.messages.find((item) => String(item.id) === String(id));
-    if (!message) return;
-    getApp().markNotificationRead(message.id)
-      .then(() => {
-        if (message.pagePath && ALLOWED_PAGES.includes(message.pagePath) && message.pagePath !== '/pages/messages/messages') {
-          getApp().fetchUnreadCount();
-          this.navigateMessage(message);
-        } else this.loadMessages();
-      })
-      .catch(() => {
-        wx.showToast({ title: '消息状态更新失败', icon: 'none' });
-      });
+    const message = this.data.messages.find(item => String(item.id) === String(id));
+    if (message) return this.readMessages(message);
+  },
+
+  async readMessages(message) {
+    if (this.action || this.data.loading) return;
+    const app = getApp();
+    const token = app.globalData?.authToken;
+    const action = this.action = {};
+    const current = () => this.action === action && token === app.globalData?.authToken;
+    if (!message) this.setData({marking:true});
+    try {
+      if (message) await app.markNotificationRead(message.id);
+      else await app.markAllNotificationsRead();
+      if (!current()) return;
+      if (!message) wx.showToast({title:'已全部标记为已读',icon:'none'});
+      if (message && ALLOWED_PAGES.includes(message.pagePath) && message.pagePath !== '/pages/messages/messages') {
+        app.fetchUnreadCount();
+        this.navigateMessage(message);
+      } else await this.loadMessages();
+    } catch {
+      if (current()) wx.showToast({title:'消息状态更新失败，请重试',icon:'none'});
+    } finally {
+      if (this.action === action) {
+        this.action = null;
+        if (!message) this.setData({marking:false});
+      }
+    }
   },
 
   navigateMessage(message) {

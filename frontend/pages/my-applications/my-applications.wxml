@@ -1,5 +1,6 @@
 <view class="page applications-page">
-  <view wx:if="{{needLogin}}" class="empty card">
+  <page-state wx:if="{{loading}}" label="正在加载接单记录…" />
+  <view wx:elif="{{needLogin}}" class="empty card">
     <view class="empty-title">登录后查看接单进度</view>
     <button class="primary-button empty-button" bindtap="goLogin">去登录</button>
   </view>

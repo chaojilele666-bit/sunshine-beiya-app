@@ -200,3 +200,34 @@ test('returning to stores respects revoked location and ignores late fixes', t=>
   assert.equal(page.data.visibleStores.length,2);
   assert.ok(page.data.visibleStores.every(s=>!s.distanceText));
 });
+
+test('reading a message is single-flight and cannot navigate after account change',async t=>{
+  let finish,calls=0,opened=0;
+  const app={globalData:{authToken:'first'},fetchUnreadCount(){},markNotificationRead(){
+    calls++;
+    return new Promise(resolve=>{finish=resolve;});
+  }};
+  const page=loadPage('messages',t,app,{navigateTo(){opened++;}});
+  page.data.messages=[{id:1,pagePath:'/pages/ayi-profile/ayi-profile'}];
+  const tap=()=>page.openMessage({currentTarget:{dataset:{id:1}}});
+  const pending=tap();
+  await tap();
+  app.globalData.authToken='second';
+  finish();
+  await pending;
+  assert.equal(calls,1);
+  assert.equal(opened,0);
+});
+
+test('application history never renders previous account rows during reload or failure',async t=>{
+  const app={isLoggedIn:()=>true,globalData:{authToken:'one',applications:[{id:1}]},
+    async loadMyRecords(){this.globalData.accountError='offline';}};
+  const page=loadPage('my-applications',t,app,{});
+  page.data.applications=[{id:2}];
+  const result=page.onShow();
+  assert.deepEqual(page.data.applications,[]);
+  await result;
+  assert.deepEqual(page.data.applications,[]);
+  assert.equal(page.data.loading,false);
+  assert.equal(page.data.accountError,'offline');
+});
