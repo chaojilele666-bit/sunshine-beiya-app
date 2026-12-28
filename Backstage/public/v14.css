@@ -1,0 +1,78 @@
+/* V14 · common shell and module controls */
+:root {
+  --yg-bg:#fffefa;
+  --yg-surface:#fff;
+  --yg-surface-2:#f7faf7;
+  --yg-brand:#006e59;
+  --yg-brand-strong:#005443;
+  --yg-brand-soft:#eaf4ef;
+  --yg-brand-wash:#f4faf6;
+  --yg-line:#e0e9e3;
+  --yg-line-strong:#cbdad1;
+  --yg-text:#192e29;
+  --yg-text-2:#38534c;
+  --yg-muted:#687871;
+  --yg-warn:#b35b2d;
+  --yg-radius:16px;
+  --yg-radius-sm:10px;
+  --yg-shadow:none;
+  --yg-font:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+}
+body,body.is-authed,body.ops-mode {background:var(--yg-bg);color:var(--yg-text);font-family:var(--yg-font);}
+body :is(button,input,select,textarea) {font-family:inherit;accent-color:var(--yg-brand);}
+body :is(input,select,textarea):focus-visible,body :is(summary,button,a):focus-visible {
+  outline:2px solid var(--yg-brand);outline-offset:2px;
+}
+body.is-authed .sidebar-brand {border-top:0;background:var(--yg-brand-soft);padding:20px 16px;}
+.sidebar-brand strong::before {content:"";display:inline-block;width:12px;height:12px;border-radius:50% 50% 2px 2px;background:var(--yg-warn);margin-right:8px;}
+.sidebar .tabs .menu-search {width:100%;margin:0 0 12px;padding:10px 12px;background:var(--yg-surface-2);border:1px solid var(--yg-line);border-radius:var(--yg-radius-sm);}
+.sidebar .tabs .search-miss,.sidebar .tabs .menu-empty[hidden] {display:none!important;}
+.sidebar .menu-empty {text-align:center;font-size:13px;color:var(--yg-muted);}
+.sidebar .tabs details summary {padding-block:11px;letter-spacing:.02em;}
+.sidebar .tabs details .tab.active,.sidebar .tabs details .tab:hover {background:var(--yg-brand-soft);color:var(--yg-brand-strong);border-radius:var(--yg-radius-sm);}
+body.is-authed .topbar {background:var(--yg-bg);border-bottom:1px solid var(--yg-line);box-shadow:none;}
+.layout :is(.panel,.editor,.record,.category-card,.op-card,.module-card),.teacher-admin details,.login-card {
+  box-shadow:none;border-color:var(--yg-line);border-radius:var(--yg-radius);
+}
+.layout :is(.panel-head,.record-title,.op h2,.op h3,.editor h2,.teacher-admin h2) {color:var(--yg-text);}
+.layout .record-line {line-height:1.6;color:var(--yg-text-2);overflow-wrap:anywhere;}
+.layout .record.is-editing {border-color:var(--yg-brand);background:var(--yg-brand-wash);}
+.layout .field :is(input:not([type=checkbox],[type=radio]),select,textarea),.layout .op :is(input,select,textarea) {
+  background:var(--yg-surface-2);border:1px solid var(--yg-line-strong);border-radius:var(--yg-radius-sm);color:var(--yg-text);max-width:100%;
+}
+.layout .field label,.profile-drawer label {font-weight:600;color:var(--yg-text-2);}
+.layout :is(button,.status-badge),.profile-drawer button,dialog button {border-radius:var(--yg-radius-sm);}
+.layout :is(button.secondary,.daily-shortcuts button) {color:var(--yg-brand);border-color:var(--yg-line);background:var(--yg-brand-soft);}
+.layout .op-welcome {background:var(--yg-brand-soft);padding:20px 22px;border-radius:var(--yg-radius);gap:12px;}
+.layout .op-welcome h2 {letter-spacing:.02em;font-size:22px;}
+.layout .op-metrics button {box-shadow:none;border:1px solid var(--yg-line);border-radius:var(--yg-radius);background:var(--yg-surface);}
+.layout .op-metrics button:hover {border-color:var(--yg-brand);}
+.layout .op-metrics strong,.layout table,.layout .op-kpi strong {font-variant-numeric:tabular-nums;}
+.layout .op-metrics .op-metric-icon {background:var(--yg-brand-soft);color:var(--yg-brand);}
+.layout .op-metrics button:last-child strong {color:var(--yg-warn);}
+.layout .daily-shortcuts {gap:10px;margin-block:14px;}
+.layout .daily-shortcuts button {min-height:42px;font-weight:600;}
+.layout .op-scroll {scrollbar-color:#bfd7cc transparent;overscroll-behavior:contain;}
+.layout table th {color:var(--yg-text-2);background:var(--yg-surface-2);font-weight:600;}
+.layout table :is(th,td) {border-color:var(--yg-line);}
+.layout tbody tr:hover {background:var(--yg-brand-wash);}
+.layout .op footer.result-pager {display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;color:var(--yg-muted);}
+.result-pager span {margin-right:auto;font-size:13px;}
+dialog {border:1px solid var(--yg-line);border-radius:20px;color:var(--yg-text);max-width:min(94vw,800px);max-height:90dvh;overflow:auto;}
+dialog::backdrop {background:rgb(20 44 37 / .38);}
+.profile-drawer,.layout .editor {overscroll-behavior:contain;}
+.layout .editor .form-actions {position:sticky;bottom:0;background:var(--yg-surface);border-top:1px solid var(--yg-line);padding-block:12px;z-index:1;}
+.layout button:disabled {opacity:.56;cursor:not-allowed;}
+@media(max-width:760px){
+  .layout .op-welcome {padding:15px;}
+  .layout .op-welcome h2 {font-size:19px;}
+  .layout .daily-shortcuts {grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;}
+  .layout .op-card header {gap:8px;flex-wrap:wrap;}
+  .layout :is(.record-actions,.filter-bar,.form-actions,.op-switches) {display:flex;flex-wrap:wrap;gap:8px;}
+  .layout :is(.record-actions button,.form-actions button,.op button:not(.link),.teacher-admin button) {min-height:40px;}
+  .layout :is(input,select,textarea),dialog :is(input,select,textarea) {min-width:0;font-size:16px;}
+  .layout :is(.editor,.panel,.record,.op-scroll,.op-card,.teacher-admin,.field) {min-width:0;overflow-wrap:anywhere;}
+  .layout .editor .form-actions {padding-bottom:calc(12px + env(safe-area-inset-bottom));}
+  .layout .op table td {white-space:normal;word-break:break-word;}
+  .role-workbench-nav a.active {color:var(--yg-brand);background:var(--yg-brand-soft);}
+}

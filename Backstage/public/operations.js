@@ -47,6 +47,47 @@ const workbench = (() => {
       else link.removeAttribute('aria-current');
     }
   }
+  function installMenuSearch(nav) {
+    let input=nav.querySelector('.menu-search');
+    if(!input){
+      input=document.createElement('input');
+      input.type='search';
+      input.className='menu-search';
+      input.placeholder='查找功能';
+      input.setAttribute('aria-label','查找已授权功能');
+      nav.prepend(input);
+      const notice=document.createElement('p');
+      notice.className='menu-empty';
+      notice.textContent='未找到相关功能';
+      notice.hidden=true;
+      input.after(notice);
+      input.oninput=()=>{
+        const query=input.value.trim().toLowerCase();
+        let found=false;
+        for(const group of nav.querySelectorAll('details')){
+          const all=group.querySelector('summary').textContent.toLowerCase().includes(query);
+          for(const item of group.querySelectorAll('.tab')){
+            item.classList.toggle('search-miss',!all && !item.textContent.toLowerCase().includes(query));
+          }
+          const match=group.querySelector('.tab:not([hidden]):not(.search-miss)');
+          group.classList.toggle('search-miss',!match);
+          if(match && !group.hidden) found=true;
+          if(query && group.dataset.beforeSearch===undefined) group.dataset.beforeSearch=String(group.open);
+          if(query && match) group.open=true;
+          if(!query && group.dataset.beforeSearch!==undefined){
+            group.open=group.dataset.beforeSearch==='true' || !!group.querySelector('.active');
+            delete group.dataset.beforeSearch;
+          }
+        }
+        notice.hidden=found || !query;
+      };
+      input.onkeydown=e=>{
+        if(e.key==='Enter') nav.querySelector('details:not([hidden]) .tab:not([hidden]):not(.search-miss)')?.click();
+      };
+    }
+    input.value='';
+    input.oninput();
+  }
   function menu(allowed){
     const nav=document.querySelector('.tabs');
     const compactMode = compact() && !currentUser.mustChangePassword;
@@ -91,6 +132,7 @@ const workbench = (() => {
       group.hidden=!group.querySelector('.tab:not([hidden])');
       if(group.querySelector('.active'))group.open=true;
     }
+    if(!compactMode) installMenuSearch(nav);
   }
   let data,route,dialog,epoch=0,period,filter,page,keyword;
   const h=x=>escapeHtml(String(x??''));
@@ -182,11 +224,12 @@ const workbench = (() => {
         ['累计跟进',data.follows.length,'scores?all=1','跟进记录',4]
     ];
     const shortcuts = (manager()
-      ? [['待办','todos'],['面试','demands-interviews'],['本店员工','accounts'],['本店业绩','scores']]
-      : [['我的客户','mine'],['面试','demands-interviews'],['接单申请','applications'],['我的业绩','scores']])
+      ? [['本店客户','pool'],['本店员工','accounts'],['面试安排','demands-interviews'],['签单收款','deals'],['本店业绩','scores']]
+      : [['我的客户','mine'],['阿姨档案','ayis'],['跟进待办','todos'],['面试安排','demands-interviews'],['签单收款','deals'],['我的业绩','scores']])
       .filter(([,target])=>compactRouteAllowed(target));
     const queue=[...due.sort((a,b)=>new Date(a.due)-new Date(b.due)),...pending.reverse()].slice(0,6);
-    return `<div class="op-welcome"><div><h2>${h(currentUser.name||currentUser.username)}，你好</h2>
+    const heading=manager()?'本店经营':compact()?'我的工作':'工作概览';
+    return `<div class="op-welcome"><div><h2>${heading}</h2>
       <span>${today()}　·　${data.scope===null?'全部授权门店':data.scope.map(store).join('、')||'未分配门店'}</span></div>
       ${compact() ? '' : '<div>'+btn('业绩考核','go','scores')+btn('进入客户公池 →','go','pool','solid')+'</div>'}</div>
       ${compact() ? '<div class="daily-shortcuts">'+shortcuts.map(([label,target])=>btn(label,'go',target)).join('')+'</div>' : ''}
@@ -199,7 +242,7 @@ const workbench = (() => {
   function paged(rows,render){
     const count=Math.max(1,Math.ceil(rows.length/15));
     page=Math.min(count,Math.max(1,page));
-    return render(rows.slice((page-1)*15,page*15))+`<footer>共 ${rows.length} 条　${page} / ${count}　${page>1?btn('上一页','page',page-1):''} ${page<count?btn('下一页','page',page+1):''}</footer>`;
+    return render(rows.slice((page-1)*15,page*15))+`<footer class="result-pager"><span aria-live="polite">共 ${rows.length} 条　${page} / ${count}</span>${page>1?btn('上一页','page',page-1):''} ${page<count?btn('下一页','page',page+1):''}</footer>`;
   }
   function customers(){
     const rows=data.rows.filter(r=>(route!=='mine'||r.owner===data.uid)&&
