@@ -9,9 +9,10 @@
 - **根因证据**：Console 里只有 `report-online.sh.wxg.qq.com/SdkReport` 的 `ERR_CONNECTION_CLOSED` 统计上报错误；Network 面板在打开内置页期间不记录小程序请求（地图页不是业务 webview）。Sensor 中 Geolocation 原为未勾选，启用并填 `39.950844,116.409920` 后距离恢复正确，但地图仍白屏；随后关闭 Windows 系统代理（v2rayN `127.0.0.1:10808`），**不改代码、不改坐标、不重启工具**，同一地图页立刻渲染；再开启系统代理并把 `*.qq.com;*.gtimg.com;*.qpic.cn;*.weixin.qq.com;*.wechat.com` 加入 `ProxyOverride` 后也正常渲染。因此根因是系统代理路径/绕过规则导致内置地图资源未加载，不是模拟器自身缺陷，也不是 API 未调用、坐标、权限或地图组件尺寸问题。
 - **本机修复**：系统代理保持开启，`ProxyOverride` 已追加上述域名；原值备份于 `C:\Users\24225\Desktop\V14-map-acceptance-20261229\windows-proxy-before-map-fix.json`。若 v2rayN 重置了系统代理，需重新添加绕过域名或使用地图时临时关闭系统代理。上述属本机网络设置，不入 Git。
 - **手动选址实现**：原“定位选区”菜单新增“选择位置”入口（未重做 UI）；`app.json` 的 `requiredPrivateInfos` 增加 `chooseLocation`。`chooseLocationFromMap()` 调用原生 `wx.chooseLocation`（含搜索地点），成功后按所选坐标即时计算距离/排序，取消或失败保留原位置并提示；进入选区页时保留原位置，返回时跳过自动 `getLocation` 覆盖，仍保留重新定位、区域筛选、复制地址和 `openLocation`。
-- **模拟器实测**：Geolocation 设为 `39.950844,116.409920`；门店列表安定门 0.0、东四 2.8、亚运村 4.9、劲松 8.6 km；导航进入 `wx.openLocation` 页面，修复代理后地图瓦片、门店红色标记、名称地址和“去这里”正常显示。手动选择位置页正常显示地图、搜索框和 POI 列表，搜索“劲松”出现结果列表。截图在 `C:\Users\24225\Desktop\V14-map-acceptance-20261229\`：`stores-sorted.webp`、`location-menu.webp`、`choose-location-map.webp`、`choose-location-search.webp`、`map-rendered-proxy-bypass.webp`、`preview-qr.png`。尚未在模拟器中点击搜索结果的“确定”；真机定位/地图/导航仍待用户扫码。
-- **真机临时环境**：启动独立 `v14-device-postgres`（数据岗位、库名 `sunshine_beiya_ops_acceptance`）、`v14-device-api-v2`（同版本代码、独立库，公开数据 5 店/17 团队/2 公开阿姨）与 `v14-lan-gateway`（仅绑定 `192.168.31.21:5190`）。网关只放行 `/api/miniprogram*`、两个 `wechat-*-login`、`auth/logout`、`registration-photo`、`uploads` 的 GET；已验证公开目录 200，而员工管理、`auth/login`、`accounts`、`/api/health/database`、`/form/admin` 均 404。使用 5188 测试号配置，未使用生产。11:14 生成测试号预览二维码（页面显示至 11:40 失效），扫码后需在微信右上角“…”→“打开调试”；手机需与电脑同一 Wi‑Fi。二维码生成时临时把本机 `frontend/config/network.js` 指到 LAN 网关，随后已还原为生产 HTTPS 字符串，未提交该临时改动。独立预览目录另存于 `C:\Users\24225\Desktop\V14-lan-preview-20261229`。
-- **真机环境限制**：该库是 5188 验收库快照，未做字段级脱敏；仅为短时局域网调试，禁止公网转发。验收后关闭：`docker rm -f v14-lan-gateway v14-device-api-v2 v14-device-postgres`、`docker network rm v14-device-net`、`docker exec sunshine-beiya-postgres dropdb -U sunshine_app --if-exists sunshine_beiya_device_20261229`。预览二维码过期需重新生成。
+- **模拟器实测**：Geolocation 设为 `39.950844,116.409920`；门店列表安定门 0.0、东四 2.8、亚运村 4.9、劲松 8.6 km；导航进入 `wx.openLocation` 页面，修复代理后地图瓦片、门店红色标记、名称地址和“去这里”正常显示。手动选择位置页正常显示地图、搜索框和 POI 列表，搜索“劲松”出现结果列表。截图在 `C:\Users\24225\Desktop\V14-map-acceptance-20261229\`：`stores-sorted.webp`、`location-menu.webp`、`choose-location-map.webp`、`choose-location-search.webp`、`map-rendered-proxy-bypass.webp`、`preview-qr.png`。尚未在模拟器中点击搜索结果的“确定”；真机验收结果见下一条。
+- **真机临时环境**：启动独立 `v14-device-postgres`（库名 `sunshine_beiya_ops_acceptance`）、`v14-device-api-v2`（同版本代码、独立库，公开数据 5 店/17 团队/2 公开阿姨）与 `v14-lan-gateway`（仅绑定 `192.168.31.21:5190`）。网关只放行 `/api/miniprogram*`、两个 `wechat-*-login`、`auth/logout`、`registration-photo`、`uploads` 的 GET；已验证公开目录 200，而员工管理、`auth/login`、`accounts`、`/api/health/database`、`/form/admin` 均 404。使用 5188 测试号配置，未使用生产。11:14 生成测试号预览二维码（页面显示至 11:40 失效），扫码后需在微信右上角“…”→“打开调试”；手机需与电脑同一 Wi‑Fi。二维码生成时临时把本机 `frontend/config/network.js` 指到 LAN 网关，随后已还原为生产 HTTPS 字符串，未提交该临时改动。独立预览目录曾生成于 `C:\Users\24225\Desktop\V14-lan-preview-20261229`，验收后已删除。
+- **真机验收结果**：用户扫描测试号局域网预览二维码并在真机确认“一切正常”。据用户确认，定位授权、门店距离排序、选择位置/搜索地址、地图与导航、微信及手机号登录、身份切换、图片、预约、申请接单、消息和拨号均正常。验收结束后已删除 `v14-lan-gateway`、`v14-device-api-v2`、`v14-device-postgres`、`v14-device-net` 和独立预览目录，数据库副本已删除；5188 健康 200，开发者工具重新编译回 `localhost:5188` 日常开发环境。系统代理绕过保留以继续修复模拟器地图。该副本未做字段级脱敏，已按短时局域网环境清理，禁止公网转发。
+- **真机环境限制**：该库是 5188 验收库快照，未做字段级脱敏；仅为短时局域网调试。清理命令（本轮已执行）：`docker rm -fv v14-lan-gateway v14-device-api-v2 v14-device-postgres`、`docker network rm v14-device-net`、`docker exec sunshine-beiya-postgres dropdb -U sunshine_app --if-exists sunshine_beiya_device_20261229`。预览二维码过期需重新生成。
 - **自动化**：新增手动选址/返回不覆盖测试；前端 **49 项**全通过。后台未改本轮 26 项沿用上轮通过结果。
 
 ## 本轮续接：员工与小程序手机号身份域隔离（V034）
@@ -62,12 +63,12 @@
 
 V001–V033 临时库迁移测试通过，5188 核实 V030–V033 关键对象。上轮备份、另库恢复与回滚演练有效。上线前独立备份数据库、上传目录、登记服务和历史照片。人工核对生产 Caddy，保留 /form/ 路由优先级与独立存储，仅切后台 upstream。出错先切回旧服务，再保全新写入、另库恢复。未连接生产或腾讯云。
 
-当前已验证的一键登录和手机号登录仅限测试号；客户 619 与阿姨 620 均通过真实手机号授权，店长 378 独立未变；V034 已应用于 5188 验收库。正式 AppID、独立 HTTPS 及真机验收仍未完成。业务资料缺口沿用夜间清单，未改人员、地址或照片。
+当前已验证的一键登录、手机号登录和真机体验仅限测试号；客户 619 与阿姨 620 均通过真实手机号授权，店长 378 独立未变；V034 已应用于 5188 验收库。正式 AppID 与正式 HTTPS 环境仍未完成。业务资料缺口沿用夜间清单，未改人员、地址或照片。
 
 ## 上线剩余阻塞与建议顺序（V034 验收后）
 
 1. **正式身份和凭证**：正式 AppID、该 AppID 对应的 AppSecret（只能由用户本人在隐藏窗口输入）、主体认证、隐私声明、手机号接口权限。当前明确继续使用测试号，未切换；正式上线前必须切换并重新做登录/手机号验收。此前外泄的 AppSecret 是否重置，先评估对线上服务的影响，由生产维护方安排。
-2. **真机验收环境**：按上文安全方案搭建独立验收库副本、仅回环第二实例与受控过滤网关（只放行小程序 API/公开图片），再生成指向该入口的预览副本/二维码。真机需打开调试并完成微信登录、手机号登录、身份切换、图片、预约、申请接单、消息、拨号、定位授权与拒绝、导航、高德/腾讯打开方式及会话过期；当前尚未生成二维码。
+2. **真机验收环境**：测试号的 LAN 真机体验已由用户确认正常，临时网关、独立实例、数据库副本及预览目录已清理。正式 AppID 的独立 HTTPS 环境、正式合法域名/隐私声明、正式主体手机号能力和高德/腾讯打开方式仍需在正式发布前重验；系统代理绕过后地图才能在开发者工具正常显示。
 3. **真实业务资料核对**：当前 5 店、17 位公开展示老师、排除演示后 2 份公开阿姨、4 个已确认坐标；建国门缺地址/坐标/图，11 条老师资料未自动关联员工账号，另有演示标识、重复/缺失图和审核状态待业务确认。不补推算坐标、不自动绑定账号、不修改真实资料。
 4. **微信订阅消息**：模板、合法域名、隐私和真实投递（本地仅站内通知/模拟接口，未验证真实订阅推送）。
 5. **生产代理与登记系统保护**：人工核对生产 Caddy/反向代理、只切后台 upstream，保留 `/form/` 独立挂载及优先级、历史照片与上传目录；禁止暴露 5432/5188，禁止沿用含本地测试凭证的镜像或容器导出。未访问生产确认。
