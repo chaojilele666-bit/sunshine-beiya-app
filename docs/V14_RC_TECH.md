@@ -1,14 +1,16 @@
 # V14 发布候选技术收尾
 
-2026-12-29，release/v14-rc 当前 8098c5e（前一提交 b804abb）。已获取主分支并用 git merge-tree 检查，无冲突，未合并。基线 GitHub Actions 成功。
+2026-12-29，release/v14-rc 起点 8098c5e（前一提交 b804abb），本轮配置脚本修复已提交 1764bbf 并在其后继续修订。已获取主分支并用 git merge-tree 检查，无冲突，未合并。基线 GitHub Actions 成功。
 
-## 本轮续接：配置入口与测试号核对
+## 本轮续接：测试号联调通过，正式 AppID 与手机号待确认
 
-- 从用户实际所在的 `C:\Users\24225` 以绝对路径运行 `deploy/configure-wechat5188.ps1 -Check` 成功，输出 `Not configured or AppID mismatch`。原报错 `-File 形式参数的实际参数不存在` 是相对路径不在工程根目录导致，脚本本身存在且使用 `$PSScriptRoot`，不依赖当前目录。
-- 微信开发者工具本机资料（appName）将 `wx99884da95f54ba23` 标记为“wxid_y8fjoasvvadl22的小程序测试号”。仓库所有分支的 `frontend/project.config.json` 都是此测试号，**不是正式小程序 AppID**；不能把正式 AppSecret 交给该 AppID，也不能用测试号登录冒充真实手机号授权验收。正式主体资质、认证、隐私声明及手机号接口权限须在微信公众平台核对，不得绕过。
-- 脚本现会在检测到已知测试号时提示输入正式 AppID；输入后须键入 `YES` 确认，才改写本地 `frontend/project.config.json` 的唯一 `appid` 字段并先备份至 `%LOCALAPPDATA%\Ygby5188`（其余本地设置不变，不纳入 Git）。隐藏输入的 AppSecret 只经 stdin 写入 5188 容器的私有文件、DPAPI 加密备份并重启做健康检查。`-Check` 只核对加载与项目是否匹配；`-Probe` 用容器配置请求 access_token 且仅输出成功、过期秒数或错误码；`-Restore` 恢复原备份。新增 `deploy/configure-wechat5188.cmd` 双击入口。
-- 用户本人需在微信窗口输入正式小程序 AppID 与该 AppID 对应的 AppSecret；聊天、命令参数、日志和 Git 均不出现密钥。此前 AppSecret 曾外泄：是否重置须先确认线上影响，重置会使线上正在使用的旧 AppSecret 失效，必须与生产维护方安排更新，5188 侧不自行重置。
-- 截至本轮：未加载任何微信凭证；真实 code 换 openid、access_token、手机号授权、客户/阿姨登录、退出、切换、重登、会话过期与真机验收均待完成。未操作生产、腾讯云、线上登记或 5177，未合并 main。复核时保留三份已暂存的本地微信项目配置和两个无关未跟踪文件，不提交、不覆盖。
+- **路径问题已解决**：用户所在的 `C:\Users\24225` 执行相对路径 `.\deploy\...` 报“-File 形式参数的实际参数不存在”，原因是当前目录错误，不是脚本缺失。以绝对路径运行 `deploy/configure-wechat5188.ps1 -Check` 成功并返回 `Not configured or AppID mismatch`；脚本使用 `$PSScriptRoot`。新增 `deploy/configure-wechat5188.cmd` 双击入口，直接调用同一脚本。
+- **AppID 类型已确认**：微信开发者工具本机资料（appName）把 `wx99884da95f54ba23` 标为“wxid_y8fjoasvvadl22的小程序测试号”；所有分支的 `frontend/project.config.json` 都是此 AppID。它是**测试号**，不是正式小程序。禁止把正式 AppSecret 填给测试号，也不能把测试号登录当成正式上线或真机验收。正式主体、认证、隐私声明和手机号接口权限仍需在微信公众平台核对。
+- **脚本修订**：检测到已知测试号时提示输入正式 AppID；只有用户键入 `YES` 后才改写本地 `frontend/project.config.json` 唯一 `appid`（先备份至 `%LOCALAPPDATA%\Ygby5188`，其余设置不变、不进入 Git）。隐藏输入的 AppSecret 经 stdin 写入 5188 容器 `/home/node/.v14-wechat.json`（600、node:node），生成 DPAPI 备份、重启并在 30 秒内轮询健康检查。新增 `-Probe`（仅输出 ok/expires_in 或 errcode）、`-BackupOnly`（从已加载容器快照生成 DPAPI，不回显密钥）、`-TargetAppId`；修复 `ConvertTo-SecureString` 误用（应为 `ConvertFrom-SecureString`）、`$Probe` 与局部变量重名、重启后单次 curl 空响应误报健康失败三个问题。
+- **配置与持久化**：用户本人在隐藏窗口输入其新生成的测试号 AppSecret（未出现在聊天、命令行、日志或 Git）。`-Probe` 返回 `{"ok":true,"expires_in":7200}`；`-BackupOnly` 已生成 DPAPI 备份；`-Restore` 后容器重启、健康检查 200、`-Check` 输出 `Credentials loaded for project (not authenticated)`。容器重启后凭证保持。测试号 `getuserphonenumber` 以无效占位 code 探测返回 errcode 40029，只说明请求被参数校验，不代表正式手机号能力或本人授权。`%LOCALAPPDATA%\Ygby5188\wechat.dpapi` 已存在（测试号）。
+- **真实模拟器登录已验证（仅测试号）**：开发者工具重新编译后 `wx.login` 换码成功。客户身份（账号 619）登录、重新编译保持登录；切换阿姨后旧会话被撤销且页面未登录，阿姨身份（账号 620）重新登录成功；退出后 `auth_sessions.revoked_at` 非空并回到未登录；再次一键登录、切回客户并重登均成功。仅把当前客户会话在验收库设为过期后重新编译，前端收到 401 清理并回到登录页，随后重新一键登录成功。测试前已备份验收库到 `C:\Users\24225\Desktop\yangguang\v14-wechat-acceptance-backups\acceptance-pre-login-20261229-100106.dump`（SHA-256 `C96D81EF4CF08D77082D6A2AC97858B2FDF0287612172904BADAD681C6990FB2`），未回退备份。
+- **手机号登录**：已进入登录页并打开测试号手机号授权弹窗（申请“获取并验证你的手机号”）；未代替用户点击允许。授权结果、phone code、openid/手机号绑定及数据库回显待用户本人确认后继续。不得绕过真实认证。
+- **边界**：未操作生产、腾讯云、线上登记或 5177；未合并 main、未发布；未提交本地微信项目配置与无关未跟踪文件。旧 AppSecret 若确认外泄，先评估对线上的影响，由生产维护方安排重置及更新，5188 不自行重置。
 
 ## 登录
 
@@ -30,4 +32,4 @@
 
 V001–V033 临时库迁移测试通过，5188 核实 V030–V033 关键对象。上轮备份、另库恢复与回滚演练有效。上线前独立备份数据库、上传目录、登记服务和历史照片。人工核对生产 Caddy，保留 /form/ 路由优先级与独立存储，仅切后台 upstream。出错先切回旧服务，再保全新写入、另库恢复。未连接生产或腾讯云。
 
-技术缺口为真实微信配置、独立 HTTPS、平台权限及真机验收。业务资料缺口沿用夜间清单，未改人员、地址或照片。
+当前可验证的微信登录仅限测试号；正式 AppID、正式手机号授权、独立 HTTPS 及真机验收仍未完成。业务资料缺口沿用夜间清单，未改人员、地址或照片。

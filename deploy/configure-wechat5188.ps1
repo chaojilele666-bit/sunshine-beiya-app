@@ -2,6 +2,7 @@
   [switch]$Restore,
   [switch]$Check,
   [switch]$Probe,
+  [switch]$BackupOnly,
   [string]$TargetAppId
 )
 $ErrorActionPreference='Stop'
@@ -34,6 +35,48 @@ function Show-TestAccountWarning {
   Write-Host '       测试号只能用于开发联调，不能作为正式微信登录、手机号授权和上线验收。' -ForegroundColor Yellow
 }
 
+function Write-DpapiBackup([string]$AppId,[System.Security.SecureString]$Secure) {
+  New-Item -ItemType Directory -Force -Path $folder |Out-Null
+  if(Test-Path -LiteralPath $path){
+    try{
+      $old=Get-Content -Raw -LiteralPath $path | ConvertFrom-Json
+      if($old.appid -and $old.appid -cne $AppId){
+        $archive=Join-Path $folder ('wechat.'+$old.appid+'.dpapi')
+        if(Test-Path -LiteralPath $archive){$archive=Join-Path $folder ('wechat.'+$old.appid+'.'+(Get-Date -Format 'yyyyMMddHHmmss')+'.dpapi')}
+        Copy-Item -LiteralPath $path -Destination $archive
+        Write-Output "已归档旧 AppID 的 DPAPI 备份：$($old.appid)"
+      }
+    }catch{Write-Warning '现有 DPAPI 备份无法读取；仍将写入新的加密备份。'}
+  }
+  @{appid=$AppId;encrypted=(ConvertFrom-SecureString $Secure)} | ConvertTo-Json -Compress | Set-Content -LiteralPath $path -Encoding ASCII
+  Write-Output 'DPAPI 加密备份已写入（不显示密钥）。'
+}
+
+if($BackupOnly){
+  $readSecret=@'
+const fs=require('node:fs');
+try {
+  const conf=JSON.parse(fs.readFileSync('/home/node/.v14-wechat.json','utf8'));
+  if(conf.appid!==fs.readFileSync(0,'utf8').trim()||!/^[a-z0-9]{32}$/i.test(conf.secret||''))process.exit(3);
+  process.stdout.write(conf.secret);
+} catch {process.exit(4);}
+'@
+  $plainSecret=$targetAppId | docker exec -i $container node -e $readSecret
+  if($LASTEXITCODE){throw '无法从 5188 容器读取凭证：AppID 不匹配或私有配置无效'}
+  if($plainSecret -notmatch '^[a-z0-9]{32}$'){throw '容器内 AppSecret 格式不正确'}
+  $secure=$null
+  try{
+    $secure=ConvertTo-SecureString -String $plainSecret -AsPlainText -Force
+    Write-DpapiBackup -AppId $targetAppId -Secure $secure
+  }finally{
+    $plainSecret=$null
+    if($secure){$secure.Dispose()}
+  }
+  Show-TestAccountWarning
+  Write-Output 'Backup only: container credentials and project config were not changed or restarted.'
+  return
+}
+
 if($Check){
   Show-TestAccountWarning
   $targetAppId | docker exec -i $container node -e "const fs=require('fs');try{const conf=JSON.parse(fs.readFileSync('/home/node/.v14-wechat.json'));if(conf.appid===fs.readFileSync(0,'utf8').trim()&&/^[a-z0-9]{32}$/i.test(conf.secret))process.exit(0)}catch{}process.exit(2)"
@@ -42,7 +85,7 @@ if($Check){
 }
 if($Probe){
   Show-TestAccountWarning
-  $probe=@'
+  $probeScript=@'
 const fs=require('node:fs'), https=require('node:https');
 const conf=JSON.parse(fs.readFileSync('/home/node/.v14-wechat.json','utf8'));
 const url='https://api.weixin.qq.com/cgi-bin/token?grant_type=client_credential&appid='+encodeURIComponent(conf.appid)+'&secret='+encodeURIComponent(conf.secret);
@@ -51,7 +94,7 @@ const req=https.get(url,{timeout:8000},(res)=>{let raw='';res.setEncoding('utf8'
 req.on('timeout',()=>{req.destroy();done({ok:false,errcode:'timeout'});});
 req.on('error',()=>{done({ok:false,errcode:'network'});});
 '@
-  $probe | docker exec -i $container node -
+  $probeScript | docker exec -i $container node -
   return
 }
 
@@ -120,25 +163,20 @@ try {
   }
 
   if(-not $Restore){
-    New-Item -ItemType Directory -Force -Path $folder |Out-Null
-    if(Test-Path -LiteralPath $path){
-      try{
-        $old=Get-Content -Raw -LiteralPath $path | ConvertFrom-Json
-        if($old.appid -and $old.appid -cne $targetAppId){
-          $archive=Join-Path $folder ('wechat.'+$old.appid+'.dpapi')
-          if(Test-Path -LiteralPath $archive){$archive=Join-Path $folder ('wechat.'+$old.appid+'.'+(Get-Date -Format 'yyyyMMddHHmmss')+'.dpapi')}
-          Copy-Item -LiteralPath $path -Destination $archive
-          Write-Output "已归档旧 AppID 的 DPAPI 备份：$($old.appid)"
-        }
-      }catch{Write-Warning '现有 DPAPI 备份无法读取；仍将写入新的加密备份。'}
-    }
-    @{appid=$targetAppId;encrypted=ConvertTo-SecureString $secret} | ConvertTo-Json -Compress | Set-Content -LiteralPath $path -Encoding ASCII
+    Write-DpapiBackup -AppId $targetAppId -Secure $secret
   }
 
   docker restart $container | Out-Null
   if($LASTEXITCODE){throw '重启 5188 容器失败'}
-  curl.exe -fsS --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:5188/api/health/database -o NUL
-  if($LASTEXITCODE){throw '5188 健康检查失败'}
+  $healthy=$false
+  for($i=0;$i -lt 30;$i++){
+    try{
+      $response=Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:5188/api/health/database' -TimeoutSec 3 -ErrorAction Stop
+      if($response.StatusCode -eq 200){$healthy=$true;break}
+    }catch{}
+    Start-Sleep -Seconds 1
+  }
+  if(-not $healthy){throw '5188 健康检查失败：30 秒内未恢复 200'}
   Show-TestAccountWarning
   Write-Output ''
   Write-Output '5188 已加载该 AppID 对应的微信配置（尚未验证真实登录）。'
