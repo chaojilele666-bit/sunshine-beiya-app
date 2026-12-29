@@ -4,7 +4,7 @@
     "page-state":"/components/page-state/page-state"
   },
   "permission": {"scope.userLocation":{"desc":"根据当前位置按距离排列附近的门店和老师"}},
-  "requiredPrivateInfos": ["getLocation"],
+  "requiredPrivateInfos": ["getLocation", "chooseLocation"],
   "pages": [
     "pages/home/home",
     "pages/login/login",

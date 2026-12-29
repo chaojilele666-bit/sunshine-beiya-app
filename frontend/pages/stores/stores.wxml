@@ -9,6 +9,7 @@
     <view class="shade" bindtap="toggleDistricts"></view>
     <view class="menu">
       <view class="option access" bindtap="locate">重新定位</view>
+      <view class="option access" bindtap="chooseLocationFromMap">选择位置</view>
       <scroll-view scroll-y class="options">
         <view wx:for="{{districts}}" wx:key="name" class="option {{item.activeClass}}" data-district="{{item.name}}" bindtap="chooseDistrict">{{item.name}}</view>
       </scroll-view>

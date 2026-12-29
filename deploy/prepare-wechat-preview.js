@@ -3,10 +3,25 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {execFileSync} = require('node:child_process');
 
+function isPrivateLanHttp(origin) {
+  if (!/^http:\/\//.test(origin)) return false;
+  try {
+    const url = new URL(origin);
+    if (url.origin !== origin || url.protocol !== 'http:' || !url.port) return false;
+    const parts = url.hostname.split('.').map(Number);
+    if (parts.length !== 4 || parts.some(part => !Number.isInteger(part) || part < 0 || part > 255)) return false;
+    return parts[0] === 10 || (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) ||
+      (parts[0] === 192 && parts[1] === 168);
+  } catch (error) {
+    return false;
+  }
+}
+
 function prepare(origin, out) {
-  if (!/^https:\/\/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(origin) ||
-      new URL(origin).origin !== origin || origin === 'https://api.ygbyservice.com') {
-    throw Error('Provide the dedicated acceptance HTTPS origin, without a path');
+  const httpsOrigin = /^https:\/\/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(origin) &&
+    new URL(origin).origin === origin;
+  if ((!httpsOrigin && !isPrivateLanHttp(origin)) || origin === 'https://api.ygbyservice.com') {
+    throw Error('Provide the dedicated acceptance HTTPS origin or private LAN HTTP origin, without a path');
   }
   const root = path.resolve(__dirname, '..');
   const dest = path.resolve(out);
@@ -25,7 +40,7 @@ function prepare(origin, out) {
   const config = path.join(dest,'config/network.js');
   const code = fs.readFileSync(config,'utf8');
   const pinned = code.replace("const HTTPS_ORIGIN = 'https://api.ygbyservice.com';","const HTTPS_ORIGIN = '"+origin+"';")
-    .replace("  const src = value.trim();","  const src = value.trim();\n  if (/^https?:/i.test(src) && !src.startsWith(config.origin+'/')) return '';");
+    .replace("  const src = value.trim();","  const src = value.trim();\n  if (src.startsWith(config.origin+'/')) return src;\n  if (/^https?:/i.test(src) && !src.startsWith(config.origin+'/')) return '';");
   if (pinned.includes('api.ygbyservice.com') || !pinned.includes(origin)) throw Error('Unexpected network config');
   fs.writeFileSync(config,pinned);
   const project = path.join(dest,'project.config.json');

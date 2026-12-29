@@ -2,6 +2,18 @@
 
 2026-12-29，release/v14-rc 起点 8098c5e（前一提交 b804abb），本轮配置脚本修复已提交 1764bbf 并在其后继续修订。已获取主分支并用 git merge-tree 检查，无冲突，未合并。基线 GitHub Actions 成功。
 
+## 2026-12-29 · 地图白屏根因（系统代理）与手动选址
+
+- **实际调用**：`store-detail.navigateStore()` 只调用 `wx.openLocation`。小程序运行日志（`WeappSimulator\...\wx99884da95f54ba23\usr\miniprogramLog\log1`）在 10:38–10:57 记录 5 次 `wx.openLocation api invoke` 后紧接 `success callback with msg openLocation:ok`，随后 `page .../store-detail onHide`、`App onHide`；无 `fail`，无 `wx.chooseLocation` 调用（本轮新增前）。进入的是微信内置位置页，不是自定义地图页面。
+- **配置核对**：`frontend/app.json` 有 `permission.scope.userLocation` 描述；`requiredPrivateInfos` 原为 `getLocation`（本轮新增 `chooseLocation`）；调试基础库 3.16.0，`skylineRenderEnable=false`，页面无 `<map>` 组件，无自定义尺寸/初始化逻辑。基础库、权限声明和坐标格式不阻断 `openLocation`。
+- **根因证据**：Console 里只有 `report-online.sh.wxg.qq.com/SdkReport` 的 `ERR_CONNECTION_CLOSED` 统计上报错误；Network 面板在打开内置页期间不记录小程序请求（地图页不是业务 webview）。Sensor 中 Geolocation 原为未勾选，启用并填 `39.950844,116.409920` 后距离恢复正确，但地图仍白屏；随后关闭 Windows 系统代理（v2rayN `127.0.0.1:10808`），**不改代码、不改坐标、不重启工具**，同一地图页立刻渲染；再开启系统代理并把 `*.qq.com;*.gtimg.com;*.qpic.cn;*.weixin.qq.com;*.wechat.com` 加入 `ProxyOverride` 后也正常渲染。因此根因是系统代理路径/绕过规则导致内置地图资源未加载，不是模拟器自身缺陷，也不是 API 未调用、坐标、权限或地图组件尺寸问题。
+- **本机修复**：系统代理保持开启，`ProxyOverride` 已追加上述域名；原值备份于 `C:\Users\24225\Desktop\V14-map-acceptance-20261229\windows-proxy-before-map-fix.json`。若 v2rayN 重置了系统代理，需重新添加绕过域名或使用地图时临时关闭系统代理。上述属本机网络设置，不入 Git。
+- **手动选址实现**：原“定位选区”菜单新增“选择位置”入口（未重做 UI）；`app.json` 的 `requiredPrivateInfos` 增加 `chooseLocation`。`chooseLocationFromMap()` 调用原生 `wx.chooseLocation`（含搜索地点），成功后按所选坐标即时计算距离/排序，取消或失败保留原位置并提示；进入选区页时保留原位置，返回时跳过自动 `getLocation` 覆盖，仍保留重新定位、区域筛选、复制地址和 `openLocation`。
+- **模拟器实测**：Geolocation 设为 `39.950844,116.409920`；门店列表安定门 0.0、东四 2.8、亚运村 4.9、劲松 8.6 km；导航进入 `wx.openLocation` 页面，修复代理后地图瓦片、门店红色标记、名称地址和“去这里”正常显示。手动选择位置页正常显示地图、搜索框和 POI 列表，搜索“劲松”出现结果列表。截图在 `C:\Users\24225\Desktop\V14-map-acceptance-20261229\`：`stores-sorted.webp`、`location-menu.webp`、`choose-location-map.webp`、`choose-location-search.webp`、`map-rendered-proxy-bypass.webp`、`preview-qr.png`。尚未在模拟器中点击搜索结果的“确定”；真机定位/地图/导航仍待用户扫码。
+- **真机临时环境**：启动独立 `v14-device-postgres`（数据岗位、库名 `sunshine_beiya_ops_acceptance`）、`v14-device-api-v2`（同版本代码、独立库，公开数据 5 店/17 团队/2 公开阿姨）与 `v14-lan-gateway`（仅绑定 `192.168.31.21:5190`）。网关只放行 `/api/miniprogram*`、两个 `wechat-*-login`、`auth/logout`、`registration-photo`、`uploads` 的 GET；已验证公开目录 200，而员工管理、`auth/login`、`accounts`、`/api/health/database`、`/form/admin` 均 404。使用 5188 测试号配置，未使用生产。11:14 生成测试号预览二维码（页面显示至 11:40 失效），扫码后需在微信右上角“…”→“打开调试”；手机需与电脑同一 Wi‑Fi。二维码生成时临时把本机 `frontend/config/network.js` 指到 LAN 网关，随后已还原为生产 HTTPS 字符串，未提交该临时改动。独立预览目录另存于 `C:\Users\24225\Desktop\V14-lan-preview-20261229`。
+- **真机环境限制**：该库是 5188 验收库快照，未做字段级脱敏；仅为短时局域网调试，禁止公网转发。验收后关闭：`docker rm -f v14-lan-gateway v14-device-api-v2 v14-device-postgres`、`docker network rm v14-device-net`、`docker exec sunshine-beiya-postgres dropdb -U sunshine_app --if-exists sunshine_beiya_device_20261229`。预览二维码过期需重新生成。
+- **自动化**：新增手动选址/返回不覆盖测试；前端 **49 项**全通过。后台未改本轮 26 项沿用上轮通过结果。
+
 ## 本轮续接：员工与小程序手机号身份域隔离（V034）
 
 - **根因**：`user_accounts.phone` 是全局唯一，`miniprogramAuthRepository.findCandidate` 换码又查询全部角色。店长 378 已占用该手机号，故同一微信 openid 关联的客户 619、阿姨 620 在手机号登录时命中 `ACCOUNT_MERGE_REQUIRED`。这是跨身份域的唯一约束冲突，不应通过合并账号解决。

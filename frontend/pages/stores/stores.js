@@ -110,7 +110,7 @@ Page({
 
   onHide() {
     this.locationRequest = null;
-    this.location = null;
+    if (!this.returningFromPick) this.location = null;
   },
 
   refreshLocation() {
@@ -129,7 +129,9 @@ Page({
   async onShow() {
     const app = getApp();
     this.setData({loaded:false});
-    this.refreshLocation();
+    const returningFromPick = this.returningFromPick;
+    this.returningFromPick = false;
+    if (!returningFromPick) this.refreshLocation();
     await app.loadBackendData({force:true});
     await this.refreshStores();
   },
@@ -222,6 +224,49 @@ Page({
         wx.showToast({title:'未获取位置，可按区域查找',icon:'none'});
       }
     });
+  },
+
+  chooseLocationFromMap() {
+    if (typeof wx.chooseLocation !== 'function') {
+      wx.showToast({title:'当前微信版本不支持选择位置',icon:'none'});
+      return;
+    }
+    if (this.data.menuOpen) this.setData({menuOpen:false});
+    const options = {
+      success: point => {
+        const latitude = Number(point && point.latitude);
+        const longitude = Number(point && point.longitude);
+        if (!Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+            Math.abs(latitude) > 90 || Math.abs(longitude) > 180 || (latitude === 0 && longitude === 0)) {
+          wx.showToast({title:'未选择有效位置',icon:'none'});
+          return;
+        }
+        this.locationRequest = null;
+        this.location = {latitude,longitude};
+        this.manualLocation = {
+          name: String(point.name || '').trim(),
+          address: String(point.address || '').trim()
+        };
+        this.applyFilters();
+        wx.showToast({title:'已按所选位置排序',icon:'none'});
+      },
+      fail: error => {
+        this.returningFromPick = false;
+        if (/cancel/i.test((error && error.errMsg) || '')) return;
+        wx.showToast({title:'选择位置失败，可按区域筛选或复制门店地址',icon:'none'});
+      }
+    };
+    if (this.location) {
+      options.latitude = this.location.latitude;
+      options.longitude = this.location.longitude;
+    }
+    this.returningFromPick = true;
+    try {
+      wx.chooseLocation(options);
+    } catch (error) {
+      this.returningFromPick = false;
+      wx.showToast({title:'选择位置失败，可按区域筛选或复制门店地址',icon:'none'});
+    }
   },
 
   distance(store) {

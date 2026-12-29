@@ -201,6 +201,42 @@ test('returning to stores respects revoked location and ignores late fixes', t=>
   assert.ok(page.data.visibleStores.every(s=>!s.distanceText));
 });
 
+test('manual location choice sorts stores and is not overwritten when returning to the page', async t=>{
+  const requests=[];
+  let choose;
+  const toasts=[];
+  const app={
+    globalData:{},
+    loadBackendData:async()=>{},
+    async loadCatalog(){}
+  };
+  const page=loadPage('stores',t,app,{
+    getLocation: options=>requests.push(options),
+    getSetting: ({success})=>success({authSetting:{'scope.userLocation':true}}),
+    chooseLocation: options=>{choose=options;},
+    showToast: options=>toasts.push(options.title)
+  });
+  page.refreshStores=async()=>{};
+  page.data.stores=[
+    {id:1,latitude:39.883134,longitude:116.459304,team:[]},
+    {id:2,latitude:39.950844,longitude:116.409920,team:[]}
+  ];
+  page.locate();
+  assert.equal(requests.length,1);
+  requests[0].success({latitude:39.883134,longitude:116.459304});
+  assert.deepEqual(page.data.visibleStores.map(s=>s.id),[1,2]);
+  page.chooseLocationFromMap();
+  assert.equal(choose.latitude,39.883134);
+  assert.equal(choose.longitude,116.459304);
+  page.onHide();
+  choose.success({latitude:39.950844,longitude:116.409920,name:'安定门',address:'北京安定门'});
+  await page.onShow();
+  assert.equal(requests.length,1,'returning from the picker must not replace the chosen location');
+  assert.deepEqual(page.data.visibleStores.map(s=>s.id),[2,1]);
+  assert.equal(page.manualLocation.name,'安定门');
+  assert.ok(toasts.some(title=>title==='已按所选位置排序'));
+});
+
 test('reading a message is single-flight and cannot navigate after account change',async t=>{
   let finish,calls=0,opened=0;
   const app={globalData:{authToken:'first'},fetchUnreadCount(){},markNotificationRead(){
