@@ -65,6 +65,22 @@ const clients=[
  ['要求有经验，随时上户',{familyInfo:'要求有经验',startTime:'随时上户'}],
  ['<img src=x onerror=alert(1)>',{customerName:null,address:null,phone:null}]
 ];
+workers.push(
+ ['明天面试，工资7000元',{availableTime:null,salary:'7000'}],
+ ['不能下周上户，今天联系',{availableTime:null}],
+ ['期望8000元 联系139 0000 0008',{salary:'8000',phone:'13900000008'}],
+ ['住家，月薪不低于8000元',{salary:null}],
+ ['住家 308号楼',{salary:null}],
+ ['照护 65岁老人，年龄48岁',{age:'48'}]
+);
+clients.push(
+ ['今天沟通，明天签约',{startTime:null}],
+ ['预算9000元 电话 139-0000-0009',{phone:'13900000009',budget:'9000'}],
+ ['下周面试，下月上户',{startTime:'下月上户'}],
+ ['不在北京，找月嫂',{city:null,serviceType:'月嫂'}],
+ ['照顾老人 139 0000 0008',{familyInfo:'照顾老人',phone:'13900000008'}],
+ ['预算至少8000元',{budget:null}]
+);
 const stats={};
 for(const [kind,rows] of [['ayis',workers],['demands',clients]])rows.forEach(([text,expected,conflict],index)=>{
   test(kind+' local intake '+(index+1),()=>{

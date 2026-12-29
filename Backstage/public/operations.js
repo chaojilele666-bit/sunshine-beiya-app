@@ -126,7 +126,7 @@ const workbench = (() => {
       const r=btn.dataset.route;
       if(r==='teachers'){btn.hidden=!compactRouteAllowed(r);continue;}
       if(titles[r]) btn.hidden=r!=='home'&&(!allowed.has('demands')||(r==='calls'&&!allowed.has('ayis'))||(r==='deals'&&!allowed.has('orders')));
-      if(r==='profile') btn.hidden=true;
+      if(r==='profile'||(compactMode&&!compactRouteAllowed(r))) btn.hidden=true;
     }
     for(const group of nav.querySelectorAll('details')){
       group.hidden=!group.querySelector('.tab:not([hidden])');
@@ -227,7 +227,7 @@ const workbench = (() => {
       ? [['本店客户','pool'],['跟进待办','todos'],['本店阿姨','ayis'],['本店员工','accounts'],['面试安排','demands-interviews'],['签单收款','deals'],['本店业绩','scores']]
       : [['跟进待办','todos'],['我的客户','mine'],['阿姨档案','ayis'],['面试安排','demands-interviews'],['签单收款','deals'],['我的业绩','scores']])
       .filter(([,target])=>compactRouteAllowed(target));
-    if(getAllowedResources().includes('demands')&&compactRouteAllowed('demands-list'))shortcuts.splice(3,0,['新增需求','demands-list?status=pending&create=1'],['推荐匹配','demands-list']);
+    if(getAllowedResources().includes('demands')&&compactRouteAllowed('demands-list'))shortcuts.splice(3,0,['新增需求','demands-list?status=pending&create=1'],['推荐匹配','demands-list?status=matching']);
     const queue=[...due.sort((a,b)=>new Date(a.due)-new Date(b.due)),...pending.reverse()].slice(0,6);
     const heading=manager()?'本店经营':compact()?'我的工作':'工作概览';
     return `<div class="op-welcome"><div><h2>${heading}</h2>
@@ -251,7 +251,7 @@ const workbench = (() => {
       [r.customer_name,r.id,r.phone,r.service_type,r.owner_name].join(' ').includes(keyword));
     const tabs=Object.entries({all:'全部',free:'待领取',work:'跟进中',due:'到期',signed:'已签单'}).filter(([k])=>route!=='mine'||k!=='free')
       .map(([k,v])=>btn(v,'filter',k,k===filter?'solid':'')).join('');
-    return card(tabs,`<form id="op-search"><input name="q" placeholder="客户、编号、服务或老师" value="${h(keyword)}"><button>搜索</button></form>`,
+    return card(tabs,`<form id="op-search">${getAllowedResources().includes('demands')?btn('新增客户','go','demands-list?status=pending&create=1','solid'):''}<input name="q" placeholder="客户、编号、服务或老师" value="${h(keyword)}"><button>搜索</button></form>`,
       paged(rows,rs=>table('客户 / 服务|联系电话|门店 / 负责人|状态|下次跟进|操作',rs.map(r=>tr(client(r),h(r.phone),store(r.store_id)+'<small>'+h(r.owner_name||'待领取')+'</small>',r.status==='已成交'?'已签单':h(r.status),date(r.due),actions(r))))));
   }
   function switches(){
@@ -389,6 +389,9 @@ const workbench = (() => {
     const node=dialog;
     node.onclose=()=>{node.remove();if(dialog===node)dialog=null;};
     node.showModal();
+    if(action==='history'&&r?.editable){
+      V15.history('demands',{id:r.id,currentStoreId:r.store_id},node.querySelector('[role=alert]'),data);
+    }
     const key=['assign','claim','call','sign','pay'].includes(action)?crypto.randomUUID():null;
     node.querySelector('form').onsubmit=async e=>{
       e.preventDefault();

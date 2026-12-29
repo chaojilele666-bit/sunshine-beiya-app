@@ -4,7 +4,7 @@ body.is-authed {background:#fffefa;color:var(--v15-ink);font-family:system-ui,"M
 .layout :is(button,input,select,textarea),.v15-intake :is(button,input,textarea,select) {border-radius:10px;font:inherit;min-width:0;}
 .layout :is(button,input,textarea,select):focus-visible,.v15-intake :focus-visible {outline:2px solid var(--v15-green);outline-offset:2px;}
 .layout button:disabled {opacity:.58;cursor:wait}
-.layout .editor.is-open {max-height:calc(100dvh - 32px);overflow:auto;scroll-padding:68px 0 95px;}
+.layout .editor.is-open {max-height:calc(100dvh - 106px);overflow:auto;scroll-padding:68px 0 95px;}
 #form:has(.v15-group) {display:block}
 #form .v15-group {margin:10px 0;background:white;border:1px solid var(--v15-line);border-radius:14px;}
 .v15-group summary {padding:14px 16px;font-size:15px;font-weight:650;color:var(--v15-green);cursor:pointer}
@@ -62,3 +62,22 @@ dialog.v15-intake {box-sizing:border-box;width:min(680px,96vw);max-height:92dvh;
 .v15-dates summary {cursor:pointer;color:var(--v15-green);font-size:14px;padding:6px 0}
 @media(min-width:761px){.v15-dates[open] summary {display:none}}
 @media(max-width:760px){.layout .category-search span,.layout .category-list-header span {display:none}.layout .category-search,.layout .category-list-header {padding:6px 10px;margin:0}.layout .category-search input {width:100%}}
+
+.layout .editor {scroll-margin-top:84px;overflow-anchor:none}
+.layout #list {scroll-margin-top:80px}
+.layout .record-actions {align-items:flex-start}
+@media(max-width:760px){.layout .editor {scroll-margin-top:64px}.layout .editor.is-open {max-height:calc(100dvh - 140px)}.layout #form {padding-bottom:12px}}
+
+.v15-find {display:flex;align-items:center;gap:12px;margin:10px 0 14px;color:#536c63;font-size:14px;position:sticky;left:0;width:min(100%,520px)}
+.v15-find input {flex:1;min-width:0;padding:10px 12px;background:#fffefa;border:1px solid var(--v15-line)}
+.teacher-admin details[hidden],.staff-accounts-table tr[hidden] {display:none!important}
+.staff-accounts-table td:last-child,.staff-accounts-table th:last-child {position:sticky;right:0;background:white;border-left:1px solid var(--v15-line);max-width:220px;white-space:normal}
+.staff-accounts-table td:last-child button {margin:3px}
+dialog.op .v15-history {border:1px solid var(--v15-line);border-radius:12px}
+.layout .record-title,.layout .record-line,.teacher-admin summary {overflow-wrap:anywhere}
+@media(max-width:760px){
+ .layout #op-search {display:flex;flex-wrap:wrap;gap:6px}
+ .layout #op-search input {flex:1 1 114px;min-width:0}
+ .layout .staff-accounts-table :is(td,th):last-child {position:static}
+ .layout .staff-accounts-table .v15-find {width:min(68vw,380px)}
+}

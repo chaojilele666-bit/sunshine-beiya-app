@@ -107,6 +107,7 @@ async function renderTeachers(list, active) {
     draft.open = true;
   };
   for (const row of data.rows) root.append(editor(row));
+  V15.quickFind(root.querySelector('header'),root.querySelectorAll(':scope > details'),'搜索老师、门店、岗位或审核状态');
   if (!data.rows.length) root.insertAdjacentHTML('beforeend','<p>暂无关联的老师资料</p>');
   if (data.calls.length) {
     const calls = document.createElement('details');

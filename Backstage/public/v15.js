@@ -106,6 +106,12 @@ const V15 = (() => {
     modal.showModal();
     source.focus();
   }
+  let stores=[];
+  function setStores(rows,user) {
+    stores=rows.map(({id,name})=>({id,name}));
+    if(!stores.length && user?.storeId)stores=[{id:user.storeId,name:user.store?.name||'本店 #'+user.storeId}];
+  }
+  const storeLabel=id=>stores.find(s=>Number(s.id)===Number(id))?.name||'门店 #'+id;
   let tracked=null;
   function attach(form,kind,record) {
     tracked=null;
@@ -137,7 +143,18 @@ const V15 = (() => {
         if(['name','customerName','phone'].includes(key))input.required=true;
         if(!record && ['featured','visible'].includes(key))input.value='false';
         if(!record && key==='source')input.value='后台录入';
+        if(key==='storeId' && stores.length){
+          field.querySelector('label').textContent='所属门店';
+          const select=el('select');
+          select.name=key;
+          select.add(new Option('待分配',''));
+          for(const store of stores)select.add(new Option(store.name,store.id));
+          if(input.value&& !stores.some(s=>String(s.id)===input.value))select.add(new Option(storeLabel(input.value),input.value));
+          select.value=input.value||(!record&&currentUser?.storeId?String(currentUser.storeId):'');
+          input.replaceWith(select);
+        }
         if(key==='phone')input.inputMode='tel';
+        if(['age','experience'].includes(key))input.min='0';
         if(key==='skills'){
           const tags=el('div',null,'v15-tags');
           for(const skill of ['家常菜','面食','辅食','早教','养老护理','收纳','保洁']){
@@ -156,17 +173,23 @@ const V15 = (() => {
     if(record?.id&&kind==="ayis")history(kind,record,actions);
   }
   const dirty=()=>tracked?.isConnected;
+  document.addEventListener('input',event=>{
+    const extra=event.target.closest('.teacher-admin form,#form[data-mode="demand-detail"],#form[data-mode="demand-match"]');
+    if(extra&&!event.target.matches('[data-match-search]'))tracked=extra.firstElementChild;
+  });
   function guard(){
     if(!dirty())return true;
     if(!confirm('有未保存的修改，确认放弃吗？'))return false;
     tracked=null;
     return true;
   }
+  const wide=matchMedia('(min-width:761px)');
+  wide.addEventListener('change',()=>{const dates=document.querySelector('.v15-dates');if(dates)dates.open=wide.matches;});
   window.addEventListener('beforeunload',event=>{
     if(dirty()){event.preventDefault();event.returnValue='';}
   });
   document.addEventListener('click',event=>{
-    if(!dirty()||!event.target.closest('.op [data-do="go"],#clearBtn,#addBtn,.tabs button,.role-workbench-nav a,[data-route],#list button,#closeEditorBtn'))return;
+    if(!dirty()||!event.target.closest('.op [data-do="go"],#backHomeBtn,#clearBtn,#addBtn,.tabs button,.role-workbench-nav a,[data-route],#list button,#closeEditorBtn'))return;
     if(!guard()){event.preventDefault();event.stopImmediatePropagation();}
   },true);
   document.addEventListener('invalid',event=>{
@@ -217,7 +240,7 @@ const V15 = (() => {
     ];
     return rows.map(row=>'<div class="record-line">'+escapeHtml(row.filter(Boolean).join(' · '))+'</div>').join('');
   }
-  function history(kind,record,before){
+  function history(kind,record,before,snapshot){
     const block=el('details',null,'v15-group v15-history');
     const body=el('div',null,'v15-personal');
     block.append(el('summary',kind==='ayis'?'业务跟进与档案历史':'派单、推荐、面试与成交记录'),body);
@@ -232,7 +255,7 @@ const V15 = (() => {
       const add=(at,...parts)=>entries.push({at,text:parts.filter(Boolean).join(' · ')});
       const tasks=[];
       function read(label,path,fn){
-        tasks.push(api(path).then(fn).catch(()=>errors.push(label+'加载失败')));
+        tasks.push((path==='operations'&&snapshot?Promise.resolve(snapshot):api(path)).then(fn).catch(()=>errors.push(label+'加载失败')));
       }
       const allowed=getAllowedResources();
       if(allowed.includes('appointments'))read('面试','appointments',rows=>{
@@ -255,7 +278,7 @@ const V15 = (() => {
         const storeId=ayi?record.storeId||record.currentStoreId:row?.store_id||record.currentStoreId;
         const staffId=record.currentOwnerAccountId||record.assignedOperatorId;
         owner=[data.stores.find(s=>s.id===storeId)?.name|| (storeId?'门店 #'+storeId:'待分店'),row?.owner_name||data.staff.find(s=>s.id===staffId)?.name||record.consultant||(staffId?'负责人 #'+staffId:'待分配')].join(' · ');
-        for(const r of data.events)if(Number(ayi?r.ayi_id:r.demand_id)===id)
+        if(!snapshot)for(const r of data.events)if(Number(ayi?r.ayi_id:r.demand_id)===id)
           add(r.happened_at,r.kind,r.actor,r.previous?[r.previous,r.target].filter(Boolean).join(' → '):r.target,'需求 #'+r.demand_id);
         if(!ayi&&data.finance)for(const r of data.deals.filter(d=>Number(d.demand_id)===id)){
           add(r.signed_at,'签单',r.contract_no,'¥'+r.amount,r.closer);
@@ -277,5 +300,27 @@ const V15 = (() => {
     };
     block.ontoggle=load;
   }
-  return {attach,guard,paginate,summary,history,saved(){tracked=null;}};
+  function quickFind(anchor,nodes,placeholder) {
+    if(!nodes.length)return;
+    const bar=el('div',null,'v15-find');
+    const input=el('input'),count=el('span');
+    input.type='search';
+    input.placeholder=placeholder;
+    input.setAttribute('aria-label',placeholder);
+    count.setAttribute('aria-live','polite');
+    const entries=Array.from(nodes,node=>[node,(node.querySelector('summary')||node).textContent.toLowerCase().replace(/\s+/g,'')]);
+    input.oninput=()=>{
+      const words=input.value.toLowerCase().trim().split(/\s+/);
+      let visible=0;
+      for(const [node,index] of entries){
+        node.hidden=!words.every(w=>index.includes(w));
+        if(!node.hidden)visible++;
+      }
+      count.textContent=visible+' / '+entries.length;
+    };
+    input.oninput();
+    bar.append(input,count);
+    anchor.after(bar);
+  }
+  return {quickFind,setStores,storeLabel,attach,guard,paginate,summary,history,saved(){tracked=null;}};
 })();

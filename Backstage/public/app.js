@@ -1617,7 +1617,7 @@ async function loadResource(resource = currentResource, options = {}) {
   sectionDesc.textContent = companyFeature ? companyFeature.desc : (serviceSection ? serviceSection.desc : meta.desc);
   formTitle.textContent = `新增${companyFeature ? companyFeature.title : (serviceSection ? serviceSection.title : meta.title)}`;
   // 门店范围账号（店长/门店员工）可维护所属门店，但不能新增/删除门店；新增按钮只对有建店权限的身份显示。
-  document.querySelector("#addBtn").textContent=resource==="demands"?"新增客户及需求":"新增";
+  document.querySelector('#addBtn').textContent='新增';
   document.querySelector('#addBtn').hidden = Boolean(meta.custom) || (resource === 'stores' && isStoreScopedUser());
   closeEditor();
   markActiveRoute(currentRoute);
@@ -1666,9 +1666,15 @@ async function loadResource(resource = currentResource, options = {}) {
     layout.classList.add('editor-open');
     return;
   }
-  cache = resource === 'serviceModules' && getServiceModuleSectionByRoute(currentRoute)
-    ? await api(getServiceModuleApiPath())
-    : await api(resource);
+  const routeAtLoad = location.hash;
+  const actorAtLoad = currentUser;
+  const [records,stores] = await Promise.all([
+    api(resource === 'serviceModules' && getServiceModuleSectionByRoute(currentRoute) ? getServiceModuleApiPath() : resource),
+    resource==='ayis' && allowed.includes('stores') ? api('stores').catch(()=>[]) : []
+  ]);
+  if (location.hash!==routeAtLoad || actorAtLoad!==currentUser || currentResource!==resource) return;
+  if (resource==='ayis') V15.setStores(stores,currentUser);
+  cache = records;
   if (resource === 'demands' && currentRoute === 'demands') {
     document.querySelector('#addBtn').hidden = true;
     renderDemandModuleHome();
@@ -2157,6 +2163,7 @@ function openEditor(record = null) {
   renderForm(record);
   editor.classList.add('is-open');
   layout.classList.add('editor-open');
+  editor.scrollTop=0;
   editor.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
@@ -3408,6 +3415,7 @@ function renderList() {
     `;
   }).join('') || `<p class="muted">${searchQuery ? '当前检索条件下暂无数据。' : (currentModuleCategory ? '当前分类暂无数据。' : (storeScopedView ? '当前账号暂无归属门店，请联系管理端。' : '暂无数据，点击新增开始录入。'))}</p>`;
 
+  if(currentResource==="demands")document.querySelector("#addBtn").textContent="新增客户及需求";
   list.innerHTML = storeScopeNote + companyFeatureHeader + serviceHeader + demandSubHeader + interviewSubHeader + dateToolbar + interviewToolbar + categoryHeader + rows;
   paging.mount(list);
 }
@@ -3490,6 +3498,7 @@ function formatSalaryRange(minSalary, maxSalary) {
 async function openDemandMatchPanel(record) {
   currentRecord = record;
   form.dataset.mode = 'demand-match';
+  form.textContent='正在加载推荐…';
   form.dataset.demandId = record.id;
   editor.classList.add('is-open');
   layout.classList.add('editor-open');
@@ -3499,7 +3508,9 @@ async function openDemandMatchPanel(record) {
     api(`demands/${record.id}/matches`),
     api('ayis')
   ]);
+  if(currentRecord!==record||form.dataset.mode!=='demand-match')return;
   const certifiedAyis = (ayis || []).filter(isCertifiedAyi);
+  certifiedAyis.sort((a,b)=>Number(b.serviceType===record.serviceType)-Number(a.serviceType===record.serviceType));
   const options = certifiedAyis.map((ayi) => (
     `<option value="${ayi.id}">${escapeHtml(ayi.name || `阿姨 ${ayi.id}`)} / ${escapeHtml(ayi.serviceType || '-')} / ${escapeHtml(ayi.phone || '-')}</option>`
   )).join('');
@@ -3527,7 +3538,8 @@ async function openDemandMatchPanel(record) {
       <h3>新增推荐</h3>
       <div class="field">
         <label>选择已认证阿姨</label>
-        <select name="ayiId">${options}</select>
+        <input type="search" aria-label="筛选阿姨" placeholder="按姓名、工种、技能或档期筛选" data-match-search>
+        <select name="ayiId" required><option value="">请选择阿姨</option>${options}</select>
       </div>
       <div class="field">
         <label>推荐说明</label>
@@ -3539,11 +3551,27 @@ async function openDemandMatchPanel(record) {
       </div>
     </section>
   `;
+  const select=form.elements.ayiId;
+  const all=Array.from(select.options).slice(1);
+  form.querySelector('[data-match-search]').oninput=event=>{
+    const query=event.target.value.toLowerCase().trim().split(/\s+/);
+    const selected=select.value;
+    const subset=all.filter((option,i)=>{
+      const a=certifiedAyis[i];
+      const text=[a.name,a.serviceType,a.skills,a.availableTime,a.salary,a.hometown].join(' ').toLowerCase();
+      return query.every(word=>text.includes(word));
+    });
+    select.replaceChildren(new Option(subset.length?'请选择阿姨':'暂无匹配',''),...subset);
+    select.value=subset.some(o=>o.value===selected)?selected:'';
+  };
+  editor.scrollTop=0;
+  editor.scrollIntoView({block:'start'});
 }
 
 async function openDemandDetailPanel(record) {
   currentRecord = record;
   form.dataset.mode = 'demand-detail';
+  form.textContent='正在加载客户资料…';
   form.dataset.demandId = record.id;
   editor.classList.add('is-open');
   layout.classList.add('editor-open');
@@ -3625,7 +3653,9 @@ async function openDemandDetailPanel(record) {
       <button type="button" class="secondary" id="clearBtn">关闭</button>
     </div>
   `;
-  V15.history("demands",record,form.querySelector(".detail-block").nextElementSibling);
+  V15.history('demands',record,form.querySelector('.detail-block').nextElementSibling);
+  editor.scrollTop=0;
+  editor.scrollIntoView({block:'start'});
 }
 
 async function openAyiAvailabilityPanel(record) {
@@ -4615,6 +4645,7 @@ form.addEventListener('click', async (event) => {
           note: form.querySelector('[name="followNote"]').value
         })
       });
+      V15.saved();
       alert('跟进记录已保存。');
       await refreshCurrentDemandViews(currentRecord.id);
     } catch (error) {
@@ -4885,7 +4916,7 @@ form.addEventListener('submit', async (event) => {
   }
   if (form.dataset.mode === 'demand-match') {
     const formData = new FormData(form);
-    try {
+    return saveEditor(async current=>{
       await api(`demands/${form.dataset.demandId}/matches`, {
         method: 'POST',
         body: JSON.stringify({
@@ -4893,15 +4924,14 @@ form.addEventListener('submit', async (event) => {
           recommendNote: formData.get('recommendNote')
         })
       });
+      if(!current())return;
+      V15.saved();
       alert('已保存推荐。');
       const demandId = Number(form.dataset.demandId);
-      await loadResource('demands');
+      await loadResource('demands',{route:'demands-list'});
       const record = cache.find((item) => item.id === demandId);
-      if (record) await openDemandMatchPanel(record);
-    } catch (error) {
-      alert(error.message || '保存推荐失败');
-    }
-    return;
+      if (currentResource==='demands'&&record) await openDemandMatchPanel(record);
+    });
   }
   if (form.dataset.mode === 'ayi-availability') {
     const formData = new FormData(form);
@@ -5019,13 +5049,18 @@ form.addEventListener('submit', async (event) => {
       alert('已保存修改。');
     } else {
       const createPath = currentResource === 'serviceModules' ? getServiceModuleApiPath() : currentResource;
+      if (['ayis','demands'].includes(createPath) && payload.phone) {
+        const duplicate=await api('operations/phone-check',{method:'POST',body:JSON.stringify({resource:createPath,phone:payload.phone})});
+        if (!current()) return;
+        if (duplicate.exists && !confirm('该手机号已有记录，请先核对。仍要新增'+(createPath==='ayis'?'阿姨档案':'客户需求')+'吗？')) return;
+      }
       await api(createPath, {
         method: 'POST',
         body: JSON.stringify(payload)
       });
       if (!current()) return;
       V15.saved();
-      alert('已保存新增。');
+      alert(createPath==='demands' && currentUser.role==='store_staff' ? '已提交总部，派单给你后可在我的客户中查看。' : '已保存新增。');
     }
     if (currentResource === 'serviceModules') {
       const section = getServiceModuleSectionByRoute(currentRoute);
@@ -5064,7 +5099,8 @@ async function boot() {
   }
 }
 
-window.addEventListener('hashchange', () => {
+window.addEventListener('hashchange', event => {
+  if (!V15.guard()) { history.replaceState(null,'',event.oldURL); return; }
   renderRoute().catch((error) => {
     alert(error.message || '页面加载失败');
   });
@@ -5407,6 +5443,7 @@ boot();
   }
 
   async function openProfileDrawer(focusPassword = false) {
+    if(!V15.guard())return;
     setAccountMenuOpenV7(false);
     closeEditor();
     if (profileDrawerBody) profileDrawerBody.innerHTML = '<section class="dashboard-loading">个人信息加载中...</section>';
@@ -5451,7 +5488,6 @@ boot();
     return Number((source && source.metrics && source.metrics[key]) || 0);
   }
 
-  V15.storeLabel=storeNameV6;
   function storeNameV6(storeId) {
     const store = v6Stores.find((item) => Number(item.id) === Number(storeId));
     return store ? store.name : (storeId ? `门店 ${storeId}` : '待完善归属');
@@ -5583,6 +5619,7 @@ boot();
       return;
     }
     if (resource === 'accounts') {
+      document.querySelector('#addBtn').textContent='新增员工';
       currentResource = 'accounts';
       currentRoute = 'accounts';
       currentRecord = null;
@@ -5862,6 +5899,7 @@ boot();
         </table>
       </section>
     `;
+    V15.quickFind(list.querySelector('.staff-accounts-table h3'),list.querySelectorAll('.staff-accounts-table tbody tr:has(td:nth-child(2))'),'搜索姓名、角色、门店或审批状态');
   }
   renderAccountsList = renderAccountsListV6;
 
