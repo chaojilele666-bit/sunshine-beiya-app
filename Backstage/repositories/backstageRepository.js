@@ -18,8 +18,8 @@ const portraitCondition = `a.image_authorized AND a.image LIKE 'data:image/%'
 async function portrait(id, version, acceptance) {
   const {rows:[row]} = await db.query(`SELECT image FROM ayis a WHERE a.id=$1
     AND a.visible AND a.status=ANY($2::text[]) AND (${portraitCondition}) AND ${publicProfileCondition}
-    AND (NOT $3::boolean OR a.source IS DISTINCT FROM '验收样本') AND md5(a.image)=$4`,
-    [id,CERTIFIED_STATUSES,acceptance,version]);
+    AND a.source IS DISTINCT FROM '验收样本' AND md5(a.image)=$3`,
+    [id,CERTIFIED_STATUSES,version]);
   return row?.image;
 }
 
@@ -73,12 +73,12 @@ async function getMiniprogramData(acceptance = false) {
       FROM ayis a LEFT JOIN ayi_availability av ON av.ayi_id = a.id
       LEFT JOIN ayi_service_preferences pref ON pref.ayi_id=a.id
       WHERE a.status = ANY($1::text[]) AND a.visible IS TRUE AND ${publicProfileCondition}
-        AND (NOT $2::boolean OR a.source IS DISTINCT FROM '验收样本')
-      ORDER BY a.updated_at DESC, a.id DESC`, [CERTIFIED_STATUSES,acceptance]),
+        AND a.source IS DISTINCT FROM '验收样本'
+      ORDER BY a.updated_at DESC, a.id DESC`, [CERTIFIED_STATUSES]),
     db.query(`SELECT id, service_type AS "serviceType", city, address, start_time AS "startTime", budget, status
       FROM demands WHERE status = ANY($1::text[])
-        AND (NOT $2::boolean OR source IS DISTINCT FROM '验收样本')
-      ORDER BY updated_at DESC, id DESC`, [OPEN_JOB_STATUSES,acceptance]),
+        AND source IS DISTINCT FROM '验收样本'
+      ORDER BY updated_at DESC, id DESC`, [OPEN_JOB_STATUSES]),
     acceptance
       ? db.query('SELECT id,visible,latitude,longitude,can_stay AS "canStay" FROM stores WHERE visible IS TRUE ORDER BY id')
           .then(result=>result.rows.map(row=>({...row,latitude:row.latitude===null ? null : Number(row.latitude),
@@ -93,13 +93,13 @@ async function getMiniprogramData(acceptance = false) {
     source: 'postgres',
     ayis: ayis.rows.map(publicAyi),
     demands: demands.rows.map(publicJob),
-    stores: stores.filter((item) => item.visible !== false),
+    stores: stores.filter((item) => item.visible !== false && !/^\s*(临时联调)?演示数据/.test(item.intro || '')),
     serviceModules: serviceModules.filter((item) => item.visible !== false)
       .map(item=>publicFields(item,['id','title','summary','image','moduleType','iconText','iconImage','theme','targetType','targetValue','sort','visible']))
       .sort((a, b) => Number(a.sort || 0) - Number(b.sort || 0)),
     banners: banners.filter((item) => item.visible !== false)
       .map(item=>publicFields(item,['id','title','subtitle','image','targetType','sort','visible']))
-      .map(item=>acceptance && /^(\d)\1{3,}$/.test(item.subtitle || '') ? {...item,subtitle:''} : item)
+      .map(item=>/^(\d)\1{3,}$/.test(item.subtitle || '') ? {...item,subtitle:''} : item)
       .sort((a, b) => Number(a.sort || 0) - Number(b.sort || 0)),
     companyProfile: companyProfileRepository.publicProfile(companyProfile)
   };
