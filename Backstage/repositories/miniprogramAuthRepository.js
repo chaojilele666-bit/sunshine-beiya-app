@@ -189,7 +189,8 @@ async function findCandidate(client, { openid, unionid, phone }) {
   if (!clauses.length) return null;
   const result = await client.query(
     `SELECT * FROM user_accounts
-     WHERE ${clauses.join(' OR ')}
+     WHERE role IN ('customer', 'ayi')
+       AND (${clauses.join(' OR ')})
      ORDER BY
        CASE WHEN wechat_openid = $1 THEN 0 ELSE 1 END,
        id ASC`,

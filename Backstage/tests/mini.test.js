@@ -416,6 +416,105 @@ test('local PostgreSQL and HTTP mini program acceptance', {
       process.env.WECHAT_MINIPROGRAM_SECRET='';
     }
   });
+  await t.test('staff phone use does not block mini-program phone login or merge role accounts', async (ctx) => {
+    const {Readable}=require('node:stream');
+    const {EventEmitter}=require('node:events');
+    const https=require('node:https');
+    const bcrypt=require('bcryptjs');
+    const openidA=randomUUID(), openidB=randomUUID(), openidC=randomUUID();
+    const codeToOpenid=new Map(), phoneByCode=new Map();
+    process.env.WECHAT_MINIPROGRAM_APPID=randomUUID();
+    process.env.WECHAT_MINIPROGRAM_SECRET=randomUUID();
+    const reply=(cb,data)=>process.nextTick(()=>cb(Readable.from([JSON.stringify(data)])));
+    ctx.mock.method(https,'get',(url,options,cb)=>{
+      const parsed=new URL(url);
+      if(parsed.pathname==='/sns/jscode2session') reply(cb,{openid:codeToOpenid.get(parsed.searchParams.get('js_code'))||openidA});
+      else {
+        assert.equal(parsed.pathname,'/cgi-bin/token');
+        reply(cb,{access_token:'identity-domain-token',expires_in:7200});
+      }
+      return new EventEmitter();
+    });
+    ctx.mock.method(https,'request',(url,options,cb)=>{
+      assert.equal(new URL(url).pathname,'/wxa/business/getuserphonenumber');
+      const request=new EventEmitter(); let body='';
+      request.write=chunk=>{body+=chunk;};
+      request.end=()=>reply(cb,{phone_info:{purePhoneNumber:phoneByCode.get(JSON.parse(body).code),countryCode:'86'}});
+      return request;
+    });
+    const wxLogin=async (openid,role='customer')=>{
+      const code=randomUUID(); codeToOpenid.set(code,openid);
+      return api('auth/wechat-login',200,null,{code,role});
+    };
+    const phoneLogin=async (openid,role,phone,expected=200)=>{
+      const loginCode=randomUUID(), phoneCode=randomUUID();
+      codeToOpenid.set(loginCode,openid); phoneByCode.set(phoneCode,phone);
+      return api('auth/wechat-phone-login',expected,null,{loginCode,phoneCode,role});
+    };
+    try {
+      const {rows:[qaStore]}=await db.query('INSERT INTO stores(name) VALUES($1) RETURNING id',['QA 身份域门店']);
+      const staffPhone='13909997892';
+      const staffCreated=await api('auth/staff-accounts',201,boss,{
+        name:'QA 同号店长',phone:staffPhone,role:'store_manager',store_id:qaStore.id,account_status:'active'
+      });
+      const staff=staffCreated.account;
+      assert.equal(staff.role,'store_manager');
+      const customer=await wxLogin(openidA,'customer');
+      const ayi=await wxLogin(openidA,'ayi');
+      assert.notEqual(customer.user.id,ayi.user.id);
+      assert.notEqual(customer.user.id,staff.id);
+      assert.equal((await wxLogin(openidA,'customer')).user.id,customer.user.id);
+      const phoneCustomer=await phoneLogin(openidA,'customer',staffPhone);
+      assert.equal(phoneCustomer.user.id,customer.user.id);
+      assert.equal(phoneCustomer.user.role,'customer');
+      const phoneRows=(await db.query('SELECT id,role,phone,phone_verified_at FROM user_accounts WHERE phone=$1 ORDER BY id',[staffPhone])).rows;
+      assert.equal(phoneRows.length,2);
+      assert.ok(phoneRows.find(row=>row.id===customer.user.id).phone_verified_at);
+      assert.equal(phoneRows.find(row=>row.id===staff.id).phone_verified_at,null);
+      const phoneAyi=await phoneLogin(openidA,'ayi',staffPhone);
+      assert.equal(phoneAyi.user.id,ayi.user.id);
+      assert.equal(phoneAyi.user.role,'ayi');
+      await api('auth/staff-accounts',403,phoneCustomer);
+      const staffLogin=await api('auth/login',200,null,{identifier:staffPhone,password:staff.temporary_password});
+      assert.equal(staffLogin.user.id,staff.id);
+      assert.equal(staffLogin.user.role,'store_manager');
+
+      const conflict=await phoneLogin(openidB,'customer',staffPhone,409);
+      assert.equal(conflict.code,'ACCOUNT_MERGE_REQUIRED');
+      const secondPhone='13909997893';
+      const secondStaff=await api('auth/staff-accounts',201,boss,{
+        name:'QA 同号老师',phone:secondPhone,role:'store_staff',store_id:qaStore.id,account_status:'active'
+      });
+      const freshCustomer=await phoneLogin(openidB,'customer',secondPhone);
+      assert.notEqual(freshCustomer.user.id,secondStaff.account.id);
+      assert.equal(freshCustomer.user.role,'customer');
+      assert.deepEqual((await db.query('SELECT role FROM user_accounts WHERE phone=$1 ORDER BY role',[secondPhone])).rows.map(row=>row.role),['customer','store_staff']);
+
+      const miniOnlyPhone='13909997894';
+      await wxLogin(openidC,'customer');
+      const miniOnly=await phoneLogin(openidC,'customer',miniOnlyPhone);
+      assert.equal(miniOnly.user.role,'customer');
+      const staffWithMiniPhone=await api('auth/staff-accounts',201,boss,{
+        name:'QA 共享小程序电话老师',phone:miniOnlyPhone,role:'store_staff',store_id:qaStore.id,account_status:'active'
+      });
+      assert.ok(staffWithMiniPhone.account.id);
+      await api('auth/staff-accounts',409,boss,{
+        name:'QA 重复员工电话',phone:miniOnlyPhone,role:'store_staff',store_id:qaStore.id,account_status:'active'
+      });
+
+      const password='CustomerPass!234';
+      const customerOnlyPhone='13909997895';
+      await db.query(
+        "INSERT INTO user_accounts(username,phone,password_hash,role) VALUES($1,$2,$3,'customer')",
+        [randomUUID(),customerOnlyPhone,await bcrypt.hash(password,4)]
+      );
+      const notBackstage=await api('auth/login',401,null,{identifier:customerOnlyPhone,password});
+      assert.equal(notBackstage.code,'ACCOUNT_NOT_FOUND');
+    } finally {
+      process.env.WECHAT_MINIPROGRAM_APPID='';
+      process.env.WECHAT_MINIPROGRAM_SECRET='';
+    }
+  });
   await t.test('public configuration follows HQ create, edit, visibility and removal', async () => {
     for (const resource of ['banners','serviceModules']) {
       const title='QA-'+randomUUID();

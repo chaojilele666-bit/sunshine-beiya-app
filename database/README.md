@@ -1495,7 +1495,7 @@ customer_access_token_hash
 
 中文名称：统一登录账号。
 
-用途：后台和预留小程序账号登录。当前已支持 `customer`、`ayi`、`operator`、`boss` 四类角色。
+用途：后台和小程序账号登录。当前角色包括 `customer`、`ayi`、`operator`、`boss`、`management`、`store_manager`、`store_staff`。V034 起员工域与小程序域的手机号互相独立（见下文）。
 
 页面/API：
 
@@ -1526,8 +1526,10 @@ customer_access_token_hash
 
 - 主键：`user_accounts_pkey(id)`
 - 唯一：`user_accounts_username_unique(username)`
-- 唯一：`user_accounts_phone_unique(phone)`
-- `role`：`customer`、`ayi`、`operator`、`boss`
+- 唯一：`user_accounts_username_unique(username)`；手机号沿用旧唯一约束已由 V034 移除
+- 唯一（V034）：`idx_user_accounts_staff_phone_unique(phone)`，仅员工角色（`operator`、`boss`、`management`、`store_manager`、`store_staff`）
+- 唯一（V034）：`idx_user_accounts_miniprogram_phone_unique(phone)`，仅小程序角色（`customer`、`ayi`）
+- `role`：`customer`、`ayi`、`operator`、`boss`、`management`、`store_manager`、`store_staff`
 - `status`：`active`、`disabled`、`locked`
 - `related_profile_type`：`customers`、`ayis`、`backstage_accounts`
 - 索引：`idx_user_accounts_role(role)`
@@ -1540,7 +1542,7 @@ customer_access_token_hash
 - 登录成功写 `auth_sessions`。
 - 登录、退出写 `audit_logs`。
 - 禁用账号不能登录。
-- 当前正式微信 openid 登录尚未接入。
+- 微信 openid/unionid 登录与手机号登录已接入；员工账号与小程序账号不按手机号自动合并（V034）。
 
 敏感字段：
 

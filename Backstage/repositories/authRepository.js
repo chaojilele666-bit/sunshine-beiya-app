@@ -1,4 +1,4 @@
-﻿const bcrypt = require('bcryptjs');
+const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const db = require('../db');
 const accessControl = require('../accessControl');
@@ -213,7 +213,10 @@ async function findByIdentifier(identifier, client = db) {
   const value = String(identifier || '').trim();
   if (!value) return null;
   const result = await client.query(
-    `SELECT * FROM user_accounts WHERE username = $1 OR phone = $1 LIMIT 1`,
+    `SELECT * FROM user_accounts
+     WHERE (username = $1 OR phone = $1)
+       AND role IN ('operator', 'boss', 'management', 'store_manager', 'store_staff')
+     LIMIT 1`,
     [value]
   );
   return result.rows[0] || null;
@@ -625,8 +628,12 @@ async function ensureUniqueStaffPhone(client, phone) {
   const result = await client.query(
     `SELECT 1
      FROM user_accounts u
-     FULL OUTER JOIN backstage_accounts ba ON ba.phone = u.phone
-     WHERE u.phone = $1 OR ba.phone = $1
+     WHERE u.phone = $1
+       AND u.role IN ('operator', 'boss', 'management', 'store_manager', 'store_staff')
+     UNION ALL
+     SELECT 1
+     FROM backstage_accounts ba
+     WHERE ba.phone = $1
      LIMIT 1`,
     [phone]
   );

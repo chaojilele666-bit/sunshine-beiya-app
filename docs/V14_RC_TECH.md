@@ -2,6 +2,16 @@
 
 2026-12-29，release/v14-rc 起点 8098c5e（前一提交 b804abb），本轮配置脚本修复已提交 1764bbf 并在其后继续修订。已获取主分支并用 git merge-tree 检查，无冲突，未合并。基线 GitHub Actions 成功。
 
+## 本轮续接：员工与小程序手机号身份域隔离（V034）
+
+- **根因**：`user_accounts.phone` 是全局唯一，`miniprogramAuthRepository.findCandidate` 换码又查询全部角色。店长 378 已占用该手机号，故同一微信 openid 关联的客户 619、阿姨 620 在手机号登录时命中 `ACCOUNT_MERGE_REQUIRED`。这是跨身份域的唯一约束冲突，不应通过合并账号解决。
+- **方案**：V034 删除全局 `user_accounts_phone_unique` 与旧全局已验证手机号索引，改为员工域（operator/boss/management/store_manager/store_staff）和小程序域（customer/ayi）两个局部唯一索引。小程序候选账号查询只允许 `customer/ayi`；后台登录回退只允许员工角色；员工手机号唯一性只检查员工域及 `backstage_accounts`。同一手机号可以在员工域与小程序域各有一个独立账号，域内仍唯一。不会自动合并任何账号，不改变权限、审核、微信角色关联或历史业务数据。另一小程序账号占用同一手机号（非本 openid 已关联账号）仍返回 409 人工核对，不自动合并。
+- **隔离验证**：在临时库从验收库快照恢复后执行 V034；前后 41 个账号、2 条微信角色关联、307 条会话及账号/关联数据哈希完全一致。事务内将 619 手机号设为与 378 相同成功且同号账号数为 2，回滚后 `phone_verified_at` 行数仍为 0。后台测试 26 项全过（新增同号店长/老师、客户/阿姨、手机号登录、账号不合并、员工登录不解析小程序账号等断言），前端测试 48 项通过。
+- **5188 应用**：先备份验收库为 `C:\Users\24225\Desktop\yangguang\v14-wechat-acceptance-backups\acceptance-pre-v034-20261229-103358.dump`（SHA-256 `C31D41A44F4392C4B73EE749E68637CA913F54F70B802F3E1491BC36A941C4E4`），再以单事务执行 V034；迁移前后数据哈希和计数一致。更新 5188 容器 `authRepository.js`、`miniprogramAuthRepository.js` 两个运行文件（与仓库 SHA-256 一致）并重启，健康接口 200，`configure-wechat5188.ps1 -Check` 仍显示凭证已加载；微信测试号配置未改。
+- **真实验证**：用户本人再次允许手机号授权后，5188 上的客户账号 619 通过手机号登录成功：`phone_verified_at` 与 `last_login_at` 已写入，新增有效会话，Mine 显示已登录；店长 378 仍为 store_manager、`phone_verified_at` 为空、`login_count` 为 0，手机号仍存在（未自动合并）；阿姨 620 的旧登录计数未被改动。未调用或改动生产、5177、腾讯云及线上登记。
+- **回滚**：迁移不改任何行，但回滚应恢复上述 V034 前完整备份，不能直接重新创建全局唯一索引（619 与 378 现在合法共享手机号）。如只回退代码、不恢复库，旧代码会再次对 619 报同号冲突。
+- **待续**：阿姨 620 的手机号登录复验、正式 AppID、真机/HTTPS 及后续发布清单。账号和数据在 V034 前无跨域同号，当前唯一新增同号是 619 与 378。
+
 ## 本轮续接：测试号联调通过，正式 AppID 与手机号待确认
 
 - **路径问题已解决**：用户所在的 `C:\Users\24225` 执行相对路径 `.\deploy\...` 报“-File 形式参数的实际参数不存在”，原因是当前目录错误，不是脚本缺失。以绝对路径运行 `deploy/configure-wechat5188.ps1 -Check` 成功并返回 `Not configured or AppID mismatch`；脚本使用 `$PSScriptRoot`。新增 `deploy/configure-wechat5188.cmd` 双击入口，直接调用同一脚本。

@@ -33,6 +33,14 @@
 
 后台登录 session 存储在 `auth_sessions`。前端只拿到随机 token，数据库只保存 token hash、过期时间和撤销状态。
 
+### 员工与小程序手机号身份域（V034）
+
+- `user_accounts` 的同一手机号可以分别存在于员工域（`operator`、`boss`、`management`、`store_manager`、`store_staff`）和小程序域（`customer`、`ayi`）；每个身份域内手机号仍唯一。
+- 小程序微信/手机号登录只在 `customer`、`ayi` 账号与 `miniprogram_wechat_roles` 中解析，不查询、不绑定员工账号。后台密码登录只解析员工角色。
+- 同一微信 openid 的客户与阿姨账号仍是两个独立账号，通过 `miniprogram_wechat_roles(openid, role)` 关联；不按手机号自动合并任何账号。手机号属于其他小程序账号（非同 openid 已关联账号）时仍返回 `ACCOUNT_MERGE_REQUIRED` 人工核对。
+- 员工账号创建/改号只校验员工域和 `backstage_accounts` 的手机号唯一性；小程序账号占用同一手机号不阻断员工入职。
+- 迁移：[V034](../database/init/V034__decouple_staff_and_miniprogram_phone.sql)。上线前按完整备份回滚，不能直接把旧全局唯一索引加回来（跨域同号已合法）。
+
 ## 后台权限矩阵
 
 | 功能 | 管理端 `boss` | 运营端 `operator` |
