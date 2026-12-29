@@ -3907,7 +3907,7 @@ function renderForm(record = null) {
       return `<div class="field"><label>${displayLabel}</label><textarea name="${key}">${escapeHtml(value)}</textarea></div>`;
     }
     if (type === 'select') {
-      const choices = key === 'source' && value && !options.includes(value) ? [...options, value] : options;
+      const choices = (['ayis','demands'].includes(currentResource) || key==='source') && value && !options.includes(value) ? [...options, value] : options;
       const optionHtml = choices.map((option) => (
         `<option value="${escapeHtml(option)}" ${String(value) === String(option) ? 'selected' : ''}>${escapeHtml(option === '' ? '未设置' : displaySelectOption(key, option))}</option>`
       )).join('');
@@ -4030,6 +4030,7 @@ function renderForm(record = null) {
       point.value = '';
     };
   }
+  V15.attach(form,currentResource,record);
   initialAyiFields = currentResource==='ayis' && record ? new FormData(form) : null;
   if (currentResource === 'stores' && record?.id && currentUser?.role === 'boss') {
     const panel = document.createElement('section');
@@ -5004,6 +5005,7 @@ form.addEventListener('submit', async (event) => {
         body: JSON.stringify(payload)
       });
       if (!current()) return;
+      V15.saved();
       alert('已保存修改。');
     } else {
       const createPath = currentResource === 'serviceModules' ? getServiceModuleApiPath() : currentResource;
@@ -5012,6 +5014,7 @@ form.addEventListener('submit', async (event) => {
         body: JSON.stringify(payload)
       });
       if (!current()) return;
+      V15.saved();
       alert('已保存新增。');
     }
     if (currentResource === 'serviceModules') {

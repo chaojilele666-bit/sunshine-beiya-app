@@ -1,0 +1,34 @@
+/* V15 admin workspace */
+:root { --v15-ink:#192e29; --v15-green:#006e59; --v15-soft:#eaf4ef; --v15-line:#dce8e1; --v15-muted:#536c63; }
+body.is-authed {background:#fffefa;color:var(--v15-ink);font-family:system-ui,"Microsoft YaHei",sans-serif;}
+.layout :is(button,input,select,textarea),.v15-intake :is(button,input,textarea,select) {border-radius:10px;font:inherit;min-width:0;}
+.layout :is(button,input,textarea,select):focus-visible,.v15-intake :focus-visible {outline:2px solid var(--v15-green);outline-offset:2px;}
+.layout button:disabled {opacity:.58;cursor:wait}
+.layout .editor.is-open {max-height:calc(100dvh - 32px);overflow:auto;scroll-padding:68px 0 95px;}
+#form:has(.v15-group) {display:block}
+#form .v15-group {margin:10px 0;background:white;border:1px solid var(--v15-line);border-radius:14px;}
+.v15-group summary {padding:14px 16px;font-size:15px;font-weight:650;color:var(--v15-green);cursor:pointer}
+.v15-group[open] summary {border-bottom:1px solid var(--v15-line)}
+.v15-fields {padding:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:12px}
+.v15-fields .field {margin:0;min-width:0}
+.v15-fields .field:has(textarea,.v15-tags,.image-preview-wrap) {grid-column:1/-1}
+.v15-fields :is(input,select,textarea){width:100%;box-sizing:border-box}
+.v15-tags {display:flex;flex-wrap:wrap;gap:6px}
+.v15-tags button.secondary {padding:5px 9px;min-height:30px;font-size:13px}
+#form .v15-paste {width:100%;color:#006e59;background:#eaf4ef;border:1px solid #bfdcd1;padding:12px;font-weight:650}
+.layout .editor .form-actions {position:sticky;bottom:0;z-index:5;background:#fffefa;padding:12px 0 max(12px,env(safe-area-inset-bottom));border-top:1px solid var(--v15-line);display:flex;gap:10px}
+dialog.v15-intake {box-sizing:border-box;width:min(680px,96vw);max-height:92dvh;overflow:auto;border:none;border-radius:20px;padding:20px 22px 0;color:var(--v15-ink);background:#fffefa}
+.v15-intake::backdrop {background:#0a291f66}
+.v15-intake h2 {font-size:20px;margin:0}
+.v15-intake :is(p,small) {color:var(--v15-muted);font-size:13px}
+.v15-intake textarea {min-height:105px;width:100%;box-sizing:border-box;margin-bottom:10px}
+.v15-result {display:grid;grid-template-columns:20px 110px minmax(110px,1fr) minmax(100px,1fr);align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--v15-line);font-size:14px}
+.v15-result input[type=checkbox] {width:17px;height:17px;accent-color:var(--v15-green)}
+.v15-result small {overflow-wrap:anywhere}
+.v15-intake footer {display:flex;position:sticky;bottom:0;background:#fffefa;justify-content:flex-end;gap:10px;padding:14px 0}
+@media(max-width:680px){
+ .v15-intake .v15-result {grid-template-columns:20px 1fr}
+ .v15-result :is(input:not([type=checkbox]),select,textarea,small) {grid-column:2}
+ .v15-intake :is(input,select,textarea) {width:100%;font-size:16px}
+ .layout .editor.is-open{max-height:92dvh}
+}
