@@ -122,27 +122,46 @@ Page({
 
   callStore: require('../../utils/store-contact'),
 
+  copyStoreAddress() {
+    const address = String(this.data.store?.address || '').trim();
+    if (!address || address === '暂未填写') {
+      wx.showToast({title:'门店地址待补充',icon:'none'});
+      return;
+    }
+    wx.setClipboardData({
+      data: address,
+      fail: () => wx.showToast({title:'复制失败，请稍后重试',icon:'none'})
+    });
+  },
+
   navigateStore() {
     const store = this.data.store;
     if (!store) return;
     const latitude = Number(store.latitude);
     const longitude = Number(store.longitude);
-    if (Number.isFinite(latitude) && Number.isFinite(longitude) && latitude && longitude && Math.abs(latitude)<=90 && Math.abs(longitude)<=180) {
-      wx.openLocation({
-        latitude,
-        longitude,
-        name: store.name,
-        address: store.address,
-        fail: () => wx.showToast({title:'地图打开失败，请稍后重试',icon:'none'})
+    const fallback = reason => {
+      const address = String(store.address || '').trim();
+      const canCopy = !!address && address !== '暂未填写';
+      wx.showModal({
+        title: '门店导航',
+        content: canCopy ? reason + '。可复制地址到高德、腾讯等地图搜索。\n' + address : reason + '，请咨询总部客服。',
+        showCancel: canCopy,
+        confirmText: canCopy ? '复制地址' : '知道了',
+        success: res => {
+          if (canCopy && res.confirm && this.data.store === store) this.copyStoreAddress();
+        }
       });
+    };
+    if (!latitude || !longitude || Math.abs(latitude)>90 || Math.abs(longitude)>180) {
+      fallback('门店定位待确认');
       return;
     }
-
-    wx.showModal({
-      title: '门店导航',
-      content: `当前门店暂未配置地图坐标。\n\n地址：${store.address || '暂未填写'}`,
-      showCancel: false,
-      confirmText: '知道了'
+    if (typeof wx.openLocation !== 'function') return fallback('微信地图不可用');
+    wx.openLocation({
+      latitude, longitude, name: store.name, address: store.address,
+      fail: err => {
+        if (!/cancel/i.test(err?.errMsg || '')) fallback('微信地图打开失败');
+      }
     });
   }
 });

@@ -58,8 +58,11 @@ Page({
   loginWithPhone(event) {
     if (this.data.loading) return;
     const detail = event.detail || {};
-    if (detail.errMsg && detail.errMsg.indexOf('ok') < 0) {
-      this.showError(new Error('您已取消手机号授权'), '您已取消手机号授权');
+    if (detail.errMsg && !/:ok$/i.test(detail.errMsg)) {
+      const reason = /cancel|user deny|user denied/i.test(detail.errMsg)
+        ? '您已取消手机号授权'
+        : '微信未完成手机号授权，请重试或使用微信一键登录';
+      this.showError(new Error(reason), reason);
       return;
     }
     const phoneCode = detail.code;

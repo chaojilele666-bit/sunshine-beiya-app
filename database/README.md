@@ -1894,3 +1894,5 @@ docker exec sunshine-beiya-postgres pg_restore -U sunshine_app -d sunshine_beiya
 - 完整订单闭环、线上支付、正式微信 openid 登录、生产 HTTPS 文件服务尚未完成。
 - `pay_status` 是后台订单展示字段，不代表已经接入线上支付。
 - 本地 `Backstage/data.json` 仅作为兜底和开发参考，不应被视为生产数据源。
+
+旧版原型的[历史说明](https://github.com/chaojilele666-bit/sunshine-beiya-app/blob/a6f08564964913857334dfb59ce8d0e2013498cc/database/README.md)仅供追溯。V14 沿用当前迁移和发布流程，不引入早期初始化脚本及演示数据。

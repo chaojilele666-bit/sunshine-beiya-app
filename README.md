@@ -73,3 +73,5 @@ docs/03_LOCAL_DEVELOPMENT_GUIDE.md
 ## 2026-12-16 · V12 管理工作台（独立分支）
 
 [使用、接口、权限、迁移与验收说明](docs/15_OPERATIONS.md)。新增客户公池、分配留痕、跨店调用、签单收款及员工考核。先在副本执行 V021。
+
+旧版原型的[历史说明](https://github.com/chaojilele666-bit/sunshine-beiya-app/blob/a6f08564964913857334dfb59ce8d0e2013498cc/README.md)仅供追溯。V14 沿用当前迁移和发布流程，不引入早期初始化脚本及演示数据。

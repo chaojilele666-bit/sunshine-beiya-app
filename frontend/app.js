@@ -338,6 +338,20 @@ App({
             reject(new Error('登录已过期，请重新登录'));
             return;
           }
+          if (path === 'auth/wechat-login' || path === 'auth/wechat-phone-login') {
+            const reasons = {
+              WECHAT_NOT_CONFIGURED: '微信登录尚未完成配置，请暂时使用游客模式',
+              WECHAT_CODE_FAILED: '微信登录凭证验证失败，请重新登录',
+              WECHAT_ACCESS_TOKEN_FAILED: '手机号服务暂不可用，请使用微信一键登录',
+              WECHAT_TIMEOUT: '微信服务响应超时，请稍后重试',
+              WECHAT_SCHEMA_OUTDATED: '登录服务需要更新，请联系管理员'
+            };
+            const code = res.data && res.data.code;
+            if (Object.prototype.hasOwnProperty.call(reasons, code)) {
+              reject(new Error(reasons[code]));
+              return;
+            }
+          }
           const message = res.data && (res.data.error || res.data.message)
             ? (res.data.error || res.data.message)
             : `后台接口异常 ${res.statusCode}`;
@@ -506,7 +520,7 @@ App({
           }
           reject(new Error('微信登录失败，请稍后重试'));
         },
-        fail: () => reject(new Error('微信登录失败，请稍后重试'))
+        fail: () => reject(new Error('未能获取微信登录凭证，请检查微信网络后重试'))
       });
     });
   },
