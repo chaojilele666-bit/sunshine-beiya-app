@@ -1401,6 +1401,26 @@ async function handleApi(req, res) {
     return;
   }
 
+  // Check the profile and every related demand independently. Return no contact fields.
+  if (resource === 'ayis' && id && parts[3] === 'recommendations' && req.method === 'GET') {
+    if (!['ayis','demands'].every(key => accessControl.canAccessResource(currentUser,key,'GET').ok)) {
+      return sendError(res,403,'无权查看关联推荐');
+    }
+    try {
+      await requireScopedRecord(currentUser,'ayis',id);
+      const filter = accessControl.listFilterForUser(currentUser,'demands');
+      const params = [...(filter?.params || []),Number(id)];
+      const where = filter ? ' WHERE '+filter.clause : '';
+      const result = await db.query(
+        'SELECT dm.demand_id AS "demandId", dm.status, dm.created_at AS "createdAt" '+
+        'FROM demand_matches dm JOIN (SELECT id FROM demands'+where+') d ON d.id=dm.demand_id '+
+        'WHERE dm.ayi_id=$'+params.length+' ORDER BY dm.created_at DESC,dm.id DESC',params);
+      return send(res,200,{matches:result.rows});
+    } catch (error) {
+      return sendError(res,error.status||500,'无法读取推荐历史');
+    }
+  }
+
   if (resource === 'ayis' && id && parts[3] === 'status-history' && req.method === 'GET') {
     const authz = accessControl.canAccessResource(currentUser, 'ayis', req.method);
     if (!authz.ok) {

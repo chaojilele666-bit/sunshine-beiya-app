@@ -251,6 +251,13 @@ async function exercise(){
     await demandFollowUps.createFollowUp(lead,{method:'phone',result:'已确认需求'},a);
     const match = await require('../repositories/demandMatchRepository').createBackstageMatch(lead,{ayiId:ayi},a,a);
     assert.ok(match.id);
+    const historyPath='ayis/'+ayi+'/recommendations';
+    const related=(await (await get(historyPath,head)).json()).matches;
+    assert.ok(related.some(r=>Number(r.demandId)===Number(lead)));
+    assert.deepEqual(Object.keys(related[0]).sort(),['createdAt','demandId','status']);
+    assert.equal((await get(historyPath,technical)).status,403);
+    assert.equal((await get(historyPath,teacher)).status,403);
+    assert.equal((await get(historyPath,leader)).status,403);
     const meeting = await resources.create('appointments',{customerName:'测试',demandId:lead,ayiId:ayi,
       interviewMethod:'视频',currentOwnerAccountId:a.id},a);
     assert.equal(meeting.demandId,lead);

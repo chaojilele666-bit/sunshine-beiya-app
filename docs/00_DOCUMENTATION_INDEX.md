@@ -1,5 +1,7 @@
 # 文档总目录
 
+- [V15 2 角色工作台与业务记录](V15_ADMIN_PROGRESS.md)
+
 - [V15 1 本地录入及分组表单](V15_ADMIN_PROGRESS.md)
 
 - [V14 发布候选技术收尾](V14_RC_TECH.md)

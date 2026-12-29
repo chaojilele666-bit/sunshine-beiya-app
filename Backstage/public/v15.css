@@ -32,3 +32,33 @@ dialog.v15-intake {box-sizing:border-box;width:min(680px,96vw);max-height:92dvh;
  .v15-intake :is(input,select,textarea) {width:100%;font-size:16px}
  .layout .editor.is-open{max-height:92dvh}
 }
+.v15-bar,.daily-shortcuts {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.v15-bar {padding:6px 0;color:var(--v15-muted);font-size:14px}
+.v15-bar button[aria-pressed=true],.layout .daily-shortcuts button:hover {background:#006e59;color:white}
+.layout .record {border:1px solid var(--v15-line);box-shadow:none;border-radius:14px;padding:16px;gap:14px}
+.record > div,.record-actions,.v15-history {min-width:0;overflow-wrap:anywhere}
+.layout .record summary {cursor:pointer;color:var(--v15-green);padding:7px 0;font-size:14px}
+.v15-more {min-width:58px}
+.v15-history>div {padding:14px;line-height:1.6;font-size:14px}
+.v15-history article {padding:6px 12px;border-left:2px solid #96c9b8;margin-top:10px}
+.v15-history small {color:var(--v15-muted)}
+.layout .op-scroll {max-height:68vh;overflow:auto;isolation:isolate}
+.layout .op-scroll th {position:sticky;top:0;z-index:2;background:#eaf4ef;color:#192e29}
+.layout .op-scroll td,.layout .op-scroll th {padding:11px 14px}
+.layout .op-scroll tbody tr:hover td {background:#f3faf5}
+@media(min-width:900px){
+ .layout .op-scroll tr>:last-child:has(button){position:sticky;right:0;background:#fffefa;box-shadow:-1px 0 #dce8e1;max-width:310px}
+}
+@media(max-width:760px){
+ .layout .record.has-thumb {display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px}
+ .layout .record.has-thumb .record-thumb {width:52px;height:62px;object-fit:cover;border-radius:10px}
+ .layout .record .record-actions {grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-start}
+ .layout .record button,.layout .v15-bar button,.layout .op button {min-height:40px;padding:7px 10px}
+ .layout .op .daily-shortcuts {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .layout .op .daily-shortcuts button {width:100%;white-space:normal}
+ .layout .op-scroll {max-height:none}
+}
+
+.v15-dates summary {cursor:pointer;color:var(--v15-green);font-size:14px;padding:6px 0}
+@media(min-width:761px){.v15-dates[open] summary {display:none}}
+@media(max-width:760px){.layout .category-search span,.layout .category-list-header span {display:none}.layout .category-search,.layout .category-list-header {padding:6px 10px;margin:0}.layout .category-search input {width:100%}}

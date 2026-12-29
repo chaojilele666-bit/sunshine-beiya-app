@@ -1224,7 +1224,7 @@ function normalizeValue(key, value) {
     return value === true || value === 'true';
   }
   if (['latitude','longitude'].includes(key)) return String(value ?? '').trim() ? Number(value) : null;
-  if (key === 'storeId' && String(value ?? '').trim() === '') return null;
+  if (['storeId','age'].includes(key) && String(value ?? '').trim() === '') return null;
   if (['age', 'experience', 'sort', 'demandId', 'orderId', 'storeId', 'staffCount', 'consultantCount', 'ayiCount'].includes(key)) {
     return Number(value) || 0;
   }
@@ -1617,6 +1617,7 @@ async function loadResource(resource = currentResource, options = {}) {
   sectionDesc.textContent = companyFeature ? companyFeature.desc : (serviceSection ? serviceSection.desc : meta.desc);
   formTitle.textContent = `新增${companyFeature ? companyFeature.title : (serviceSection ? serviceSection.title : meta.title)}`;
   // 门店范围账号（店长/门店员工）可维护所属门店，但不能新增/删除门店；新增按钮只对有建店权限的身份显示。
+  document.querySelector("#addBtn").textContent=resource==="demands"?"新增客户及需求":"新增";
   document.querySelector('#addBtn').hidden = Boolean(meta.custom) || (resource === 'stores' && isStoreScopedUser());
   closeEditor();
   markActiveRoute(currentRoute);
@@ -2146,6 +2147,10 @@ async function renderRoute() {
     return;
   }
   await loadResource(resource, { categoryKey, route });
+  if(resource==="demands" && parsed.params.create==="1" && currentRoute===route && !document.querySelector("#addBtn").hidden){
+    history.replaceState(null,"","#/demands-list?status=pending");
+    openEditor();
+  }
 }
 
 function openEditor(record = null) {
@@ -3180,7 +3185,7 @@ function renderResourceDateToolbar(resource, count) {
     ['all', '\u5168\u90e8']
   ];
   return `
-    <div class="date-filter-toolbar">
+    <details class="v15-dates" ${matchMedia("(min-width:761px)").matches?"open":""}><summary>日期筛选 · ${escapeHtml(presets.find(([k])=>k===filter.preset)?.[1]||"自定义")}</summary><div class="date-filter-toolbar">
       <div>
         <strong>${labels[resource] || '\u65e5\u671f\u7b5b\u9009'}</strong>
         <span>${count} \u6761\u8bb0\u5f55</span>
@@ -3192,7 +3197,7 @@ function renderResourceDateToolbar(resource, count) {
         <button type="button" data-action="resource-date-custom" data-resource="${resource}">\u81ea\u5b9a\u4e49\u65e5\u671f</button>
         <button type="button" data-action="resource-date-reset" data-resource="${resource}">\u91cd\u7f6e</button>
       </div>
-    </div>
+    </div></details>
   `;
 }
 function renderAppointmentStatusToolbar() {
@@ -3337,7 +3342,8 @@ function renderList() {
     </div>
   ` : '';
 
-  const rows = records.map((item) => {
+  const paging=V15.paginate(records,JSON.stringify([currentUser?.id,currentRoute,currentModuleCategory?.key,searchQuery]),currentResource);
+  const rows = paging.rows.map((item) => {
     const title = item.name || item.customerName || item.title || `记录 ${item.id}`;
     const lines = meta.summary(item).map((line) => `<div class="record-line">${escapeHtml(line)}</div>`).join('');
     const status = item.status || (Object.prototype.hasOwnProperty.call(item, 'visible') ? (item.visible ? '显示中' : '已隐藏') : '');
@@ -3365,7 +3371,7 @@ function renderList() {
     const appointmentStatusButton = currentResource === 'appointments'
       ? `<button data-action="change-appointment-status" data-id="${item.id}">修改状态</button>`
       : '';
-    const ayiAvailabilityButton = currentResource === 'ayis'
+    const ayiAvailabilityButton = currentResource === 'ayis' && ['boss','operator'].includes(currentUser.role)
       ? `<button data-action="ayi-availability" data-id="${item.id}">档期/偏好</button>`
       : '';
     const availabilityLines = currentResource === 'ayis'
@@ -3382,11 +3388,10 @@ function renderList() {
         ${image}
         <div>
           <div class="record-title">${escapeHtml(title)}</div>
-          ${lines}
-          ${['demands', 'ayis', 'appointments'].includes(currentResource) ? `<div class="record-line">${currentResource === 'ayis' ? '录入日期' : '创建日期'}：${escapeHtml(formatDateTime(item.createdAt))}</div>` : ''}
+          ${currentResource==="ayis"?V15.summary(item)+"<details><summary>档案摘要</summary>"+lines+availabilityLines+"</details>":lines}
+          ${['demands', 'appointments'].includes(currentResource) ? `<div class="record-line">${currentResource === 'ayis' ? '录入日期' : '创建日期'}：${escapeHtml(formatDateTime(item.createdAt))}</div>` : ''}
           ${currentResource === 'demands' ? `<div class="record-line">最近更新：${escapeHtml(formatDateTime(item.updatedAt))} / 最近跟进：${escapeHtml(formatDateTime(item.lastFollowedUpAt))} / 下次跟进：${escapeHtml(formatDateTime(item.nextFollowUpAt))}</div>` : ''}
           ${currentResource === 'appointments' ? `<div class="record-line">需求摘要：${escapeHtml(item.customerName || '-')} / ${escapeHtml(item.phone || '-')} / ${escapeHtml(item.serviceType || '-')}</div><div class="record-line">面试：${escapeHtml(item.date || '-')} / ${escapeHtml(item.interviewMethod || '-')} / ${escapeHtml(item.address || '-')}</div><div class="record-line">结果：${escapeHtml(item.interviewResult || '-')} / 下一步：${escapeHtml(item.nextStep || '-')}</div>` : ''}
-          ${availabilityLines}
           ${badge}
         </div>
         <div class="record-actions">
@@ -3397,13 +3402,14 @@ function renderList() {
           ${appointmentStatusButton}
           ${ayiAvailabilityButton}
           <button data-action="edit" data-id="${item.id}">${editLabel}</button>
-          ${hideRecordDelete ? '' : `<button class="delete" data-action="delete" data-id="${item.id}">删除</button>`}
+          ${hideRecordDelete ? '' : `<details class="v15-more"><summary>更多</summary><button class="delete" data-action="delete" data-id="${item.id}">删除</button></details>`}
         </div>
       </article>
     `;
   }).join('') || `<p class="muted">${searchQuery ? '当前检索条件下暂无数据。' : (currentModuleCategory ? '当前分类暂无数据。' : (storeScopedView ? '当前账号暂无归属门店，请联系管理端。' : '暂无数据，点击新增开始录入。'))}</p>`;
 
   list.innerHTML = storeScopeNote + companyFeatureHeader + serviceHeader + demandSubHeader + interviewSubHeader + dateToolbar + interviewToolbar + categoryHeader + rows;
+  paging.mount(list);
 }
 
 function openDemandAppointmentEditor(demand) {
@@ -3549,6 +3555,7 @@ async function openDemandDetailPanel(record) {
       ? api('demands/assignable-operators')
       : Promise.resolve({ operators: [] })
   ]);
+  if(currentRecord!==record||form.dataset.mode!=="demand-detail")return;
   const demand = followResult.demand || record;
   const followUps = followResult.items || [];
   const operators = operatorsResult.operators || [];
@@ -3585,6 +3592,7 @@ async function openDemandDetailPanel(record) {
   form.innerHTML = `
     <section class="detail-block">
       <div class="record-title">${escapeHtml(demand.customerName || '-')}</div>
+      <div class="record-line">来源：${escapeHtml(demand.source||record.source||"未记录")} · 跟进：${escapeHtml(demand.consultant||record.consultant||"待分配")}</div>
       <div class="record-line">电话：${escapeHtml(demand.maskedPhone || demand.phone || '-')}</div>
       <div class="record-line">需求：${escapeHtml(demand.serviceType || '-')} / ${escapeHtml(demand.status || '-')}</div>
       <div class="record-line">地址：${escapeHtml(`${demand.city || ''} ${demand.address || ''}`.trim() || '-')}</div>
@@ -3617,6 +3625,7 @@ async function openDemandDetailPanel(record) {
       <button type="button" class="secondary" id="clearBtn">关闭</button>
     </div>
   `;
+  V15.history("demands",record,form.querySelector(".detail-block").nextElementSibling);
 }
 
 async function openAyiAvailabilityPanel(record) {
@@ -4951,6 +4960,7 @@ form.addEventListener('submit', async (event) => {
   const formData = new FormData(form);
   const payload = {};
   getCurrentFields().forEach(([key]) => {
+    if (currentResource==='ayis' && key==='experience' && !formData.get(key)) return;
     if (isSignedOrder(currentRecord) && ['price','contractStatus','payStatus','orderNo'].includes(key)) return;
     if (currentResource==='stores' && key==='address' && form.elements.address?.readOnly) return;
     payload[key] = normalizeValue(key, pendingImages[key] || formData.get(key));
@@ -5441,6 +5451,7 @@ boot();
     return Number((source && source.metrics && source.metrics[key]) || 0);
   }
 
+  V15.storeLabel=storeNameV6;
   function storeNameV6(storeId) {
     const store = v6Stores.find((item) => Number(item.id) === Number(storeId));
     return store ? store.name : (storeId ? `门店 ${storeId}` : '待完善归属');

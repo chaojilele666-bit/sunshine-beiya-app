@@ -224,14 +224,15 @@ const workbench = (() => {
         ['累计跟进',data.follows.length,'scores?all=1','跟进记录',4]
     ];
     const shortcuts = (manager()
-      ? [['本店客户','pool'],['本店员工','accounts'],['面试安排','demands-interviews'],['签单收款','deals'],['本店业绩','scores']]
-      : [['我的客户','mine'],['阿姨档案','ayis'],['跟进待办','todos'],['面试安排','demands-interviews'],['签单收款','deals'],['我的业绩','scores']])
+      ? [['本店客户','pool'],['跟进待办','todos'],['本店阿姨','ayis'],['本店员工','accounts'],['面试安排','demands-interviews'],['签单收款','deals'],['本店业绩','scores']]
+      : [['跟进待办','todos'],['我的客户','mine'],['阿姨档案','ayis'],['面试安排','demands-interviews'],['签单收款','deals'],['我的业绩','scores']])
       .filter(([,target])=>compactRouteAllowed(target));
+    if(getAllowedResources().includes('demands')&&compactRouteAllowed('demands-list'))shortcuts.splice(3,0,['新增需求','demands-list?status=pending&create=1'],['推荐匹配','demands-list']);
     const queue=[...due.sort((a,b)=>new Date(a.due)-new Date(b.due)),...pending.reverse()].slice(0,6);
     const heading=manager()?'本店经营':compact()?'我的工作':'工作概览';
     return `<div class="op-welcome"><div><h2>${heading}</h2>
       <span>${today()}　·　${data.scope===null?'全部授权门店':data.scope.map(store).join('、')||'未分配门店'}</span></div>
-      ${compact() ? '' : '<div>'+btn('业绩考核','go','scores')+btn('进入客户公池 →','go','pool','solid')+'</div>'}</div>
+      ${compact() ? '' : '<div>'+(getAllowedResources().includes('demands')?btn('新增客户及需求','go','demands-list?status=pending&create=1'):'')+btn('业绩考核','go','scores')+btn('进入客户公池 →','go','pool','solid')+'</div>'}</div>
       ${compact() ? '<div class="daily-shortcuts">'+shortcuts.map(([label,target])=>btn(label,'go',target)).join('')+'</div>' : ''}
       <div class="op-metrics">${metrics.map(([label,value,url,detail,i])=>btn(`<span class="op-metric-head"><span class="op-metric-icon">${icon(groups[i][1])}</span><span>${label}</span></span><strong>${value}</strong><small>${detail}</small>`,'go',url,'op-metric')).join('')}</div>
       <div class="op-columns">${card('优先处理',btn('查看全部 →','go','pool','link'),

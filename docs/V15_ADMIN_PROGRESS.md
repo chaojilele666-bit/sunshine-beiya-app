@@ -9,3 +9,11 @@
 Edge 总部、店长、老师验证阿姨八区表单、手机布局、已有值默认跳过、拒绝覆盖、离开提醒。下一步整合列表与业务记录。
 
 涉及文件：Backstage/public/app.js、Backstage/public/index.html、Backstage/public/v15.css、Backstage/public/v15.js、Backstage/public/intake.js、tests/v15-intake.test.js。
+
+## V15 2 角色工作台与业务记录
+
+首页直达新增客户及需求。店长增加本店阿姨与待办，老师优先待办和推荐。阿姨档案支持快捷筛选、分页、低频操作折叠和按权限查看推荐、面试、档期变更。客户详情关联派单、推荐、面试及获授权的成交收款。
+新增 GET /api/ayis/:id/recommendations，先校验档案及需求权限，再按当前需求范围筛选。保留档期历史原有总部及运营限制，店长和老师从列表摘要看档期。没有为阿姨另建跟进表。
+隔离 PostgreSQL 和 Edge 验收。前端 109、后端 26 通过。三角色验证新增需求解析、阿姨历史及筛选。总部对临时阿姨、需求分别验证新增、查重、修改、回读、删除。下一步检查移动布局、其他模块与 5188 部署。
+
+涉及文件：Backstage/public/app.js、Backstage/public/operations.js、Backstage/public/v15.js、Backstage/public/v15.css、Backstage/server.js、Backstage/tests/operations.test.js。
