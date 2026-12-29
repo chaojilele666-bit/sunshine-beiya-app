@@ -1,6 +1,14 @@
 # V14 发布候选技术收尾
 
-2026-12-29，release/v14-rc 基线 b804abb。已获取主分支并用 git merge-tree 检查，无冲突，未合并。基线 GitHub Actions 成功。
+2026-12-29，release/v14-rc 当前 8098c5e（前一提交 b804abb）。已获取主分支并用 git merge-tree 检查，无冲突，未合并。基线 GitHub Actions 成功。
+
+## 本轮续接：配置入口与测试号核对
+
+- 从用户实际所在的 `C:\Users\24225` 以绝对路径运行 `deploy/configure-wechat5188.ps1 -Check` 成功，输出 `Not configured or AppID mismatch`。原报错 `-File 形式参数的实际参数不存在` 是相对路径不在工程根目录导致，脚本本身存在且使用 `$PSScriptRoot`，不依赖当前目录。
+- 微信开发者工具本机资料（appName）将 `wx99884da95f54ba23` 标记为“wxid_y8fjoasvvadl22的小程序测试号”。仓库所有分支的 `frontend/project.config.json` 都是此测试号，**不是正式小程序 AppID**；不能把正式 AppSecret 交给该 AppID，也不能用测试号登录冒充真实手机号授权验收。正式主体资质、认证、隐私声明及手机号接口权限须在微信公众平台核对，不得绕过。
+- 脚本现会在检测到已知测试号时提示输入正式 AppID；输入后须键入 `YES` 确认，才改写本地 `frontend/project.config.json` 的唯一 `appid` 字段并先备份至 `%LOCALAPPDATA%\Ygby5188`（其余本地设置不变，不纳入 Git）。隐藏输入的 AppSecret 只经 stdin 写入 5188 容器的私有文件、DPAPI 加密备份并重启做健康检查。`-Check` 只核对加载与项目是否匹配；`-Probe` 用容器配置请求 access_token 且仅输出成功、过期秒数或错误码；`-Restore` 恢复原备份。新增 `deploy/configure-wechat5188.cmd` 双击入口。
+- 用户本人需在微信窗口输入正式小程序 AppID 与该 AppID 对应的 AppSecret；聊天、命令参数、日志和 Git 均不出现密钥。此前 AppSecret 曾外泄：是否重置须先确认线上影响，重置会使线上正在使用的旧 AppSecret 失效，必须与生产维护方安排更新，5188 侧不自行重置。
+- 截至本轮：未加载任何微信凭证；真实 code 换 openid、access_token、手机号授权、客户/阿姨登录、退出、切换、重登、会话过期与真机验收均待完成。未操作生产、腾讯云、线上登记或 5177，未合并 main。复核时保留三份已暂存的本地微信项目配置和两个无关未跟踪文件，不提交、不覆盖。
 
 ## 登录
 
