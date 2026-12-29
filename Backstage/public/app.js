@@ -4773,6 +4773,23 @@ form.addEventListener('change', (event) => {
   reader.readAsDataURL(file);
 });
 
+// Lock the current editor only. A late response must not reset a different record.
+async function saveEditor(save) {
+  const button = form.querySelector('button[type=submit]');
+  if (!button || button.disabled) return;
+  const label = button.textContent;
+  button.disabled = true;
+  button.textContent = '正在保存…';
+  try {
+    await save(() => form.contains(button));
+  } catch (error) {
+    alert(error.message || '保存失败，请核对资料后重试');
+  } finally {
+    button.disabled = false;
+    button.textContent = label;
+  }
+}
+
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (form.querySelector('[data-image-field]:disabled')) return alert('图片读取中，请稍候');
@@ -4979,14 +4996,14 @@ form.addEventListener('submit', async (event) => {
     }
   }
 
-  const savingAyi = currentResource === 'ayis';
-  try {
+  return saveEditor(async current => {
     if (currentRecord) {
       const updatePath = currentResource === 'serviceModules' ? getServiceModuleApiPath(currentRecord.id) : `${currentResource}/${currentRecord.id}`;
       await api(updatePath, {
         method: 'PUT',
         body: JSON.stringify(payload)
       });
+      if (!current()) return;
       alert('已保存修改。');
     } else {
       const createPath = currentResource === 'serviceModules' ? getServiceModuleApiPath() : currentResource;
@@ -4994,22 +5011,19 @@ form.addEventListener('submit', async (event) => {
         method: 'POST',
         body: JSON.stringify(payload)
       });
+      if (!current()) return;
       alert('已保存新增。');
     }
-  } catch (error) {
-    if (!savingAyi) throw error;
-    alert(`保存阿姨资料失败：${error.message || '请重试'}`);
-    return;
-  }
-  if (currentResource === 'serviceModules') {
-    const section = getServiceModuleSectionByRoute(currentRoute);
-    if (section) {
-      if (currentRecord) await renderServiceModuleItemPage(section, currentRecord.id);
-      else await renderServiceModuleSectionHome(section);
-      return;
+    if (currentResource === 'serviceModules') {
+      const section = getServiceModuleSectionByRoute(currentRoute);
+      if (section) {
+        if (currentRecord) await renderServiceModuleItemPage(section, currentRecord.id);
+        else await renderServiceModuleSectionHome(section);
+        return;
+      }
     }
-  }
-  await loadResource(currentResource, { route: currentRoute });
+    await loadResource(currentResource, { route: currentRoute });
+  });
 });
 
 async function boot() {
@@ -6098,17 +6112,14 @@ boot();
       };
       const resubmit = currentRecord?.approval?.state === 'rejected';
       const path = currentRecord ? `auth/staff-accounts/${currentRecord.account_id}${resubmit ? '/resubmit' : ''}` : 'auth/staff-accounts';
-      try {
+      return saveEditor(async current => {
         const result = await api(path, {
           method: currentRecord && !resubmit ? 'PUT' : 'POST',
           body: JSON.stringify(payload)
         });
         if (result.account?.temporary_password) v6OneTimePassword = result.account;
-        await loadResource('accounts');
-      } catch (error) {
-        alert(error.message || '保存账号失败');
-      }
-      return;
+        if (current()) await loadResource('accounts');
+      });
     }
     if (form.dataset.mode === 'profile') {
       const result = await api('auth/profile', {
