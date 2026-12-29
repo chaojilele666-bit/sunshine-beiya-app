@@ -78,6 +78,8 @@ test('local PostgreSQL and HTTP mini program acceptance', {
   await t.test('unconfigured WeChat fails explicitly, staff CRUD stays restricted', async () => {
     const failure = await api('auth/wechat-login', 503, null, { code: 'isolated' });
     assert.equal(failure.code, 'WECHAT_NOT_CONFIGURED');
+    const phoneFailure=await api('auth/wechat-phone-login',503,null,{loginCode:'isolated',phoneCode:'isolated'});
+    assert.equal(phoneFailure.code,'WECHAT_NOT_CONFIGURED');
     await api('appointments', 403, customer, contact);
     await api('ayis', 403, worker, profile);
     await api('applications', 403, worker, {});
@@ -368,6 +370,51 @@ test('local PostgreSQL and HTTP mini program acceptance', {
     }
     process.env.WECHAT_MINIPROGRAM_APPID = '';
     process.env.WECHAT_MINIPROGRAM_SECRET = '';
+  });
+  await t.test('phone login exchanges separate codes, signs sessions, logs out and restores each role', async ctx=>{
+    const {Readable}=require('node:stream');
+    const {EventEmitter}=require('node:events');
+    const https=require('node:https');
+    const openid=randomUUID(), key=randomUUID();
+    process.env.WECHAT_MINIPROGRAM_APPID=randomUUID();
+    process.env.WECHAT_MINIPROGRAM_SECRET=randomUUID();
+    let tokens=0, phones=0;
+    const reply=(cb,data)=>process.nextTick(()=>cb(Readable.from([JSON.stringify(data)])));
+    ctx.mock.method(https,'get',(url,options,cb)=>{
+      const parsed=new URL(url);
+      if (parsed.pathname==='/sns/jscode2session') reply(cb,{openid});
+      else {
+        assert.equal(parsed.pathname,'/cgi-bin/token');
+        tokens++;
+        reply(cb,{access_token:key,expires_in:7200});
+      }
+      return new EventEmitter();
+    });
+    ctx.mock.method(https,'request',(url,options,cb)=>{
+      assert.equal(new URL(url).pathname,'/wxa/business/getuserphonenumber');
+      assert.equal(new URL(url).searchParams.get('access_token'),key);
+      const request=new EventEmitter();
+      request.write=body=>assert.ok(JSON.parse(body).code);
+      request.end=()=>{phones++;reply(cb,{phone_info:{purePhoneNumber:'13909997891',countryCode:'86'}});};
+      return request;
+    });
+    try {
+      const login=role=>api('auth/wechat-phone-login',200,null,{role,loginCode:randomUUID(),phoneCode:randomUUID()});
+      const customer=await login('customer');
+      await api(post+'me',200,customer);
+      await api('auth/logout',200,customer,{});
+      await api(post+'me',401,customer);
+      const worker=await login('ayi');
+      assert.equal(worker.user.role,'ayi');
+      assert.notEqual(worker.user.id,customer.user.id);
+      await api(post+'me',200,worker);
+      assert.equal((await login('customer')).user.id,customer.user.id);
+      assert.equal(tokens,1);
+      assert.equal(phones,3);
+    } finally {
+      process.env.WECHAT_MINIPROGRAM_APPID='';
+      process.env.WECHAT_MINIPROGRAM_SECRET='';
+    }
   });
   await t.test('public configuration follows HQ create, edit, visibility and removal', async () => {
     for (const resource of ['banners','serviceModules']) {

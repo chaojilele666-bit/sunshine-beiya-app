@@ -157,11 +157,16 @@ Page({
       return;
     }
     if (typeof wx.openLocation !== 'function') return fallback('微信地图不可用');
-    wx.openLocation({
-      latitude, longitude, name: store.name, address: store.address,
-      fail: err => {
-        if (!/cancel/i.test(err?.errMsg || '')) fallback('微信地图打开失败');
-      }
-    });
+    const failed = err => {
+      if (this.data.store === store && !/cancel/i.test(err?.errMsg || '')) fallback('微信地图打开失败');
+    };
+    try {
+      wx.openLocation({
+        latitude, longitude, scale: 18, name: store.name, address: store.address || '',
+        fail: failed
+      });
+    } catch (err) {
+      failed(err);
+    }
   }
 });

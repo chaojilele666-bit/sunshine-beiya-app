@@ -15,7 +15,8 @@ function load(file, wx, app) {
 for (const [version, platform, host] of [
   ['develop','devtools','http://localhost:5188'],
   ['develop','ios','https://api.ygbyservice.com'],
-  ['trial','android','https://api.ygbyservice.com']
+  ['trial','android','https://api.ygbyservice.com'],
+  ['release','ios','https://api.ygbyservice.com']
 ]) {
   test('mock both login routes '+version+' '+platform, async () => {
     let req;
@@ -67,4 +68,49 @@ test('store opens map or offers manual copy only after confirmation',()=>{
   page.data.store={};
   page.navigateStore();
   assert.equal(modal.showCancel,false);
+});
+
+test('cancel does not copy, synchronous map failure still offers the address',()=>{
+  let modal,copy;
+  const wx={showModal:o=>modal=o,openLocation:o=>o.fail({errMsg:'cancel'}),setClipboardData:o=>copy=o.data};
+  const page=load('pages/store-detail/store-detail.js',wx);
+  page.data.store={address:'QA',latitude:39.9,longitude:116.4};
+  page.navigateStore();
+  assert.equal(modal,undefined);
+  wx.openLocation=()=>{throw Error('unavailable')};
+  page.navigateStore();
+  assert.equal(copy,undefined);
+  modal.success({confirm:true});
+  assert.equal(copy,'QA');
+});
+
+test('auth storage restores the selected role and stays scoped to origin and version',async()=>{
+  const storage=new Map();
+  let platform='devtools',version='develop';
+  const wx={
+    getAccountInfoSync:()=>({miniProgram:{envVersion:version}}),
+    getDeviceInfo:()=>({platform}),
+    getStorageSync:k=>storage.get(k),setStorageSync:(k,v)=>storage.set(k,v),
+    removeStorageSync:k=>storage.delete(k),removeTabBarBadge(){},
+    request:o=>o.success({statusCode:200,data:{ok:true}})
+  };
+  function launch() {
+    const app=load('app.js',wx);
+    app.loadBackendData=()=>{};
+    app.onLaunch();
+    return app;
+  }
+  for(const role of ['customer','ayi']){
+    const app=launch();
+    app.globalData.role=role;
+    app.saveAuth({token:'session-'+role,user:{id:1,role}},role);
+    const restart=launch();
+    assert.equal(restart.globalData.authUser.role,role);
+    assert.equal(restart.globalData.authToken,'session-'+role);
+    platform='ios';version='trial';
+    assert.equal(launch().isLoggedIn(),false);
+    platform='devtools';version='develop';
+    await restart.logout();
+    assert.equal(launch().isLoggedIn(),false);
+  }
 });
