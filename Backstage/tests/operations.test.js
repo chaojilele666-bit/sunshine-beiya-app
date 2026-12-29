@@ -295,6 +295,11 @@ async function exercise(){
     assert.equal((await send('operations/handoff',leader,handoff)).status,200);
     assert.equal((await send('operations/handoff',leader,handoff)).status,200);
     assert.equal((await get('auth/me',teacher)).status,401);
+    assert.equal((await get('operations/overview',teacher)).status,401);
+    const events=await db.query("SELECT previous_id,target_id FROM ops_events WHERE demand_id=$1 AND kind='离职交接'",[owned]);
+    assert.deepEqual(events.rows,[{previous_id:a.id,target_id:b.id}]);
+    const original=await db.query('SELECT closer_id FROM ops_deals WHERE demand_id=$1',[lead]);
+    assert.equal(original.rows[0].closer_id,a.id);
     assert.equal((await db.query('SELECT assigned_operator_id FROM demands WHERE id=$1',[owned])).rows[0].assigned_operator_id,b.id);
     assert.equal((await db.query('SELECT current_owner_account_id FROM ayis WHERE id=$1',[ownedAyi])).rows[0].current_owner_account_id,b.id);
     assert.equal((await db.query('SELECT current_owner_account_id FROM customers WHERE id=$1',[customer])).rows[0].current_owner_account_id,b.id);

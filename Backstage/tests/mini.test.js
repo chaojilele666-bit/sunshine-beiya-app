@@ -417,6 +417,19 @@ test('local PostgreSQL and HTTP mini program acceptance', {
     const interviews = await api('notifications?messageType=interview',200,customer);
     assert.ok(interviews.items.some(row=>row.messageType==='appointment_submitted'));
     assert.ok(interviews.items.every(row=>/appointment|interview/.test(row.messageType)));
+    const mark=(session,path)=>fetch(base+'notifications/'+path,{
+      method:'PUT',headers:{authorization:'Bearer '+session.token}});
+    const readPath=interviews.items[0].id+'/read';
+    const unread=async session=>(await api('notifications/unread-count',200,session)).count;
+    const initial=await unread(customer);
+    assert.equal((await mark(other,readPath)).status,404);
+    assert.equal(await unread(customer),initial);
+    const reads=await Promise.all([mark(customer,readPath),mark(customer,readPath)]);
+    assert.ok(reads.every(r=>r.status===200));
+    assert.equal(await unread(customer),initial-1);
+    assert.equal((await mark(customer,'read-all')).status,200);
+    assert.equal(await unread(customer),0);
+    assert.equal(await unread(other),1);
     await api('auth/logout', 200, customer, {});
     await api(post + 'me', 401, customer);
   });
