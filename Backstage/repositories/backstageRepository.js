@@ -79,7 +79,11 @@ async function getMiniprogramData(acceptance = false) {
       FROM demands WHERE status = ANY($1::text[])
         AND (NOT $2::boolean OR source IS DISTINCT FROM '验收样本')
       ORDER BY updated_at DESC, id DESC`, [OPEN_JOB_STATUSES,acceptance]),
-    resourceRepository.list('stores'),
+    acceptance
+      ? db.query('SELECT id,visible,latitude,longitude,can_stay AS "canStay" FROM stores WHERE visible IS TRUE ORDER BY id')
+          .then(result=>result.rows.map(row=>({...row,latitude:row.latitude===null ? null : Number(row.latitude),
+            longitude:row.longitude===null ? null : Number(row.longitude)})))
+      : resourceRepository.list('stores'),
     resourceRepository.list('serviceModules'),
     resourceRepository.list('banners'),
     companyProfileRepository.getProfile()

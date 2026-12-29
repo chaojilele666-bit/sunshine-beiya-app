@@ -289,3 +289,16 @@ test('service directory intersects six real fields and resets selections',t=>{
   page.showFilter({currentTarget:{dataset:{key:'reset'}}});
   assert.equal(page.data.visibleAyis.length,2);
 });
+
+test('logout clears records immediately and old responses cannot log out the next user',async()=>{
+  const {app,requests}=boot();
+  app.globalData.appointments=[{id:1}];
+  const done=app.logout();
+  assert.equal(requests[0].header.Authorization,'Bearer test');
+  assert.equal(app.globalData.authToken,'');
+  assert.equal(app.globalData.appointments.length,0);
+  app.globalData.authToken='next';
+  requests[0].success({statusCode:200,data:{ok:true}});
+  await done;
+  assert.equal(app.globalData.authToken,'next');
+});

@@ -14,18 +14,18 @@ function safe(value) {
 async function catalog(stores, origin, client = db, registeredOnly = false) {
   const {rows} = await client.query(`SELECT b.store_id,b.branch,p.id,p.kind,p.revision,p.details,
     cardinality(p.photos) AS count ${published} ORDER BY p.kind,p.id`);
+  // Registered stores have one public source in both preview and normal builds.
+  const ids = new Set(rows.filter(row => row.kind==='store').map(row => Number(row.store_id)));
+  const publicStore = ({id,visible,latitude,longitude,canStay}) => ({id,visible,latitude,longitude,canStay});
   if (registeredOnly) {
-    const ids = new Set(rows.filter(row => row.kind==='store').map(row => row.store_id));
-    // 5188 uses reviewed profiles for staff and store content, never legacy demo fields.
-    stores = stores.filter(store => ids.has(Number(store.id)))
-      .map(({id,visible,latitude,longitude,canStay}) => ({id,visible,latitude,longitude,canStay}));
-    return project(stores,rows,origin+'/api/registration-photo');
+    return project(stores.filter(store=>ids.has(Number(store.id))).map(publicStore),rows,origin+'/api/registration-photo');
   }
   const pending = await client.query(`SELECT b.store_id FROM registration_branches b
     JOIN registration_profiles p USING(branch)
     WHERE p.kind='store' AND NOT (p.reviewed AND p.authorized)`);
   const blocked = new Set(pending.rows.map(row => row.store_id));
-  return project(stores.filter(store => !blocked.has(Number(store.id))),rows,origin+'/api/registration-photo');
+  return project(stores.filter(store => !blocked.has(Number(store.id)))
+    .map(store => ids.has(Number(store.id)) ? publicStore(store) : store),rows,origin+'/api/registration-photo');
 }
 
 function project(stores,rows,photoPath) {

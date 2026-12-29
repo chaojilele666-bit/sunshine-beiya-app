@@ -397,8 +397,11 @@ App({
   },
 
   logout() {
+    // requestBackend captures the outgoing token synchronously. Clear private data
+    // now, so a slow logout cannot clear a different user's newly issued session.
     const request = this.isLoggedIn() ? this.requestBackend('auth/logout', 'POST') : Promise.resolve();
-    return request.catch(() => {}).then(() => this.clearAuth());
+    this.clearAuth();
+    return request.catch(() => {});
   },
 
   clearAuth() {
