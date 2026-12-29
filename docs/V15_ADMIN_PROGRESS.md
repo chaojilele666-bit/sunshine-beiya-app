@@ -28,3 +28,11 @@ Edge 总部、店长、老师验证阿姨八区表单、手机布局、已有值
 - 下一步重点为老师获派后的浏览器全流程及低频模块逐按钮写入验收。此前仅覆盖页面与自动化回归，未逐项执行退款、冲减、审批、离职交接。阿姨独立文字跟进和完整逐字段修订历史暂无现成接口，当前仅整合授权内的推荐、面试、业务事件及状态历史。客户与需求共用录入。上线前需人工复核真实手机和角色体验。
 
 涉及文件：Backstage/public/app.js、Backstage/public/intake.js、Backstage/public/operations.js、Backstage/public/teachers.js、Backstage/public/v15.css、Backstage/public/v15.js、tests/v15-intake.test.js。
+
+## V15 4 派单跟进防重复验
+
+在隔离副本复现老师连续提交一次跟进产生两条记录。工作台、售后和财务申请表单增加提交锁，覆盖回车和 requestSubmit 调用，失败后允许重试。
+- 总部派单前老师读取为 403，派单后为 200。老师从我的客户填写跟进，连续两次提交只有一个请求及一条记录。两轮复测均通过。北京时间 10:00 存为 02:00 UTC，记录在客户历史和已联系分类回显，推荐筛选无结果时保持空选择。截图 store_staff-after-assigned.png，累计 77 张。
+- 最新回归 123 项前端与规则测试、26 项后端测试通过。已同步 5188 的 operations.js 并核对文件哈希。未变更数据库结构。上阶段老师派单跟进已验，后续仍需逐按钮复核低频模块、完整成交售后与真机体验。
+
+涉及文件：Backstage/public/operations.js、tests/v15-dialog.test.js。

@@ -1,3 +1,15 @@
+// One in-flight mutation per dialog, including keyboard and requestSubmit() calls.
+function guardDialogSubmit(handle) {
+  let busy=false;
+  return async event=>{
+    event.preventDefault();
+    if(busy)return;
+    busy=true;
+    try{return await handle(event);}
+    finally{busy=false;}
+  };
+}
+
 const workbench = (() => {
   const titles={home:'工作台',pool:'客户公池',mine:'我的客户',calls:'跨店调用',deals:'签单收款',scores:'业绩考核',logs:'业务操作记录',business:'业务', 'store-management':'门店管理'};
   titles.teachers = '老师管理';
@@ -393,9 +405,9 @@ const workbench = (() => {
       V15.history('demands',{id:r.id,currentStoreId:r.store_id},node.querySelector('[role=alert]'),data);
     }
     const key=['assign','claim','call','sign','pay'].includes(action)?crypto.randomUUID():null;
-    node.querySelector('form').onsubmit=async e=>{
-      e.preventDefault();
-      const submit=e.submitter;
+    node.querySelector('form').onsubmit=guardDialogSubmit(async e=>{
+      const submit=e.submitter||e.currentTarget.querySelector('button:not([type=button])');
+      if(!submit)return;
       if(submit)submit.disabled=true;
       const p={id,key,expected:r?.owner,...Object.fromEntries(new FormData(e.target))};
       try{
@@ -413,7 +425,7 @@ const workbench = (() => {
         if(node.isConnected){node.close();await render(route,true);}
       }catch(err){node.querySelector('[role=alert]').textContent=err.message;}
       finally{if(submit)submit.disabled=false;}
-    };
+    });
   }
   function businessDialog(title,content){
     if(dialog?.open)dialog.close();
@@ -442,16 +454,16 @@ const workbench = (() => {
     node.querySelector('[data-refund]').onclick=()=>openAdjustments(id).catch(error=>alert(error.message));
     for(const form of node.querySelectorAll('form')){
       const key=crypto.randomUUID();
-      form.onsubmit=async event=>{
-        event.preventDefault();
-        const button=event.submitter;
+      form.onsubmit=guardDialogSubmit(async event=>{
+        const button=event.submitter||form.querySelector('button:not([type=button])');
+        if(!button)return;
         button.disabled=true;
         try{
           await api('operations/aftercare/'+id,{method:'POST',body:JSON.stringify({...Object.fromEntries(new FormData(form)),key,caseId:form.dataset.case})});
           if(node.open)await openAftercare(id);
         }catch(error){node.querySelector('[role=alert]').textContent=error.message;}
         finally{button.disabled=false;}
-      };
+      });
     }
   }
 
@@ -509,10 +521,10 @@ const workbench = (() => {
       }catch(e){node.querySelector('[role=alert]').textContent=e.message;}
       finally{button.disabled=false;}
     }
-    node.querySelector('form').onsubmit=e=>{
-      e.preventDefault();
-      return submit(e.submitter,'request',Object.fromEntries(new FormData(e.currentTarget)));
-    };
+    node.querySelector('form').onsubmit=guardDialogSubmit(e=>{
+      const button=e.submitter||e.currentTarget.querySelector('button[type=submit]');
+      return submit(button,'request',Object.fromEntries(new FormData(e.currentTarget)));
+    });
     for(const button of node.querySelectorAll('[data-decision]'))button.onclick=()=>{
       const reason=window.prompt('请填写审核原因');
       if(reason?.trim())return submit(button,button.dataset.decision,{adjustmentId:button.dataset.adjustment,reason});
