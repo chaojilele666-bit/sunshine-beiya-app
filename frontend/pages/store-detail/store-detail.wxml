@@ -63,6 +63,7 @@
       <view class="copy" wx:if="{{!store.area && !store.tags.length}}">待补充</view>
       <view class="heading hours">地址及营业时间</view>
       <view class="copy">{{store.address || '地址待补充'}}</view>
+      <button wx:if="{{store.address && store.address !== '暂未填写'}}" size="mini" plain bindtap="copyStoreAddress">复制地址到其他地图</button>
       <view class="copy">{{store.businessHours || '营业时间待补充'}}</view>
     </view>
     <view class="dock">
