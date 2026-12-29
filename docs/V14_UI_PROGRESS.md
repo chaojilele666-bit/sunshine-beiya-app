@@ -87,4 +87,4 @@
 
 ## 微信登录配置续接
 
-核对微信开发者工具本机资料：`frontend` 当前 AppID 是测试号，不是正式小程序。配置脚本已补上正式 AppID 引导、本地配置备份、DPAPI 归档及 `-Probe`/`-BackupOnly`。已用测试号临时 AppSecret 完成 access_token、真实 `wx.login`、客户/阿姨登录、退出、切换、重登、重编译保持登录和过期会话 401 跳转；手机号授权弹窗已打开，等待本人确认。正式 AppID、正式手机号授权与真机验收仍未完成。详见[技术收尾](V14_RC_TECH.md)。
+核对微信开发者工具本机资料：`frontend` 当前 AppID 是测试号，不是正式小程序。配置脚本已补上正式 AppID 引导、本地配置备份、DPAPI 归档及 `-Probe`/`-BackupOnly`。已用测试号临时 AppSecret 完成 access_token、真实 `wx.login`、客户/阿姨登录、退出、切换、重登、重编译保持登录和过期会话 401 跳转；手机号授权经本人允许后命中账号归属冲突（`ACCOUNT_MERGE_REQUIRED`，未自动合并），未达成手机号登录成功。正式 AppID、成功手机号登录与真机验收仍未完成。详见[技术收尾](V14_RC_TECH.md)。
