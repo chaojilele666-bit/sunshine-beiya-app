@@ -180,6 +180,8 @@ test('local PostgreSQL and HTTP mini program acceptance', {
       await db.query("UPDATE ayis SET intro='演示数据：QA' WHERE id=$1",[ayi.id]);
       assert.ok(!(await api('miniprogram',200)).ayis.some(a=>a.id===ayi.id));
       assert.equal((await db.query('SELECT status FROM ayis WHERE id=$1',[ayi.id])).rows[0].status,before.status);
+      await db.query("UPDATE ayis SET intro='Local auth test profile' WHERE id=$1",[ayi.id]);
+      assert.ok(!(await api('miniprogram',200)).ayis.some(a=>a.id===ayi.id));
       const {rows:[store]}=await db.query("INSERT INTO stores(name,intro,visible) VALUES ('QA','临时联调演示数据',true) RETURNING id");
       assert.ok(!(await catalog.getMiniprogramData(false)).stores.some(item=>item.id===store.id));
       await db.query('DELETE FROM stores WHERE id=$1',[store.id]);

@@ -1,8 +1,10 @@
 <view class="page about-page">
-  <view wx:if="{{backendError}}" class="section card block">
+  <page-state wx:if="{{loading}}" label="正在加载公司资料…" />
+  <view wx:elif="{{backendError}}" class="section card block">
     <page-state label="服务暂时不可用" retry bind:retry="onShow" />
   </view>
 
+  <block wx:else>
   <view wx:if="{{introConfig.visible !== false}}" class="brand card">
     <image
       wx:if="{{displayLogo}}"
@@ -69,4 +71,5 @@
     <view class="muted">{{customerServiceConfig.description}}</view>
     <button class="primary-button call-button" bindtap="callService">{{customerServiceConfig.buttonText}}</button>
   </view>
+  </block>
 </view>

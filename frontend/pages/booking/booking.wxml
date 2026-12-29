@@ -1,4 +1,5 @@
-<view class="page booking-page" wx:if="{{backendError}}">
+<page-state wx:if="{{loading}}" label="正在加载预约资料…" />
+<view class="page booking-page" wx:elif="{{backendError}}">
   <view class="empty card">
     <page-state label="服务暂时不可用" retry bind:retry="onShow" />
   </view>
@@ -11,7 +12,7 @@
   </view>
 </view>
 
-<view class="page booking-page" wx:elif="{{ayi}}">
+<view class="page booking-page" wx:else>
   <view class="summary card">
     <ayi-face class="avatar" style="background: {{ayi.avatarColor}};" src="{{ayi.portrait}}" surname="{{ayi.avatarText}}" />
     <view>

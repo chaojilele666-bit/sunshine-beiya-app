@@ -223,6 +223,7 @@ Page({
 
   onShow() {
     const app = getApp();
+    wx.setNavigationBarTitle?.({title:app.globalData.role==='ayi' ? '工作大厅' : '服务'});
     this.refreshPage();
     app.loadBackendData().then(() => {
       this.refreshPage();
@@ -234,7 +235,7 @@ Page({
     const role = app.globalData.role;
     const applications = app.globalData.applications || [];
     const sourceAyis = app.globalData.ayis || [];
-    const backendDemands = app.globalData.backendDemands || [];
+    const backendDemands = (app.globalData.backendDemands || []).filter(require('../../utils/job-display'));
     const modules = app.globalData.serviceModules || [];
     const visibleModules = sortedVisibleModules(modules);
     const serviceModules = visibleModules.filter((item) => item.moduleType === 'service');

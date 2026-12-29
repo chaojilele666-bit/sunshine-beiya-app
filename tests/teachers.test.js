@@ -231,3 +231,24 @@ test('application history never renders previous account rows during reload or f
   assert.equal(page.data.loading,false);
   assert.equal(page.data.accountError,'offline');
 });
+
+test('worker lists exclude malformed job labels but allow normal flexible dates',()=>{
+  const valid=require('../frontend/utils/job-display');
+  assert.equal(valid({serviceType:' 123 '}),false);
+  assert.equal(valid({serviceType:'家政',startTime:'11'}),false);
+  assert.equal(valid({serviceType:'家政',startTime:'可协商'}),true);
+  assert.equal(valid({serviceType:'家政',startTime:'2026-12-30'}),true);
+});
+
+test('booking resolves loading on failure and a retry uses the current profile',async t=>{
+  const app={globalData:{backendReady:true},loadCatalog:async()=>{throw Error('offline');}};
+  const page=loadPage('booking',t,app,{});
+  page.onLoad({id:'9'});
+  await page.onShow();
+  assert.equal(page.data.loading,false);
+  assert.ok(page.data.backendError);
+  app.loadCatalog=async()=>{app.globalData.ayis=[{id:9}];};
+  await page.onShow();
+  assert.equal(page.data.ayi.id,9);
+  assert.equal(page.data.backendError,'');
+});

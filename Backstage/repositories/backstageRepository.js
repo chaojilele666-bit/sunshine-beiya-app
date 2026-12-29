@@ -10,7 +10,7 @@ function publicFields(item, keys) {
   return Object.fromEntries(keys.map((key) => [key, item[key]]));
 }
 
-const publicProfileCondition = "COALESCE(ltrim(a.intro),'') NOT LIKE '演示数据%'";
+const publicProfileCondition = "COALESCE(ltrim(a.intro),'') NOT LIKE '演示数据%' AND a.intro IS DISTINCT FROM 'Local auth test profile'";
 const portraitCondition = `a.image_authorized AND a.image LIKE 'data:image/%'
   AND a.image IS DISTINCT FROM a.id_card_image AND a.image IS DISTINCT FROM a.health_cert_image
   AND a.image IS DISTINCT FROM a.skill_cert_image`;

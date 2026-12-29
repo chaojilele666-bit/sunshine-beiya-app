@@ -15,19 +15,6 @@ const DEFAULT_INTRO_CONFIG = {
   pageTitle: '公司介绍'
 };
 
-const DEFAULT_PROCESS = [
-  { id: 'default-flow-1', step: '1', title: '提交服务需求', description: '' },
-  { id: 'default-flow-2', step: '2', title: '顾问沟通并匹配阿姨', description: '' },
-  { id: 'default-flow-3', step: '3', title: '预约面试确认细节', description: '' },
-  { id: 'default-flow-4', step: '4', title: '签约上户并持续跟进', description: '' }
-];
-
-const DEFAULT_GUARANTEES = [
-  { id: 'default-guarantee-1', title: '身份信息与健康资料核验', description: '' },
-  { id: 'default-guarantee-2', title: '证件和技能资料可审核', description: '' },
-  { id: 'default-guarantee-3', title: '顾问协助沟通服务边界', description: '' }
-];
-
 const DEFAULT_CUSTOMER_SERVICE = {
   visible: true,
   title: '客服咨询',
@@ -72,6 +59,7 @@ function buildStepModules(modules, fallback) {
 
 Page({
   data: {
+    loading:true,
     companyProfile: DEFAULT_COMPANY_PROFILE,
     displayLogo: '',
     introConfig: DEFAULT_INTRO_CONFIG,
@@ -85,13 +73,21 @@ Page({
 
   async onShow() {
     const app = getApp();
-    this.setData({stores:[]});
-    await app.loadBackendData({force:true});
+    const request = this.request = {};
+    this.setData({loading:true,stores:[]});
+    try {
+      await app.loadBackendData({force:true});
+    } catch {
+      if (request === this.request) this.setData({loading:false,backendError:'加载失败'});
+      return;
+    }
+    if (request !== this.request) return;
     if (!preview.active()) return this.refreshPage();
     try {
       const stores = await preview.stores();
-      if (preview.active()) this.refreshPage(stores);
+      if (request === this.request) this.refreshPage(preview.active() ? stores : undefined);
     } catch {
+      if (request !== this.request) return;
       preview.clear();
       this.refreshPage([]);
       wx.showToast({title:'预览已结束',icon:'none'});
@@ -115,6 +111,7 @@ Page({
     const sourceStores = previewStores || app.globalData.backendStores || [];
 
     this.setData({
+      loading:false,
       companyProfile: profile,
       displayLogo: '',
       introConfig: buildIntroConfig(introModule),

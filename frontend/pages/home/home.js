@@ -279,9 +279,7 @@ Page({
     const app = getApp();
     const backendAyis = app.globalData.ayis || [];
     const backendDemands = app.globalData.backendDemands || [];
-    // Keep the full hall intact. Recommend rows with a readable trade and schedule.
-    const jobs = backendDemands.filter(job=>job.serviceType && !/^\d+$/.test(job.serviceType)
-      && !/^\d{1,3}$/.test(String(job.startTime || '').trim()));
+    const jobs = backendDemands.filter(require('../../utils/job-display'));
     const companyProfile = Object.assign({}, DEFAULT_PUBLIC_PROFILE, app.globalData.companyProfile || {});
     this.setData({
       role: app.globalData.role,

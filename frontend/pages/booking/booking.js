@@ -3,7 +3,8 @@ const { scheduleData, chooseSchedule, scheduleText } = require('../../utils/sche
 Page({
   chooseSchedule,
   data: {
-    ...scheduleData(),
+    loading: true,
+    today: '', day: '', clock: '', flexible: '',
     ayi: null,
     notFound: false,
     backendError: '',
@@ -17,20 +18,22 @@ Page({
 
   onLoad(options) {
     this.ayiId = options.id;
+    this.setData(scheduleData());
   },
 
   async onShow() {
     const app = getApp();
-    if (!app.globalData.backendReady) await app.loadBackendData();
-    else await app.loadCatalog({force:true});
-    const allAyis = app.globalData.ayis || [];
-    const id = this.ayiId;
-    const ayi = allAyis.find((item) => id && String(item.id) === String(id)) || null;
-    this.setData({
-      ayi,
-      notFound: !ayi,
-      backendError: app.globalData.backendError || ''
-    });
+    const request = this.request = {};
+    this.setData({loading:true,backendError:''});
+    try {
+      if (!app.globalData.backendReady) await app.loadBackendData();
+      else await app.loadCatalog({force:true});
+      if (this.request !== request) return;
+      const ayi = (app.globalData.ayis || []).find(item => String(item.id) === String(this.ayiId)) || null;
+      this.setData({loading:false,ayi,notFound:!ayi,backendError:app.globalData.backendError || ''});
+    } catch {
+      if (this.request === request) this.setData({loading:false,ayi:null,backendError:'预约资料加载失败'});
+    }
   },
 
   updateField(event) {
